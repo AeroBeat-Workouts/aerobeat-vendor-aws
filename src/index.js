@@ -99,7 +99,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
  * Create the tables this package needs, if missing. Single-table-per-store keeps the
  * access patterns obvious; volumes here are small (tens of thousands of rows).
  * @param {DynamoDBClient} client
- * @param {{catalog: string, queue: string, takedowns: string}} names
+ * @param {{catalog: string, queue: string, takedowns: string, usage?: string}} names
  */
 export async function ensureTables(client, names) {
   /** @type {Array<import("@aws-sdk/client-dynamodb").CreateTableCommandInput>} */
@@ -128,6 +128,11 @@ export async function ensureTables(client, names) {
         { IndexName: "byKey", KeySchema: [{ AttributeName: "intermediateKey", KeyType: "HASH" }], Projection: { ProjectionType: "ALL" } },
       ],
     },
+    ...(names.usage ? [{
+      TableName: names.usage,
+      KeySchema: [{ AttributeName: "subject", KeyType: "HASH" }],
+      AttributeDefinitions: [{ AttributeName: "subject", AttributeType: "S" }],
+    }] : []),
     {
       TableName: names.takedowns,
       KeySchema: [{ AttributeName: "mapRef", KeyType: "HASH" }, { AttributeName: "sk", KeyType: "RANGE" }],
@@ -210,17 +215,17 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
   const stale = (id) => Object.assign(new Error(`stale lease for work item ${id}; ownership was reassigned`), { code: "stale_lease" });
 
   return {
-    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number}} spec */
+    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>}} spec */
     async enqueue(spec) {
       const existing = await findByKey(spec.intermediateKey);
       if (existing && (existing.state === "queued" || existing.state === "leased")) return existing;
       if (existing) {
         const out = await doc.send(new UpdateCommand({
           TableName: table, Key: { id: existing.id },
-          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d",
+          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl",
           ConditionExpression: "#s IN (:done, :failed)",
           ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": Math.max(existing.priority, spec.priority), ":d": spec.inputDigest, ":done": "done", ":failed": "failed" },
+          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": Math.max(existing.priority, spec.priority), ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed" },
           ReturnValues: "ALL_NEW",
         })).catch(async (e) => { if (conditionFailed(e)) return { Attributes: await get(existing.id) }; throw e; });
         return /** @type {any} */ (out.Attributes);
@@ -229,6 +234,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         id: randomUUID(), intermediateKey: spec.intermediateKey, provider: spec.provider, mapId: spec.mapId,
         inputDigest: spec.inputDigest, priority: spec.priority, state: "queued", attempts: 0,
         leaseId: null, leaseExpiresAt: 0, enqueuedAt: new Date().toISOString(), lastError: null,
+        ...(spec.payload ? { payload: spec.payload } : {}),
       };
       await doc.send(new PutCommand({ TableName: table, Item: item }));
       // Two racing enqueues can both insert; keep the oldest and drop ours if we lost.
@@ -370,6 +376,34 @@ export function createDynamoTakedownStore({ table, doc }) {
 }
 
 /**
+ * Per-athlete usage. One row per subject: the UTC day, cold count for that day, and
+ * recent YouTube timestamps. Same semantics as the service's local usage store.
+ * @param {{table: string, doc: DynamoDBDocumentClient, now?: () => number}} o
+ */
+export function createDynamoUsageStore({ table, doc, now = Date.now }) {
+  const day = (/** @type {number} */ t) => new Date(t).toISOString().slice(0, 10);
+  /** @param {string} subject */
+  async function row(subject) {
+    const t = now();
+    const item = (await doc.send(new GetCommand({ TableName: table, Key: { subject }, ConsistentRead: true }))).Item;
+    return { t, cold: item?.day === day(t) ? Number(item.cold) : 0, youtube: (/** @type {number[]} */ (item?.youtube ?? [])).filter((x) => t - x < 3_600_000) };
+  }
+  return {
+    /** @param {string} subject */
+    async read(subject) {
+      const r = await row(subject);
+      return { coldToday: r.cold, youtubeThisHour: r.youtube.length };
+    },
+    /** @param {string} subject @param {{cold: number, youtube: number}} cost */
+    async charge(subject, cost) {
+      const r = await row(subject);
+      const youtube = [...r.youtube, ...Array.from({ length: cost.youtube }, () => r.t)];
+      await doc.send(new PutCommand({ TableName: table, Item: { subject, day: day(r.t), cold: r.cold + cost.cold, youtube } }));
+    },
+  };
+}
+
+/**
  * Create the bucket if missing. For emulators and first-time setup; production
  * buckets are normally created by infrastructure code.
  * @param {string} bucket @param {import("@aws-sdk/client-s3").S3ClientConfig} [s3]
@@ -385,7 +419,7 @@ export async function ensureBucket(bucket, s3) {
 
 /**
  * Convenience: all stores for one deployment.
- * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean}} o
+ * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean}} o
  */
 export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket = false }) {
   if (createBucket) await ensureBucket(bucket, s3);
@@ -397,5 +431,6 @@ export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket
     catalog: createDynamoCatalogStore({ table: tables.catalog, doc }),
     queue: createDynamoQueueStore({ table: tables.queue, doc }),
     takedowns: createDynamoTakedownStore({ table: tables.takedowns, doc }),
+    ...(tables.usage ? { usage: createDynamoUsageStore({ table: tables.usage, doc }) } : {}),
   };
 }

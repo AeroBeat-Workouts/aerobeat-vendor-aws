@@ -20,6 +20,7 @@ const { createLocalBlobStore } = await import(S("local/blob-store.js"));
 const { createLocalCatalogStore } = await import(S("local/catalog-store.js"));
 const { createLocalQueueStore } = await import(S("local/queue-store.js"));
 const { createLocalTakedownStore } = await import(S("local/takedown-store.js"));
+const { createLocalUsageStore } = await import(S("local/usage-store.js"));
 const { SEAM_METHODS, assertSeamBundle } = await import(S("seams/contracts.js"));
 
 const EMU = { s3: process.env.S3_ENDPOINT ?? "http://127.0.0.1:19090", ddb: process.env.DDB_ENDPOINT ?? "http://127.0.0.1:18000" };
@@ -36,6 +37,7 @@ async function localStores() {
     catalog: createLocalCatalogStore({ root: join(root, "c") }),
     queue: createLocalQueueStore({ root: join(root, "q") }),
     takedowns: createLocalTakedownStore({ root: join(root, "t") }),
+    usage: createLocalUsageStore({ root: join(root, "u") }),
   };
 }
 
@@ -43,7 +45,7 @@ async function awsStores() {
   const run = randomUUID().slice(0, 8);
   return createAwsStores({
     bucket: "aerobeat-test",
-    tables: { catalog: `catalog-${run}`, queue: `queue-${run}`, takedowns: `takedowns-${run}` },
+    tables: { catalog: `catalog-${run}`, queue: `queue-${run}`, takedowns: `takedowns-${run}`, usage: `usage-${run}` },
     s3: { endpoint: EMU.s3, region: "us-east-1", forcePathStyle: true, credentials: fake },
     dynamo: { endpoint: EMU.ddb, region: "us-east-1", credentials: fake },
   });
@@ -150,5 +152,13 @@ for (const [name, make] of targets) {
     assert.equal(await takedowns.lift("beatsaver", "m", "admin", "again"), false);
     const log = await takedowns.auditLog();
     assert.deepEqual(log.map((e) => [e.action, e.reason]), [["takedown", "dmca"], ["lift", "counter-notice"]]);
+  });
+
+  test("usage: charges accumulate per subject and youtube counts per hour", async () => {
+    const { usage } = await make();
+    await usage.charge("a", { cold: 1, youtube: 1 });
+    await usage.charge("a", { cold: 1, youtube: 0 });
+    assert.deepEqual(await usage.read("a"), { coldToday: 2, youtubeThisHour: 1 });
+    assert.deepEqual(await usage.read("b"), { coldToday: 0, youtubeThisHour: 0 });
   });
 }
