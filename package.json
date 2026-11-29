@@ -1,0 +1,21 @@
+{
+  "name": "@aerobeat/vendor-aws",
+  "version": "0.1.0",
+  "description": "AWS implementations of the aerobeat-bsgen-service vendor seams (S3, DynamoDB).",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node scripts/run-tests.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1179.0",
+    "@aws-sdk/client-s3": "^3.1179.0",
+    "@aws-sdk/lib-dynamodb": "^3.1179.0"
+  },
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  }
+}

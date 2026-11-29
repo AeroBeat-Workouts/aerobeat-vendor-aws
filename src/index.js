@@ -1,0 +1,401 @@
+// @ts-check
+// AWS implementations of the aerobeat-bsgen-service vendor seams.
+//
+// The service never imports AWS. This package supplies BlobStore (S3), CatalogStore,
+// QueueStore and TakedownStore (DynamoDB). It must pass the same contract tests the
+// local implementations pass; see test/contract.test.js, which runs against local
+// emulators (S3Mock, DynamoDB Local), never real AWS.
+//
+// The queue is the part that needs care. SQS visibility timeouts cannot fence a stale
+// worker, so the lease lives in DynamoDB and every complete/fail is a conditional
+// write on the exact leaseId. A worker whose lease was reissued gets `stale_lease`.
+
+import { createHash, randomUUID } from "node:crypto";
+import {
+  S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand,
+  ListObjectsV2Command, DeleteObjectCommand, CreateBucketCommand, HeadBucketCommand,
+} from "@aws-sdk/client-s3";
+import { DynamoDBClient, CreateTableCommand, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
+import {
+  DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand,
+  UpdateCommand, ScanCommand,
+} from "@aws-sdk/lib-dynamodb";
+
+/** Everything this package creates is tagged, so it can be found and removed. */
+export const PROJECT_TAG = Object.freeze({ Key: "project", Value: "aerobeat" });
+
+/** @param {Uint8Array} b */
+const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+
+/** @param {unknown} e */
+const isNotFound = (e) => {
+  const err = /** @type {{name?: string, $metadata?: {httpStatusCode?: number}}} */ (e);
+  return err?.name === "NoSuchKey" || err?.name === "NotFound" || err?.$metadata?.httpStatusCode === 404;
+};
+
+/**
+ * @param {{bucket: string, prefix?: string, client?: S3Client, s3?: import("@aws-sdk/client-s3").S3ClientConfig}} o
+ */
+export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
+  const c = client ?? new S3Client(s3 ?? {});
+  /** @param {string} key */
+  const k = (key) => {
+    if (typeof key !== "string" || key.length === 0 || key.split("/").includes("..")) {
+      throw new Error(`blob key escapes the store root: ${key}`);
+    }
+    return `${prefix}${key}`;
+  };
+  return {
+    /** @param {string} key */
+    async get(key) {
+      try {
+        const out = await c.send(new GetObjectCommand({ Bucket: bucket, Key: k(key) }));
+        return new Uint8Array(await /** @type {any} */ (out.Body).transformToByteArray());
+      } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+    },
+    /** @param {string} key @param {Uint8Array} body */
+    async put(key, body) {
+      await c.send(new PutObjectCommand({ Bucket: bucket, Key: k(key), Body: body, Tagging: `${PROJECT_TAG.Key}=${PROJECT_TAG.Value}` }));
+      return { key, bytes: body.byteLength, sha256: sha256(body) };
+    },
+    /** @param {string} key */
+    async has(key) {
+      try {
+        await c.send(new HeadObjectCommand({ Bucket: bucket, Key: k(key) }));
+        return true;
+      } catch (e) {
+        if (isNotFound(e)) return false;
+        throw e;
+      }
+    },
+    /** @param {string} p */
+    async list(p) {
+      /** @type {{key: string, bytes: number, sha256: string}[]} */
+      const out = [];
+      let token;
+      do {
+        const page = await c.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: `${prefix}${p}`, ContinuationToken: token }));
+        for (const obj of page.Contents ?? []) {
+          const key = /** @type {string} */ (obj.Key).slice(prefix.length);
+          const body = await this.get(key);
+          out.push({ key, bytes: obj.Size ?? 0, sha256: body ? sha256(body) : "" });
+        }
+        token = page.NextContinuationToken;
+      } while (token);
+      return out;
+    },
+    /** @param {string} key */
+    async delete(key) {
+      // CDN invalidation for takedowns belongs here once CloudFront exists.
+      await c.send(new DeleteObjectCommand({ Bucket: bucket, Key: k(key) }));
+    },
+  };
+}
+
+/**
+ * Create the tables this package needs, if missing. Single-table-per-store keeps the
+ * access patterns obvious; volumes here are small (tens of thousands of rows).
+ * @param {DynamoDBClient} client
+ * @param {{catalog: string, queue: string, takedowns: string}} names
+ */
+export async function ensureTables(client, names) {
+  /** @type {Array<import("@aws-sdk/client-dynamodb").CreateTableCommandInput>} */
+  const specs = [
+    {
+      TableName: names.catalog,
+      KeySchema: [{ AttributeName: "chartKey", KeyType: "HASH" }],
+      AttributeDefinitions: [
+        { AttributeName: "chartKey", AttributeType: "S" },
+        { AttributeName: "mapRef", AttributeType: "S" },
+        { AttributeName: "intermediateKey", AttributeType: "S" },
+      ],
+      GlobalSecondaryIndexes: [
+        { IndexName: "byMap", KeySchema: [{ AttributeName: "mapRef", KeyType: "HASH" }], Projection: { ProjectionType: "ALL" } },
+        { IndexName: "byIntermediate", KeySchema: [{ AttributeName: "intermediateKey", KeyType: "HASH" }], Projection: { ProjectionType: "ALL" } },
+      ],
+    },
+    {
+      TableName: names.queue,
+      KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
+      AttributeDefinitions: [
+        { AttributeName: "id", AttributeType: "S" },
+        { AttributeName: "intermediateKey", AttributeType: "S" },
+      ],
+      GlobalSecondaryIndexes: [
+        { IndexName: "byKey", KeySchema: [{ AttributeName: "intermediateKey", KeyType: "HASH" }], Projection: { ProjectionType: "ALL" } },
+      ],
+    },
+    {
+      TableName: names.takedowns,
+      KeySchema: [{ AttributeName: "mapRef", KeyType: "HASH" }, { AttributeName: "sk", KeyType: "RANGE" }],
+      AttributeDefinitions: [{ AttributeName: "mapRef", AttributeType: "S" }, { AttributeName: "sk", AttributeType: "S" }],
+    },
+  ];
+  for (const spec of specs) {
+    try {
+      await client.send(new DescribeTableCommand({ TableName: spec.TableName }));
+    } catch {
+      await client.send(new CreateTableCommand({ ...spec, BillingMode: "PAY_PER_REQUEST", Tags: [PROJECT_TAG] }));
+    }
+  }
+}
+
+/** @param {string} provider @param {string} mapId */
+const mapRef = (provider, mapId) => `${provider}#${mapId}`;
+
+/**
+ * @param {{table: string, doc: DynamoDBDocumentClient}} o
+ */
+export function createDynamoCatalogStore({ table, doc }) {
+  /** @param {Record<string, unknown> | undefined} item */
+  const strip = (item) => {
+    if (!item) return null;
+    const { mapRef: _m, ...record } = item;
+    return /** @type {any} */ (record);
+  };
+  return {
+    /** @param {string} chartKey */
+    async getChart(chartKey) {
+      return strip((await doc.send(new GetCommand({ TableName: table, Key: { chartKey }, ConsistentRead: true }))).Item);
+    },
+    /** @param {Record<string, any>} record */
+    async putChart(record) {
+      await doc.send(new PutCommand({ TableName: table, Item: { ...record, mapRef: mapRef(record.provider, record.mapId) } }));
+    },
+    /** @param {string} intermediateKey */
+    async listByIntermediate(intermediateKey) {
+      const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byIntermediate", KeyConditionExpression: "intermediateKey = :k", ExpressionAttributeValues: { ":k": intermediateKey } }));
+      return (out.Items ?? []).map(strip);
+    },
+    /** @param {string} provider @param {string} mapId */
+    async listByMap(provider, mapId) {
+      const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byMap", KeyConditionExpression: "mapRef = :m", ExpressionAttributeValues: { ":m": mapRef(provider, mapId) } }));
+      return (out.Items ?? []).map(strip);
+    },
+    /** @param {string} chartKey */
+    async deleteChart(chartKey) {
+      await doc.send(new DeleteCommand({ TableName: table, Key: { chartKey } }));
+    },
+  };
+}
+
+/**
+ * Leased work queue on DynamoDB. Semantics match the local queue exactly:
+ * idempotent enqueue on intermediateKey, priority-then-age claim, fenced
+ * complete/fail, heartbeat that never resurrects a lapsed lease.
+ *
+ * Claim scans for eligible items and wins one with a conditional update; losing the
+ * race just tries the next candidate. Fine at this volume (one worker per GPU). A
+ * large fleet would add SQS as a wake-up signal in front of the same table.
+ *
+ * @param {{table: string, doc: DynamoDBDocumentClient, defaultLeaseMs?: number}} o
+ */
+export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 }) {
+  /** @param {string} intermediateKey */
+  async function findByKey(intermediateKey) {
+    const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byKey", KeyConditionExpression: "intermediateKey = :k", ExpressionAttributeValues: { ":k": intermediateKey } }));
+    const item = (out.Items ?? [])[0];
+    return item ? /** @type {any} */ (await get(String(item.id))) : null;
+  }
+  /** @param {string} id */
+  async function get(id) {
+    return (await doc.send(new GetCommand({ TableName: table, Key: { id }, ConsistentRead: true }))).Item ?? null;
+  }
+  /** @param {unknown} e */
+  const conditionFailed = (e) => /** @type {{name?: string}} */ (e)?.name === "ConditionalCheckFailedException";
+  /** @param {string} id */
+  const stale = (id) => Object.assign(new Error(`stale lease for work item ${id}; ownership was reassigned`), { code: "stale_lease" });
+
+  return {
+    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number}} spec */
+    async enqueue(spec) {
+      const existing = await findByKey(spec.intermediateKey);
+      if (existing && (existing.state === "queued" || existing.state === "leased")) return existing;
+      if (existing) {
+        const out = await doc.send(new UpdateCommand({
+          TableName: table, Key: { id: existing.id },
+          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d",
+          ConditionExpression: "#s IN (:done, :failed)",
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": Math.max(existing.priority, spec.priority), ":d": spec.inputDigest, ":done": "done", ":failed": "failed" },
+          ReturnValues: "ALL_NEW",
+        })).catch(async (e) => { if (conditionFailed(e)) return { Attributes: await get(existing.id) }; throw e; });
+        return /** @type {any} */ (out.Attributes);
+      }
+      const item = {
+        id: randomUUID(), intermediateKey: spec.intermediateKey, provider: spec.provider, mapId: spec.mapId,
+        inputDigest: spec.inputDigest, priority: spec.priority, state: "queued", attempts: 0,
+        leaseId: null, leaseExpiresAt: 0, enqueuedAt: new Date().toISOString(), lastError: null,
+      };
+      await doc.send(new PutCommand({ TableName: table, Item: item }));
+      // Two racing enqueues can both insert; keep the oldest and drop ours if we lost.
+      const winner = await findByKey(spec.intermediateKey);
+      if (winner && winner.id !== item.id) {
+        await doc.send(new DeleteCommand({ TableName: table, Key: { id: item.id } }));
+        return winner;
+      }
+      return item;
+    },
+
+    /** @param {{leaseMs?: number, now?: number}} [o] */
+    async claim({ leaseMs = defaultLeaseMs, now = Date.now() } = {}) {
+      const out = await doc.send(new ScanCommand({
+        TableName: table, ConsistentRead: true,
+        FilterExpression: "(#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)",
+        ExpressionAttributeNames: { "#s": "state" },
+        ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":now": now },
+      }));
+      const candidates = /** @type {any[]} */ (out.Items ?? [])
+        .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
+      for (const c of candidates) {
+        const leaseId = randomUUID();
+        try {
+          const res = await doc.send(new UpdateCommand({
+            TableName: table, Key: { id: c.id },
+            UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp ADD attempts :one",
+            ConditionExpression: "(#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)",
+            ExpressionAttributeNames: { "#s": "state" },
+            ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":lid": leaseId, ":exp": now + leaseMs, ":now": now, ":one": 1 },
+            ReturnValues: "ALL_NEW",
+          }));
+          return /** @type {any} */ (res.Attributes);
+        } catch (e) {
+          if (!conditionFailed(e)) throw e;
+        }
+      }
+      return null;
+    },
+
+    /** @param {string} id @param {string} leaseId */
+    async complete(id, leaseId) {
+      if (!(await get(id))) throw new Error(`no such work item: ${id}`);
+      try {
+        await doc.send(new UpdateCommand({
+          TableName: table, Key: { id },
+          UpdateExpression: "SET #s = :done, leaseId = :n, leaseExpiresAt = :z",
+          ConditionExpression: "leaseId = :mine",
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: { ":done": "done", ":n": null, ":z": 0, ":mine": leaseId },
+        }));
+      } catch (e) {
+        if (conditionFailed(e)) throw stale(id);
+        throw e;
+      }
+    },
+
+    /** @param {string} id @param {string} leaseId @param {string} error */
+    async fail(id, leaseId, error) {
+      if (!(await get(id))) throw new Error(`no such work item: ${id}`);
+      try {
+        await doc.send(new UpdateCommand({
+          TableName: table, Key: { id },
+          UpdateExpression: "SET #s = :f, leaseId = :n, leaseExpiresAt = :z, lastError = :e",
+          ConditionExpression: "leaseId = :mine",
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: { ":f": "failed", ":n": null, ":z": 0, ":e": error, ":mine": leaseId },
+        }));
+      } catch (e) {
+        if (conditionFailed(e)) throw stale(id);
+        throw e;
+      }
+    },
+
+    /** @param {string} id @param {number} [leaseMs] @param {number} [now] */
+    async heartbeat(id, leaseMs = defaultLeaseMs, now = Date.now()) {
+      try {
+        const res = await doc.send(new UpdateCommand({
+          TableName: table, Key: { id },
+          UpdateExpression: "SET leaseExpiresAt = :exp",
+          ConditionExpression: "#s = :l AND leaseExpiresAt > :now",
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: { ":l": "leased", ":exp": now + leaseMs, ":now": now },
+          ReturnValues: "ALL_NEW",
+        }));
+        return /** @type {any} */ (res.Attributes);
+      } catch (e) {
+        if (conditionFailed(e)) return null;
+        throw e;
+      }
+    },
+
+    findByKey,
+    /** @param {string} id */
+    async get(id) { return /** @type {any} */ (await get(id)); },
+    async list() {
+      return /** @type {any[]} */ ((await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true }))).Items ?? []);
+    },
+  };
+}
+
+/**
+ * Tombstones plus an append-only audit trail in one table: sk "tombstone" is the live
+ * marker; sk "audit#<iso>#<uuid>" rows are the log.
+ * @param {{table: string, doc: DynamoDBDocumentClient}} o
+ */
+export function createDynamoTakedownStore({ table, doc }) {
+  /** @param {string} ref @param {Record<string, unknown>} event */
+  const log = (ref, event) => doc.send(new PutCommand({
+    TableName: table, Item: { mapRef: ref, sk: `audit#${new Date().toISOString()}#${randomUUID()}`, at: new Date().toISOString(), ...event },
+  }));
+  return {
+    /** @param {string} provider @param {string} mapId */
+    async get(provider, mapId) {
+      const item = (await doc.send(new GetCommand({ TableName: table, Key: { mapRef: mapRef(provider, mapId), sk: "tombstone" }, ConsistentRead: true }))).Item;
+      if (!item) return null;
+      const { mapRef: _m, sk: _s, ...stone } = item;
+      return /** @type {any} */ (stone);
+    },
+    /** @param {{provider: string, mapId: string, reason: string, actor: string, createdAt: string}} stone @param {Record<string, unknown>} [details] */
+    async put(stone, details = {}) {
+      const ref = mapRef(stone.provider, stone.mapId);
+      await doc.send(new PutCommand({ TableName: table, Item: { mapRef: ref, sk: "tombstone", ...stone } }));
+      await log(ref, { action: "takedown", ...stone, ...details });
+    },
+    /** @param {string} provider @param {string} mapId @param {string} actor @param {string} reason */
+    async lift(provider, mapId, actor, reason) {
+      const ref = mapRef(provider, mapId);
+      const res = await doc.send(new DeleteCommand({ TableName: table, Key: { mapRef: ref, sk: "tombstone" }, ReturnValues: "ALL_OLD" }));
+      if (!res.Attributes) return false;
+      await log(ref, { action: "lift", provider, mapId, actor, reason });
+      return true;
+    },
+    async auditLog() {
+      const out = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "begins_with(sk, :a)", ExpressionAttributeValues: { ":a": "audit#" } }));
+      return (out.Items ?? []).sort((a, b) => String(a.sk).localeCompare(String(b.sk))).map(({ mapRef: _m, sk: _s, ...e }) => e);
+    },
+  };
+}
+
+/**
+ * Create the bucket if missing. For emulators and first-time setup; production
+ * buckets are normally created by infrastructure code.
+ * @param {string} bucket @param {import("@aws-sdk/client-s3").S3ClientConfig} [s3]
+ */
+export async function ensureBucket(bucket, s3) {
+  const c = new S3Client(s3 ?? {});
+  try {
+    await c.send(new HeadBucketCommand({ Bucket: bucket }));
+  } catch {
+    await c.send(new CreateBucketCommand({ Bucket: bucket }));
+  }
+}
+
+/**
+ * Convenience: all stores for one deployment.
+ * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean}} o
+ */
+export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket = false }) {
+  if (createBucket) await ensureBucket(bucket, s3);
+  const ddb = new DynamoDBClient(dynamo ?? {});
+  await ensureTables(ddb, tables);
+  const doc = DynamoDBDocumentClient.from(ddb, { marshallOptions: { removeUndefinedValues: true } });
+  return {
+    blobs: createS3BlobStore({ bucket, s3 }),
+    catalog: createDynamoCatalogStore({ table: tables.catalog, doc }),
+    queue: createDynamoQueueStore({ table: tables.queue, doc }),
+    takedowns: createDynamoTakedownStore({ table: tables.takedowns, doc }),
+  };
+}
