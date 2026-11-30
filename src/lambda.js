@@ -14,6 +14,8 @@
 import { gzipSync } from "node:zlib";
 import { timingSafeEqual } from "node:crypto";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
+import { CognitoIdentityProviderClient, AdminUpdateUserAttributesCommand } from "@aws-sdk/client-cognito-identity-provider";
+import { createCognitoIdentity, firstIdentity } from "../../aerobeat-bsgen-service/src/identity/cognito.js";
 import { createAwsStores } from "./index.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
@@ -41,7 +43,15 @@ async function init() {
   const pipeline = createPipeline({
     ...stores,
     compute: { run: unavailable, capacity: async () => ({ available: false, devices: 0 }), weightsHash: async () => String(env.STABLE_WEIGHTS) },
-    providers: { beatsaver: createBeatSaverProvider() },
+    providers: {
+      beatsaver: createBeatSaverProvider(),
+      // YouTube needs the home-network downloader (spark-d); until a relay exists the
+      // AWS API refuses it clearly rather than as an unknown provider.
+      youtube: {
+        async resolve() { throw Object.assign(new Error("YouTube songs are not available yet"), { code: "compute_unavailable" }); },
+        async audio() { throw Object.assign(new Error("YouTube songs are not available yet"), { code: "compute_unavailable" }); },
+      },
+    },
     gate: { inspect: unavailable },
     workDir: "/tmp/aerobeat",
     converter: { converterVersion: String(env.CONVERTER_VERSION), profileHash: String(env.CONVERTER_PROFILE ?? "default") },
@@ -50,11 +60,25 @@ async function init() {
   const api = createApi({
     pipeline,
     usage: stores.usage,
-    resolveIdentity: async (token) => {
-      if (!token || !adminToken.length) return null;
-      const t = Buffer.from(token);
-      return t.length === adminToken.length && timingSafeEqual(t, adminToken) ? { subject: "admin", tier: "admin", verified: true } : null;
-    },
+    resolveIdentity: firstIdentity(
+      async (token) => {
+        if (!token || !adminToken.length) return null;
+        const t = Buffer.from(token);
+        return t.length === adminToken.length && timingSafeEqual(t, adminToken) ? { subject: "admin", tier: "admin", verified: true } : null;
+      },
+      env.USER_POOL_ID ? createCognitoIdentity({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID) }) : async () => null,
+    ),
+    tiers: env.USER_POOL_ID ? {
+      async setTier(subject, tier) {
+        // Cognito usernames for Google accounts differ from sub; look up by sub filter.
+        const cip = new CognitoIdentityProviderClient({});
+        const { ListUsersCommand } = await import("@aws-sdk/client-cognito-identity-provider");
+        const found = await cip.send(new ListUsersCommand({ UserPoolId: env.USER_POOL_ID, Filter: `sub = "${subject.replace(/"/g, "")}"`, Limit: 1 }));
+        const username = found.Users?.[0]?.Username;
+        if (!username) throw Object.assign(new Error("no athlete with that id"), { code: "provider_not_found" });
+        await cip.send(new AdminUpdateUserAttributesCommand({ UserPoolId: env.USER_POOL_ID, Username: username, UserAttributes: [{ Name: "custom:tier", Value: tier }] }));
+      },
+    } : undefined,
   });
   return { api };
 }

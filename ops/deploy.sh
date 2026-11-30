@@ -22,6 +22,8 @@ ZONE_NAME="aerobeat-workouts.com"
 STABLE_VERSION="${STABLE_VERSION:-1.5.3}"
 STABLE_WEIGHTS="${STABLE_WEIGHTS:-9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c}"
 CONVERTER_VERSION="${CONVERTER_VERSION:-web-content-authoring@0.1.0}"
+USER_POOL_ID="${USER_POOL_ID:-us-east-1_5vfqfRKzQ}"
+USER_POOL_CLIENT_ID="${USER_POOL_CLIENT_ID:-5muqonff85cduklpdd0941qftn}"
 TAG="Key=project,Value=aerobeat"
 ACCT="$($AWS sts get-caller-identity --query Account --output text)"
 BUCKET="aerobeat-charts-$ACCT"
@@ -63,6 +65,7 @@ cat > /tmp/aerobeat-api-role.json << EOF
  {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:PutObjectTagging"],"Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$BUCKET/*"]},
  {"Effect":"Allow","Action":["dynamodb:GetItem","dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:DeleteItem","dynamodb:Query","dynamodb:Scan","dynamodb:DescribeTable"],"Resource":"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-*"},
  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":"$SECRET_ARN"},
+ {"Effect":"Allow","Action":["cognito-idp:ListUsers","cognito-idp:AdminUpdateUserAttributes"],"Resource":"arn:aws:cognito-idp:us-east-1:$ACCT:userpool/$USER_POOL_ID"},
  {"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":"arn:aws:logs:us-east-1:$ACCT:log-group:/aws/lambda/aerobeat-api:*"}
 ]}
 EOF
@@ -81,7 +84,7 @@ npx esbuild src/lambda.js --bundle --platform=node --target=node22 --format=esm 
 ls -la dist/lambda.zip | awk '{print $5" bytes"}'
 
 say "function aerobeat-api"
-ENVV="Variables={BUCKET=$BUCKET,TABLE_PREFIX=aerobeat-,ADMIN_SECRET_ARN=$SECRET_ARN,STABLE_VERSION=$STABLE_VERSION,STABLE_WEIGHTS=$STABLE_WEIGHTS,CONVERTER_VERSION=$CONVERTER_VERSION,NODE_OPTIONS=--enable-source-maps}"
+ENVV="Variables={BUCKET=$BUCKET,TABLE_PREFIX=aerobeat-,ADMIN_SECRET_ARN=$SECRET_ARN,STABLE_VERSION=$STABLE_VERSION,STABLE_WEIGHTS=$STABLE_WEIGHTS,CONVERTER_VERSION=$CONVERTER_VERSION,USER_POOL_ID=$USER_POOL_ID,USER_POOL_CLIENT_ID=$USER_POOL_CLIENT_ID,NODE_OPTIONS=--enable-source-maps}"
 if ! $AWS lambda get-function --function-name aerobeat-api >/dev/null 2>&1; then
   for i in 1 2 3 4 5; do
     $AWS lambda create-function --function-name aerobeat-api --runtime nodejs22.x --architectures arm64 \
