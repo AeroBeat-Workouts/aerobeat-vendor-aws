@@ -13,7 +13,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand,
-  ListObjectsV2Command, DeleteObjectCommand, CreateBucketCommand, HeadBucketCommand,
+  ListObjectsV2Command, DeleteObjectCommand, CreateBucketCommand, HeadBucketCommand, PutBucketTaggingCommand,
 } from "@aws-sdk/client-s3";
 import { DynamoDBClient, CreateTableCommand, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import {
@@ -144,6 +144,14 @@ export async function ensureTables(client, names) {
       await client.send(new DescribeTableCommand({ TableName: spec.TableName }));
     } catch {
       await client.send(new CreateTableCommand({ ...spec, BillingMode: "PAY_PER_REQUEST", Tags: [PROJECT_TAG] }));
+    }
+  }
+  // Real DynamoDB creates tables asynchronously; wait until each is ACTIVE.
+  for (const spec of specs) {
+    for (let i = 0; i < 60; i += 1) {
+      const t = await client.send(new DescribeTableCommand({ TableName: spec.TableName }));
+      if (t.Table?.TableStatus === "ACTIVE" && (t.Table.GlobalSecondaryIndexes ?? []).every((g) => g.IndexStatus === "ACTIVE")) break;
+      await new Promise((r) => setTimeout(r, 2000));
     }
   }
 }
@@ -415,16 +423,18 @@ export async function ensureBucket(bucket, s3) {
   } catch {
     await c.send(new CreateBucketCommand({ Bucket: bucket }));
   }
+  // Emulators may not implement tagging; real S3 must carry the project tag.
+  await c.send(new PutBucketTaggingCommand({ Bucket: bucket, Tagging: { TagSet: [PROJECT_TAG] } })).catch((e) => { if (!s3?.endpoint) throw e; });
 }
 
 /**
  * Convenience: all stores for one deployment.
- * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean}} o
+ * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean, ensure?: boolean}} o
  */
-export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket = false }) {
+export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket = false, ensure = true }) {
   if (createBucket) await ensureBucket(bucket, s3);
   const ddb = new DynamoDBClient(dynamo ?? {});
-  await ensureTables(ddb, tables);
+  if (ensure) await ensureTables(ddb, tables);
   const doc = DynamoDBDocumentClient.from(ddb, { marshallOptions: { removeUndefinedValues: true } });
   return {
     blobs: createS3BlobStore({ bucket, s3 }),
