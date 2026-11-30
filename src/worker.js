@@ -16,6 +16,7 @@ import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/genera
 import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
 import { createLocalComputeRunner } from "../../aerobeat-bsgen-service/src/local/compute-runner.js";
 import { createAeroBeatGate } from "../../aerobeat-bsgen-service/src/pipeline/beatsaver-gate.js";
+import { converterSourceHash } from "../../aerobeat-bsgen-service/src/pipeline/convert.js";
 
 const run = promisify(execFile);
 const env = process.env;
@@ -36,13 +37,21 @@ if (env.STABLE_WEIGHTS && weights !== env.STABLE_WEIGHTS) {
   await shutdown(1);
 }
 
+// The API keys the cache on CONVERTER_VERSION; charts made with different converter
+// code would be stored where the API never looks.
+const converterVersion = await converterSourceHash(new URL("../../aerobeat-web-content-authoring/", import.meta.url).pathname);
+if (env.CONVERTER_VERSION && converterVersion !== env.CONVERTER_VERSION) {
+  log(`converter mismatch: have ${converterVersion}, API expects ${env.CONVERTER_VERSION}`);
+  await shutdown(1);
+}
+
 const pipeline = createPipeline({
   ...stores,
   compute,
   providers: { beatsaver: createBeatSaverProvider() },
   gate: createAeroBeatGate({ vendorRepoPath: String(env.VENDOR_REPO) }),
   workDir: "/tmp/aerobeat-work",
-  converter: { converterVersion: String(env.CONVERTER_VERSION), profileHash: "default" },
+  converter: { converterVersion, profileHash: "default" },
   versions: { stable: { version: String(env.STABLE_VERSION), weightsHash: weights }, preview: null, legacy: null },
 });
 

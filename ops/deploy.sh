@@ -21,7 +21,9 @@ DOMAIN="${DOMAIN:-api.aerobeat-workouts.com}"
 ZONE_NAME="aerobeat-workouts.com"
 STABLE_VERSION="${STABLE_VERSION:-1.5.3}"
 STABLE_WEIGHTS="${STABLE_WEIGHTS:-9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c}"
-CONVERTER_VERSION="${CONVERTER_VERSION:-web-content-authoring@0.1.0}"
+# Converter identity = hash of the converter source; the GPU worker computes the same
+# value from the code published below and refuses to run on a mismatch.
+CONVERTER_VERSION="$(cd ../aerobeat-bsgen-service && node -e "import('./src/pipeline/convert.js').then(async m=>console.log(await m.converterSourceHash()))")"
 USER_POOL_ID="${USER_POOL_ID:-us-east-1_5vfqfRKzQ}"
 USER_POOL_CLIENT_ID="${USER_POOL_CLIENT_ID:-5muqonff85cduklpdd0941qftn}"
 TAG="Key=project,Value=aerobeat"
@@ -144,6 +146,11 @@ read -r TARGET TZONE < <($AWS apigatewayv2 get-domain-name --domain-name "$DOMAI
   --query 'DomainNameConfigurations[0].[ApiGatewayDomainName,HostedZoneId]' --output text)
 $AWS route53 change-resource-record-sets --hosted-zone-id "$ZONE_ID" --change-batch \
   "{\"Changes\":[{\"Action\":\"UPSERT\",\"ResourceRecordSet\":{\"Name\":\"$DOMAIN\",\"Type\":\"A\",\"AliasTarget\":{\"HostedZoneId\":\"$TZONE\",\"DNSName\":\"$TARGET\",\"EvaluateTargetHealth\":false}}}]}" >/dev/null
+
+say "worker code + template"
+AWS="$AWS" ops/publish-worker-code.sh
+AMI="$($AWS ec2 describe-images --owners self --filters Name=tag:project,Values=aerobeat Name=name,Values='aerobeat-worker-*' --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text)"
+[ "$AMI" != None ] && CONVERTER_VERSION="$CONVERTER_VERSION" AWS="$AWS" ops/worker-template.sh "$AMI"
 
 say "done"
 echo "API: https://$DOMAIN  (also https://$API_ID.execute-api.us-east-1.amazonaws.com)"

@@ -6,6 +6,7 @@
 set -euo pipefail
 export AWS_REGION=us-east-1 AWS_PAGER=""
 AWS="${AWS:-aws}"; AMI="${1:?ami id}"
+CONVERTER_VERSION="${CONVERTER_VERSION:?set CONVERTER_VERSION (deploy.sh computes it)}"
 ACCT="$($AWS sts get-caller-identity --query Account --output text)"
 SG="$($AWS ec2 describe-security-groups --filters Name=group-name,Values=aerobeat-worker --query 'SecurityGroups[0].GroupId' --output text)"
 USERDATA=$(cat << EOT | base64 -w0
@@ -17,14 +18,25 @@ TABLE_PREFIX=aerobeat-
 IDLE_MINUTES=10
 STABLE_VERSION=1.5.3
 STABLE_WEIGHTS=9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c
-CONVERTER_VERSION=web-content-authoring@0.1.0
+CONVERTER_VERSION=$CONVERTER_VERSION
 HOME=/home/ubuntu
 ENV
 command -v zip >/dev/null || apt-get -qq install -y zip unzip >/dev/null 2>&1
 # Pull the current service code so fixes ship without a new AMI.
 if aws s3 cp s3://aerobeat-charts-$ACCT/worker-code/src.tgz /tmp/src.tgz --region us-east-1 2>/dev/null; then
   sudo -u ubuntu tar xzf /tmp/src.tgz -C /opt/aerobeat/src
+  # New dependencies ship with the code; install them before starting.
+  for r in aerobeat-bsgen-service aerobeat-vendor-aws aerobeat-web-content-authoring aerobeat-web-vendor-beatsaver; do
+    (cd /opt/aerobeat/src/\$r && sudo -u ubuntu env PATH=/opt/aerobeat/node/bin:/usr/bin:/bin npm install --silent --omit=dev --no-audit --no-fund >/dev/null 2>&1)
+  done
 fi
+# Whatever happens to the worker (crash, bad config), the machine must not keep billing.
+mkdir -p /etc/systemd/system/aerobeat-worker.service.d
+cat > /etc/systemd/system/aerobeat-worker.service.d/stop-on-exit.conf << UNIT
+[Service]
+ExecStopPost=/usr/sbin/shutdown -h +2
+UNIT
+systemctl daemon-reload
 systemctl start aerobeat-worker
 # Safety net: never run longer than 6 hours whatever happens.
 shutdown -h +360
