@@ -72,7 +72,8 @@ async function init() {
   const launcher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({
     launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
     minQueued: Number(env.WORKER_MIN_QUEUED ?? 1),
-    countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued").length,
+    // Backfill (priority 0) never starts a paid GPU; only athletes' requests count.
+    countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued" && (i.priority ?? 0) >= 1).length,
   }) : null;
   const api = createApi({ pipeline, usage: stores.usage, ...accounts, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };

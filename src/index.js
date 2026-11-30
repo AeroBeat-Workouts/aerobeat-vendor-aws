@@ -260,7 +260,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
     },
 
     /** @param {{leaseMs?: number, now?: number}} [o] */
-    async claim({ leaseMs = defaultLeaseMs, now = Date.now() } = {}) {
+    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity } = {}) {
       const out = await doc.send(new ScanCommand({
         TableName: table, ConsistentRead: true,
         FilterExpression: "(#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)",
@@ -268,6 +268,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":now": now },
       }));
       const candidates = /** @type {any[]} */ (out.Items ?? [])
+        .filter((c) => (c.priority ?? 0) >= minPriority)
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
       for (const c of candidates) {
         const leaseId = randomUUID();

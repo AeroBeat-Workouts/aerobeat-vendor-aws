@@ -6,7 +6,7 @@
 // so `shutdown` ends billing. Exits after IDLE_MINUTES with an empty queue.
 //
 // Environment: BUCKET, TABLE_PREFIX, BSGEN_ROOT, PYTHON, VENDOR_REPO, IDLE_MINUTES,
-// STABLE_VERSION, STABLE_WEIGHTS, CONVERTER_VERSION. Region and credentials come from
+// STABLE_VERSION, STABLE_WEIGHTS, CONVERTER_VERSION, MIN_PRIORITY (AWS: 1, skips backfill). Region and credentials come from
 // the instance role.
 
 import { execFile } from "node:child_process";
@@ -58,7 +58,7 @@ const pipeline = createPipeline({
 log(`worker up; weights ${weights.slice(0, 12)}; idle limit ${idleMs / 60000} min`);
 let idleSince = Date.now();
 for (;;) {
-  const out = await pipeline.processNext({ leaseMs: 15 * 60_000 }).catch((e) => ({ jobId: "?", ok: false, code: String(e?.message ?? e) }));
+  const out = await pipeline.processNext({ leaseMs: 15 * 60_000, ...(env.MIN_PRIORITY ? { minPriority: Number(env.MIN_PRIORITY) } : {}) }).catch((e) => ({ jobId: "?", ok: false, code: String(e?.message ?? e) }));
   if (out) {
     log(out.ok ? `done ${out.jobId}` : `failed ${out.jobId} ${out.code}`);
     idleSince = Date.now();
