@@ -12,11 +12,10 @@
 // CONVERTER_VERSION, CONVERTER_PROFILE.
 
 import { gzipSync } from "node:zlib";
-import { timingSafeEqual } from "node:crypto";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
-import { CognitoIdentityProviderClient, AdminUpdateUserAttributesCommand } from "@aws-sdk/client-cognito-identity-provider";
-import { createCognitoIdentity, firstIdentity } from "../../aerobeat-bsgen-service/src/identity/cognito.js";
-import { createStripeBilling } from "../../aerobeat-bsgen-service/src/billing/stripe.js";
+import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
+import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
+import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
 import { createAwsStores } from "./index.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
@@ -32,14 +31,13 @@ async function init() {
   const stores = await createAwsStores({
     bucket: String(env.BUCKET),
     s3: env.AWS_ENDPOINT_URL_S3 ? { forcePathStyle: true } : undefined,
-    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage` },
+    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage`, athletes: `${prefix}athletes` },
     ensure: false,
   });
   // ADMIN_TOKEN is for local runs only; deployed functions read Secrets Manager.
   const secret = env.ADMIN_SECRET_ARN
     ? (await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.ADMIN_SECRET_ARN }))).SecretString ?? ""
     : env.ADMIN_TOKEN ?? "";
-  const adminToken = Buffer.from(secret);
   const stripe = env.STRIPE_SECRET_ARN
     ? JSON.parse((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.STRIPE_SECRET_ARN }))).SecretString ?? "{}")
     : null;
@@ -61,36 +59,16 @@ async function init() {
     converter: { converterVersion: String(env.CONVERTER_VERSION), profileHash: String(env.CONVERTER_PROFILE ?? "default") },
     versions: { stable: { version: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) }, preview: null, legacy: null },
   });
-  const api = createApi({
-    pipeline,
-    usage: stores.usage,
-    resolveIdentity: firstIdentity(
-      async (token) => {
-        if (!token || !adminToken.length) return null;
-        const t = Buffer.from(token);
-        return t.length === adminToken.length && timingSafeEqual(t, adminToken) ? { subject: "admin", tier: "admin", verified: true } : null;
-      },
-      env.USER_POOL_ID ? createCognitoIdentity({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID) }) : async () => null,
-    ),
-    billing: stripe ? createStripeBilling({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined,
-    tiers: env.USER_POOL_ID ? {
-      async getTier(subject) {
-        const cip = new CognitoIdentityProviderClient({});
-        const { ListUsersCommand } = await import("@aws-sdk/client-cognito-identity-provider");
-        const u = (await cip.send(new ListUsersCommand({ UserPoolId: env.USER_POOL_ID, Filter: `sub = "${subject.replace(/"/g, "")}"`, Limit: 1 }))).Users?.[0];
-        return u?.Attributes?.find((a) => a.Name === "custom:tier")?.Value ?? (u ? "free" : null);
-      },
-      async setTier(subject, tier) {
-        // Cognito usernames for Google accounts differ from sub; look up by sub filter.
-        const cip = new CognitoIdentityProviderClient({});
-        const { ListUsersCommand } = await import("@aws-sdk/client-cognito-identity-provider");
-        const found = await cip.send(new ListUsersCommand({ UserPoolId: env.USER_POOL_ID, Filter: `sub = "${subject.replace(/"/g, "")}"`, Limit: 1 }));
-        const username = found.Users?.[0]?.Username;
-        if (!username) throw Object.assign(new Error("no athlete with that id"), { code: "provider_not_found" });
-        await cip.send(new AdminUpdateUserAttributesCommand({ UserPoolId: env.USER_POOL_ID, Username: username, UserAttributes: [{ Name: "custom:tier", Value: tier }] }));
-      },
-    } : undefined,
+  // Vendors are composed here, the only place that names them.
+  const accounts = createAccounts({
+    identity: env.USER_POOL_ID
+      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID) })
+      : async () => null,
+    athletes: /** @type {any} */ (stores).athletes,
+    billing: stripe ? createStripeBillingProvider({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined,
+    adminToken: secret || undefined,
   });
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts });
   return { api };
 }
 

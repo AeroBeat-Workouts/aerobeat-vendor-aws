@@ -21,6 +21,7 @@ const { createLocalCatalogStore } = await import(S("local/catalog-store.js"));
 const { createLocalQueueStore } = await import(S("local/queue-store.js"));
 const { createLocalTakedownStore } = await import(S("local/takedown-store.js"));
 const { createLocalUsageStore } = await import(S("local/usage-store.js"));
+const { createLocalAthleteStore } = await import(S("local/athlete-store.js"));
 const { SEAM_METHODS, assertSeamBundle } = await import(S("seams/contracts.js"));
 
 const EMU = { s3: process.env.S3_ENDPOINT ?? "http://127.0.0.1:19090", ddb: process.env.DDB_ENDPOINT ?? "http://127.0.0.1:18000" };
@@ -38,6 +39,7 @@ async function localStores() {
     queue: createLocalQueueStore({ root: join(root, "q") }),
     takedowns: createLocalTakedownStore({ root: join(root, "t") }),
     usage: createLocalUsageStore({ root: join(root, "u") }),
+    athletes: createLocalAthleteStore({ root: join(root, "a") }),
   };
 }
 
@@ -45,7 +47,7 @@ async function awsStores() {
   const run = randomUUID().slice(0, 8);
   return createAwsStores({
     bucket: "aerobeat-test",
-    tables: { catalog: `catalog-${run}`, queue: `queue-${run}`, takedowns: `takedowns-${run}`, usage: `usage-${run}` },
+    tables: { catalog: `catalog-${run}`, queue: `queue-${run}`, takedowns: `takedowns-${run}`, usage: `usage-${run}`, athletes: `athletes-${run}` },
     s3: { endpoint: EMU.s3, region: "us-east-1", forcePathStyle: true, credentials: fake },
     dynamo: { endpoint: EMU.ddb, region: "us-east-1", credentials: fake },
   });
@@ -160,5 +162,19 @@ for (const [name, make] of targets) {
     await usage.charge("a", { cold: 1, youtube: 0 });
     assert.deepEqual(await usage.read("a"), { coldToday: 2, youtubeThisHour: 1 });
     assert.deepEqual(await usage.read("b"), { coldToday: 0, youtubeThisHour: 0 });
+  });
+
+  test("athletes: identity maps to one athlete; tier, billing ref and email lookup", async () => {
+    const { athletes } = await make();
+    const a = await athletes.findOrCreateByIdentity("test:amy", "Amy@X.y");
+    assert.equal(a.tier, "free");
+    assert.equal((await athletes.findOrCreateByIdentity("test:amy")).athleteId, a.athleteId);
+    await athletes.setTier(a.athleteId, "paid");
+    await athletes.setBillingRef(a.athleteId, "cus_1");
+    const g = await athletes.get(a.athleteId);
+    assert.equal(g?.tier, "paid"); assert.equal(g?.billingRef, "cus_1");
+    assert.equal((await athletes.findByEmail("amy@x.y"))?.athleteId, a.athleteId);
+    assert.equal(await athletes.get("nope"), null);
+    await assert.rejects(() => athletes.setTier("nope", "paid"));
   });
 }

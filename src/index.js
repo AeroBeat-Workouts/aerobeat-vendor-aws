@@ -99,7 +99,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
  * Create the tables this package needs, if missing. Single-table-per-store keeps the
  * access patterns obvious; volumes here are small (tens of thousands of rows).
  * @param {DynamoDBClient} client
- * @param {{catalog: string, queue: string, takedowns: string, usage?: string}} names
+ * @param {{catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string}} names
  */
 export async function ensureTables(client, names) {
   /** @type {Array<import("@aws-sdk/client-dynamodb").CreateTableCommandInput>} */
@@ -128,6 +128,11 @@ export async function ensureTables(client, names) {
         { IndexName: "byKey", KeySchema: [{ AttributeName: "intermediateKey", KeyType: "HASH" }], Projection: { ProjectionType: "ALL" } },
       ],
     },
+    ...(names.athletes ? [{
+      TableName: names.athletes,
+      KeySchema: [{ AttributeName: "athleteId", KeyType: "HASH" }],
+      AttributeDefinitions: [{ AttributeName: "athleteId", AttributeType: "S" }],
+    }] : []),
     ...(names.usage ? [{
       TableName: names.usage,
       KeySchema: [{ AttributeName: "subject", KeyType: "HASH" }],
@@ -412,6 +417,60 @@ export function createDynamoUsageStore({ table, doc, now = Date.now }) {
 }
 
 /**
+ * Canonical athlete records (AthleteStore seam). Key athleteId; identities are kept in
+ * a separate item per identity ("ident#<identity>") so lookup by sign-in is one GetItem.
+ * @param {{table: string, doc: DynamoDBDocumentClient, now?: () => number}} o
+ */
+export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
+  const iso = () => new Date(now()).toISOString();
+  /** @param {string} id */
+  const get = async (id) => {
+    const it = (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: id }, ConsistentRead: true }))).Item;
+    if (!it || it.kind !== "athlete") return null;
+    const { kind: _k, ...a } = it;
+    return /** @type {any} */ (a);
+  };
+  /** @param {string} id @param {string} expr @param {Record<string, unknown>} values */
+  const update = async (id, expr, values) => {
+    await doc.send(new UpdateCommand({ TableName: table, Key: { athleteId: id }, UpdateExpression: `SET ${expr}, updatedAt = :u`,
+      ConditionExpression: "attribute_exists(athleteId)", ExpressionAttributeValues: { ...values, ":u": iso() } }))
+      .catch((e) => { if (e.name === "ConditionalCheckFailedException") throw Object.assign(new Error("no such athlete"), { code: "provider_not_found" }); throw e; });
+  };
+  return {
+    /** @param {string} identity @param {string} [email] */
+    async findOrCreateByIdentity(identity, email) {
+      const link = (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: `ident#${identity}` }, ConsistentRead: true }))).Item;
+      if (link) return /** @type {any} */ (await get(link.target));
+      const a = { athleteId: randomUUID(), tier: "free", identities: [identity], ...(email ? { email: email.toLowerCase() } : {}), createdAt: iso(), updatedAt: iso() };
+      try {
+        // Claim the identity first; a concurrent first sign-in loses and reads the winner.
+        await doc.send(new PutCommand({ TableName: table, Item: { athleteId: `ident#${identity}`, kind: "identity", target: a.athleteId }, ConditionExpression: "attribute_not_exists(athleteId)" }));
+      } catch (e) {
+        if (/** @type {any} */ (e).name !== "ConditionalCheckFailedException") throw e;
+        return this.findOrCreateByIdentity(identity, email);
+      }
+      await doc.send(new PutCommand({ TableName: table, Item: { ...a, kind: "athlete" } }));
+      if (a.email) await doc.send(new PutCommand({ TableName: table, Item: { athleteId: `email#${a.email}`, kind: "email", target: a.athleteId } }));
+      return /** @type {any} */ (a);
+    },
+    get,
+    /** @param {string} id @param {string} tier */
+    async setTier(id, tier) { await update(id, "tier = :t", { ":t": tier }); },
+    /** @param {string} id @param {string} ref */
+    async setBillingRef(id, ref) { await update(id, "billingRef = :b", { ":b": ref }); },
+    /** @param {string} email */
+    async findByEmail(email) {
+      const link = (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: `email#${email.toLowerCase()}` } }))).Item;
+      return link ? get(link.target) : null;
+    },
+    /** Link an existing athlete to another identity (migration / account linking). @param {string} id @param {string} identity */
+    async linkIdentity(id, identity) {
+      await doc.send(new PutCommand({ TableName: table, Item: { athleteId: `ident#${identity}`, kind: "identity", target: id } }));
+    },
+  };
+}
+
+/**
  * Create the bucket if missing. For emulators and first-time setup; production
  * buckets are normally created by infrastructure code.
  * @param {string} bucket @param {import("@aws-sdk/client-s3").S3ClientConfig} [s3]
@@ -429,7 +488,7 @@ export async function ensureBucket(bucket, s3) {
 
 /**
  * Convenience: all stores for one deployment.
- * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean, ensure?: boolean}} o
+ * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean, ensure?: boolean}} o
  */
 export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket = false, ensure = true }) {
   if (createBucket) await ensureBucket(bucket, s3);
@@ -442,5 +501,6 @@ export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket
     queue: createDynamoQueueStore({ table: tables.queue, doc }),
     takedowns: createDynamoTakedownStore({ table: tables.takedowns, doc }),
     ...(tables.usage ? { usage: createDynamoUsageStore({ table: tables.usage, doc }) } : {}),
+    ...(tables.athletes ? { athletes: createDynamoAthleteStore({ table: tables.athletes, doc }) } : {}),
   };
 }
