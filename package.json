@@ -1,6 +1,7 @@
 {
   "name": "@aerobeat/vendor-aws",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "AWS implementations of the aerobeat-bsgen-service vendor seams (S3, DynamoDB).",
   "directories": {
     "test": "test"

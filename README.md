@@ -55,3 +55,14 @@ Live smoke test passed: cache miss 404, guest request 401, admin request 202 que
 job status 200, takedown then 410, restore 200, CORS for aerobeat-workouts.com.
 Cost at idle is near zero (pay-per-request everything); the GPU worker is the real
 cost and waits on the quota request.
+
+## License
+
+The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.
+
+Third-party files keep their own licenses:
+
+- the AWS SDK for JavaScript (Apache 2.0).
+- `esbuild` (MIT).
+
+AeroBeat, the AeroBeat logo and AeroBeat art are trademarks of Gambit Games LLC. The open-source license covers the code only and grants no right to use the AeroBeat name or branding; forks must use a different name.
