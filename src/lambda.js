@@ -74,6 +74,8 @@ async function init() {
 
 /** @param {any} event */
 export async function handler(event) {
+  // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
+  if (event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
   const { api } = await ready;
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
