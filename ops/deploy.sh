@@ -53,6 +53,9 @@ if [ -z "$SECRET_ARN" ] || [ "$SECRET_ARN" = "None" ]; then
 fi
 echo "$SECRET_ARN"
 
+STRIPE_ARN="$($AWS secretsmanager describe-secret --secret-id aerobeat-stripe --query ARN --output text 2>/dev/null || true)"
+STRIPE_RES=""; [ -n "$STRIPE_ARN" ] && [ "$STRIPE_ARN" != None ] && STRIPE_RES=",\"$STRIPE_ARN\""
+
 say "role aerobeat-api"
 TRUST='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
 if ! $AWS iam get-role --role-name aerobeat-api >/dev/null 2>&1; then
@@ -64,7 +67,7 @@ cat > /tmp/aerobeat-api-role.json << EOF
 {"Version":"2012-10-17","Statement":[
  {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:PutObjectTagging"],"Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$BUCKET/*"]},
  {"Effect":"Allow","Action":["dynamodb:GetItem","dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:DeleteItem","dynamodb:Query","dynamodb:Scan","dynamodb:DescribeTable"],"Resource":"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-*"},
- {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":"$SECRET_ARN"},
+ {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":["$SECRET_ARN"$STRIPE_RES]},
  {"Effect":"Allow","Action":["cognito-idp:ListUsers","cognito-idp:AdminUpdateUserAttributes"],"Resource":"arn:aws:cognito-idp:us-east-1:$ACCT:userpool/$USER_POOL_ID"},
  {"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":"arn:aws:logs:us-east-1:$ACCT:log-group:/aws/lambda/aerobeat-api:*"}
 ]}
@@ -84,7 +87,7 @@ npx esbuild src/lambda.js --bundle --platform=node --target=node22 --format=esm 
 ls -la dist/lambda.zip | awk '{print $5" bytes"}'
 
 say "function aerobeat-api"
-ENVV="Variables={BUCKET=$BUCKET,TABLE_PREFIX=aerobeat-,ADMIN_SECRET_ARN=$SECRET_ARN,STABLE_VERSION=$STABLE_VERSION,STABLE_WEIGHTS=$STABLE_WEIGHTS,CONVERTER_VERSION=$CONVERTER_VERSION,USER_POOL_ID=$USER_POOL_ID,USER_POOL_CLIENT_ID=$USER_POOL_CLIENT_ID,NODE_OPTIONS=--enable-source-maps}"
+ENVV="Variables={BUCKET=$BUCKET,TABLE_PREFIX=aerobeat-,ADMIN_SECRET_ARN=$SECRET_ARN,STABLE_VERSION=$STABLE_VERSION,STABLE_WEIGHTS=$STABLE_WEIGHTS,CONVERTER_VERSION=$CONVERTER_VERSION,USER_POOL_ID=$USER_POOL_ID,USER_POOL_CLIENT_ID=$USER_POOL_CLIENT_ID,STRIPE_SECRET_ARN=${STRIPE_ARN:-},NODE_OPTIONS=--enable-source-maps}"
 if ! $AWS lambda get-function --function-name aerobeat-api >/dev/null 2>&1; then
   for i in 1 2 3 4 5; do
     $AWS lambda create-function --function-name aerobeat-api --runtime nodejs22.x --architectures arm64 \
@@ -104,7 +107,7 @@ say "http api"
 API_ID="$($AWS apigatewayv2 get-apis --query "Items[?Name=='aerobeat-api'].ApiId" --output text)"
 if [ -z "$API_ID" ]; then
   API_ID="$($AWS apigatewayv2 create-api --name aerobeat-api --protocol-type HTTP --target "$FN_ARN" --tags project=aerobeat \
-    --cors-configuration 'AllowOrigins=https://aerobeat-workouts.com,https://www.aerobeat-workouts.com,http://localhost:5173,AllowMethods=GET,POST,DELETE,OPTIONS,AllowHeaders=authorization,content-type,ExposeHeaders=location,x-aerobeat-sha256,MaxAge=3600' \
+    --cors-configuration 'AllowOrigins=https://aerobeat-workouts.com,https://www.aerobeat-workouts.com,http://localhost:5173,AllowMethods=GET,POST,DELETE,OPTIONS,AllowHeaders=authorization,content-type,stripe-signature,ExposeHeaders=location,x-aerobeat-sha256,MaxAge=3600' \
     --query ApiId --output text)"
 fi
 $AWS apigatewayv2 update-stage --api-id "$API_ID" --stage-name '$default' --default-route-settings ThrottlingBurstLimit=50,ThrottlingRateLimit=20 >/dev/null

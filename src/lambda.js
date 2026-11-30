@@ -16,6 +16,7 @@ import { timingSafeEqual } from "node:crypto";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { CognitoIdentityProviderClient, AdminUpdateUserAttributesCommand } from "@aws-sdk/client-cognito-identity-provider";
 import { createCognitoIdentity, firstIdentity } from "../../aerobeat-bsgen-service/src/identity/cognito.js";
+import { createStripeBilling } from "../../aerobeat-bsgen-service/src/billing/stripe.js";
 import { createAwsStores } from "./index.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
@@ -39,6 +40,9 @@ async function init() {
     ? (await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.ADMIN_SECRET_ARN }))).SecretString ?? ""
     : env.ADMIN_TOKEN ?? "";
   const adminToken = Buffer.from(secret);
+  const stripe = env.STRIPE_SECRET_ARN
+    ? JSON.parse((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.STRIPE_SECRET_ARN }))).SecretString ?? "{}")
+    : null;
   const unavailable = async () => { throw Object.assign(new Error("generation runs on GPU workers"), { code: "compute_unavailable" }); };
   const pipeline = createPipeline({
     ...stores,
@@ -68,7 +72,14 @@ async function init() {
       },
       env.USER_POOL_ID ? createCognitoIdentity({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID) }) : async () => null,
     ),
+    billing: stripe ? createStripeBilling({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined,
     tiers: env.USER_POOL_ID ? {
+      async getTier(subject) {
+        const cip = new CognitoIdentityProviderClient({});
+        const { ListUsersCommand } = await import("@aws-sdk/client-cognito-identity-provider");
+        const u = (await cip.send(new ListUsersCommand({ UserPoolId: env.USER_POOL_ID, Filter: `sub = "${subject.replace(/"/g, "")}"`, Limit: 1 }))).Users?.[0];
+        return u?.Attributes?.find((a) => a.Name === "custom:tier")?.Value ?? (u ? "free" : null);
+      },
       async setTier(subject, tier) {
         // Cognito usernames for Google accounts differ from sub; look up by sub filter.
         const cip = new CognitoIdentityProviderClient({});
@@ -89,7 +100,9 @@ export async function handler(event) {
   const { api } = await ready;
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
   const type = String(event.headers?.["content-type"] ?? "");
-  const body = raw && type.includes("json") ? JSON.parse(raw.toString("utf8")) : raw ? new Uint8Array(raw) : undefined;
+  // Stripe webhooks are verified against the exact bytes, so they stay unparsed.
+  const isWebhook = (event.rawPath ?? "").startsWith("/v1/billing/webhook");
+  const body = raw && type.includes("json") && !isWebhook ? JSON.parse(raw.toString("utf8")) : raw ? new Uint8Array(raw) : undefined;
   const res = await api.handle({
     method: event.requestContext?.http?.method ?? "GET",
     path: event.rawPath ?? "/",
