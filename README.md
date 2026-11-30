@@ -36,3 +36,22 @@ these stores.
 
 Compute (GPU workers on g6.xlarge), the API front door (API Gateway/Lambda),
 CloudFront, and infrastructure code. Those need real AWS access.
+
+## Deployed (2026-11-29)
+
+`ops/deploy.sh` (rerun to update) deployed the API to **https://api.aerobeat-workouts.com**
+in us-east-1. Everything is named `aerobeat-*` and tagged `project=aerobeat`:
+
+| Resource | Purpose |
+|---|---|
+| S3 `aerobeat-charts-<account>` | Converted charts and raw bsgen charts; `transient-audio/` expires after 1 day; private |
+| DynamoDB `aerobeat-{catalog,queue,takedowns,usage}` | Same stores as local, on-demand billing |
+| Lambda `aerobeat-api` (arm64, 1 GB) | The service API; never generates, queues for GPU workers |
+| HTTP API `aerobeat-api` + custom domain | `api.aerobeat-workouts.com`, CORS for the game site and localhost:5173, 20 req/s |
+| Secrets Manager `aerobeat-admin-token` | Admin bearer token until an account system exists |
+| IAM role `aerobeat-api` | Only these resources; capped by the agent policy boundary |
+
+Live smoke test passed: cache miss 404, guest request 401, admin request 202 queued,
+job status 200, takedown then 410, restore 200, CORS for aerobeat-workouts.com.
+Cost at idle is near zero (pay-per-request everything); the GPU worker is the real
+cost and waits on the quota request.
