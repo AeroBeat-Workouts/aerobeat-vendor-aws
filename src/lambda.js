@@ -13,6 +13,7 @@
 
 import { gzipSync } from "node:zlib";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
+import { createWorkerLauncher } from "./launcher.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
@@ -68,7 +69,12 @@ async function init() {
     billing: stripe ? createStripeBillingProvider({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined,
     adminToken: secret || undefined,
   });
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts });
+  const launcher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({
+    launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
+    minQueued: Number(env.WORKER_MIN_QUEUED ?? 1),
+    countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued").length,
+  }) : null;
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }
 

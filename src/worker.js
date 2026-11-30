@@ -1,0 +1,68 @@
+// @ts-check
+// GPU worker on AWS: drain the generation queue, then turn the instance off.
+//
+// Started by the API when it queues new work and no worker is running. Runs on an
+// EC2 GPU instance (g6.xlarge) launched with InstanceInitiatedShutdownBehavior=terminate,
+// so `shutdown` ends billing. Exits after IDLE_MINUTES with an empty queue.
+//
+// Environment: BUCKET, TABLE_PREFIX, BSGEN_ROOT, PYTHON, VENDOR_REPO, IDLE_MINUTES,
+// STABLE_VERSION, STABLE_WEIGHTS, CONVERTER_VERSION. Region and credentials come from
+// the instance role.
+
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { createAwsStores } from "./index.js";
+import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
+import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
+import { createLocalComputeRunner } from "../../aerobeat-bsgen-service/src/local/compute-runner.js";
+import { createAeroBeatGate } from "../../aerobeat-bsgen-service/src/pipeline/beatsaver-gate.js";
+
+const run = promisify(execFile);
+const env = process.env;
+const prefix = env.TABLE_PREFIX ?? "aerobeat-";
+const idleMs = Number(env.IDLE_MINUTES ?? 10) * 60_000;
+const log = (/** @type {string} */ m) => console.log(`${new Date().toISOString()} ${m}`);
+
+const stores = await createAwsStores({
+  bucket: String(env.BUCKET),
+  tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns` },
+  ensure: false,
+});
+const compute = createLocalComputeRunner({ bsgenRoot: String(env.BSGEN_ROOT), python: String(env.PYTHON), device: "cuda" });
+const weights = await compute.weightsHash();
+if (env.STABLE_WEIGHTS && weights !== env.STABLE_WEIGHTS) {
+  // Refuse rather than store charts under the wrong cache identity.
+  log(`weights mismatch: have ${weights.slice(0, 12)}, API expects ${String(env.STABLE_WEIGHTS).slice(0, 12)}`);
+  await shutdown(1);
+}
+
+const pipeline = createPipeline({
+  ...stores,
+  compute,
+  providers: { beatsaver: createBeatSaverProvider() },
+  gate: createAeroBeatGate({ vendorRepoPath: String(env.VENDOR_REPO) }),
+  workDir: "/tmp/aerobeat-work",
+  converter: { converterVersion: String(env.CONVERTER_VERSION), profileHash: "default" },
+  versions: { stable: { version: String(env.STABLE_VERSION), weightsHash: weights }, preview: null, legacy: null },
+});
+
+log(`worker up; weights ${weights.slice(0, 12)}; idle limit ${idleMs / 60000} min`);
+let idleSince = Date.now();
+for (;;) {
+  const out = await pipeline.processNext({ leaseMs: 15 * 60_000 }).catch((e) => ({ jobId: "?", ok: false, code: String(e?.message ?? e) }));
+  if (out) {
+    log(out.ok ? `done ${out.jobId}` : `failed ${out.jobId} ${out.code}`);
+    idleSince = Date.now();
+    continue;
+  }
+  if (Date.now() - idleSince > idleMs) break;
+  await new Promise((r) => setTimeout(r, 10_000));
+}
+log("idle; shutting down");
+await shutdown(0);
+
+/** @param {number} code */
+async function shutdown(code) {
+  if (env.NO_SHUTDOWN !== "1") await run("sudo", ["shutdown", "-h", "now"]).catch((e) => log(`shutdown failed: ${e.message}`));
+  process.exit(code);
+}

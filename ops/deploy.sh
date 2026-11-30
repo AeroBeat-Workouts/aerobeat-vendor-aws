@@ -68,6 +68,9 @@ cat > /tmp/aerobeat-api-role.json << EOF
  {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:PutObjectTagging"],"Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$BUCKET/*"]},
  {"Effect":"Allow","Action":["dynamodb:GetItem","dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:DeleteItem","dynamodb:Query","dynamodb:Scan","dynamodb:DescribeTable"],"Resource":"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-*"},
  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":["$SECRET_ARN"$STRIPE_RES]},
+ {"Effect":"Allow","Action":["ec2:RunInstances","ec2:CreateTags"],"Resource":"*"},
+ {"Effect":"Allow","Action":["ec2:DescribeInstances","ec2:DescribeSubnets"],"Resource":"*"},
+ {"Effect":"Allow","Action":"iam:PassRole","Resource":"arn:aws:iam::$ACCT:role/aerobeat-worker"},
  {"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":"arn:aws:logs:us-east-1:$ACCT:log-group:/aws/lambda/aerobeat-api:*"}
 ]}
 EOF
@@ -86,7 +89,7 @@ npx esbuild src/lambda.js --bundle --platform=node --target=node22 --format=esm 
 ls -la dist/lambda.zip | awk '{print $5" bytes"}'
 
 say "function aerobeat-api"
-ENVV="Variables={BUCKET=$BUCKET,TABLE_PREFIX=aerobeat-,ADMIN_SECRET_ARN=$SECRET_ARN,STABLE_VERSION=$STABLE_VERSION,STABLE_WEIGHTS=$STABLE_WEIGHTS,CONVERTER_VERSION=$CONVERTER_VERSION,USER_POOL_ID=$USER_POOL_ID,USER_POOL_CLIENT_ID=$USER_POOL_CLIENT_ID,STRIPE_SECRET_ARN=${STRIPE_ARN:-},NODE_OPTIONS=--enable-source-maps}"
+ENVV="Variables={BUCKET=$BUCKET,TABLE_PREFIX=aerobeat-,ADMIN_SECRET_ARN=$SECRET_ARN,STABLE_VERSION=$STABLE_VERSION,STABLE_WEIGHTS=$STABLE_WEIGHTS,CONVERTER_VERSION=$CONVERTER_VERSION,USER_POOL_ID=$USER_POOL_ID,USER_POOL_CLIENT_ID=$USER_POOL_CLIENT_ID,STRIPE_SECRET_ARN=${STRIPE_ARN:-},WORKER_LAUNCH_TEMPLATE=aerobeat-worker,WORKER_MIN_QUEUED=1,NODE_OPTIONS=--enable-source-maps}"
 if ! $AWS lambda get-function --function-name aerobeat-api >/dev/null 2>&1; then
   for i in 1 2 3 4 5; do
     $AWS lambda create-function --function-name aerobeat-api --runtime nodejs22.x --architectures arm64 \

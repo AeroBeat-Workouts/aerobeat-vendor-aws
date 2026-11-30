@@ -1,0 +1,66 @@
+// @ts-check
+// Starts an AWS GPU worker when queued work needs one.
+//
+// Policy (Derrick, 2026-11-30): GPUs cost money only while working. A worker starts
+// when new work is queued and none is running, and turns itself off after 10 idle
+// minutes. `minQueued` is the load threshold: today 1 (AWS is the only worker). When
+// Spark workers come online, raise it so AWS only starts once the queue backs up, making
+// AWS the overflow for the home GPUs.
+
+import { EC2Client, RunInstancesCommand, DescribeInstancesCommand, DescribeSubnetsCommand } from "@aws-sdk/client-ec2";
+
+/**
+ * @param {{launchTemplate: string, countQueued: () => Promise<number>, minQueued?: number, maxWorkers?: number, instanceTypes?: string[], ec2?: EC2Client, log?: (m: string) => void}} o
+ * instanceTypes: tried in order (cheapest first), each across every zone; GPU capacity in
+ * us-east-1 runs out regularly.
+ */
+export function createWorkerLauncher({ launchTemplate, countQueued, minQueued = 1, maxWorkers = 1, instanceTypes = ["g6.xlarge", "g5.xlarge", "g4dn.xlarge"], ec2 = new EC2Client({}), log = console.log }) {
+  async function running() {
+    const r = await ec2.send(new DescribeInstancesCommand({
+      Filters: [
+        { Name: "tag:project", Values: ["aerobeat"] },
+        { Name: "tag:role", Values: ["aerobeat-worker"] },
+        { Name: "instance-state-name", Values: ["pending", "running"] },
+      ],
+    }));
+    return (r.Reservations ?? []).flatMap((x) => x.Instances ?? []).length;
+  }
+
+  return {
+    /** Start a worker if the queue warrants one. Never throws: a failed launch leaves work queued. */
+    async ensureWorker() {
+      try {
+        const [queued, live] = await Promise.all([countQueued(), running()]);
+        if (queued < minQueued || live >= maxWorkers) return { launched: false, queued, live };
+        // GPU capacity varies by zone; try each default subnet until one has room.
+        const subnets = ((await ec2.send(new DescribeSubnetsCommand({ Filters: [{ Name: "default-for-az", Values: ["true"] }] }))).Subnets ?? [])
+          .map((x) => /** @type {string} */ (x.SubnetId)).sort(() => Math.random() - 0.5);
+        let r = null; let lastErr = null;
+        outer: for (const InstanceType of instanceTypes) for (const SubnetId of subnets) {
+          try {
+            r = await ec2.send(new RunInstancesCommand({
+          LaunchTemplate: { LaunchTemplateName: launchTemplate, Version: "$Latest" },
+          SubnetId, InstanceType,
+          MinCount: 1, MaxCount: 1,
+          TagSpecifications: [
+            { ResourceType: "instance", Tags: [{ Key: "project", Value: "aerobeat" }, { Key: "role", Value: "aerobeat-worker" }, { Key: "Name", Value: "aerobeat-worker" }] },
+            { ResourceType: "volume", Tags: [{ Key: "project", Value: "aerobeat" }] },
+          ],
+            }));
+            break outer;
+          } catch (e) {
+            lastErr = e;
+            if (!/capacity|not supported/i.test(/** @type {Error} */ (e).message)) throw e;
+          }
+        }
+        if (!r) throw lastErr ?? new Error("no subnet available");
+        const id = r.Instances?.[0]?.InstanceId;
+        log(`launched worker ${id} (queued ${queued})`);
+        return { launched: true, queued, live, instanceId: id };
+      } catch (e) {
+        log(`worker launch failed: ${/** @type {Error} */ (e).message}`);
+        return { launched: false, error: /** @type {Error} */ (e).message };
+      }
+    },
+  };
+}

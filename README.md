@@ -66,3 +66,23 @@ Third-party files keep their own licenses:
 - `esbuild` (MIT).
 
 AeroBeat, the AeroBeat logo and AeroBeat art are trademarks of Gambit Games LLC. The open-source license covers the code only and grants no right to use the AeroBeat name or branding; forks must use a different name.
+
+## GPU worker (on demand)
+
+Song generation runs on an EC2 GPU instance that exists only while there is work:
+
+- The API (`src/launcher.js`, via the service's `onQueued` hook) starts a worker from
+  launch template `aerobeat-worker` when new work is queued and none is running. It tries
+  g6.xlarge, then g5.xlarge, then g4dn.xlarge across every us-east-1 zone, because GPU
+  capacity there runs out often (g6 was unavailable everywhere on 2026-11-30).
+- The worker (`src/worker.js`) drains the queue, then shuts the machine down after 10
+  idle minutes; shutdown terminates it. A 6-hour hard stop is set at boot.
+- Image: AMI built with `ops/provision-worker-host.sh` (bsgen 1.5.3, weights 9616d0e0…).
+  Code updates ship without a new image: `ops/publish-worker-code.sh` uploads source the
+  worker pulls at boot; `ops/worker-template.sh <ami>` updates the template.
+- Cost: roughly $0.80/h (g6) or $1.01/h (g5) only while running. Running a g6 all month would be ~$590.
+- `WORKER_MIN_QUEUED` is the load threshold for when Spark workers become first choice.
+
+Verified live 2026-11-30: an admin request for BeatSaver 562b2 started a g5.xlarge,
+which generated all five difficulties; the API served the converted bundle; the worker
+terminated itself after ~10 idle minutes.
