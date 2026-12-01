@@ -557,7 +557,15 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
     /** @param {string} a @param {any} rec */
     async put(a, rec) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `rating#${a}`, rec } })); },
   };
-  return { settings, picks, playlistStore, ratings };
+  const kv = {
+    /** @param {string} k */
+    async get(k) { const i = (await doc.send(new GetCommand({ TableName: table, Key: { pk: `kv#${k}` }, ConsistentRead: true }))).Item; return i && i.exp > Date.now() ? i.v : null; },
+    /** @param {string} k @param {any} v @param {number} ttl */
+    async put(k, v, ttl) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `kv#${k}`, v, exp: Date.now() + ttl * 1000 } })); },
+    /** @param {string} k */
+    async del(k) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `kv#${k}` } })); },
+  };
+  return { settings, picks, playlistStore, ratings, kv };
 }
 
 /**
