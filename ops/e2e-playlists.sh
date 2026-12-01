@@ -21,9 +21,17 @@ c >/dev/null -H "authorization: Bearer $PT" $B/v1/me
 TODAY=$(c -H "authorization: Bearer $ADM" $B/v1/admin/calendar >/dev/null; j "d['today']")
 YDAY=$(date -u -d "$TODAY -1 day" +%F); OLD=$(date -u -d "$TODAY -3 day" +%F); FUT=$(date -u -d "$TODAY +40 day" +%F)
 H=(-H "authorization: Bearer $ADM" -H 'content-type: application/json' -H 'x-aerobeat-actor: e2e')
+# Follows the real hand-off: curator check+submit, reviewer check+approve, then schedule.
+# Length/BPM rules are relaxed for these one-song test playlists via settings (restored below).
+SET0=$(c -H "authorization: Bearer $ADM" $B/v1/admin/settings >/dev/null; j "json.dumps({k:d[k] for k in ['daily.minMinutes','daily.maxMinutes','daily.minSongs']})")
+c "${H[@]}" -X PUT -d '{"changes":{"daily.minMinutes":0,"daily.maxMinutes":600,"daily.minSongs":1},"reason":"playlists e2e"}' $B/v1/admin/settings >/dev/null
+st() { c -H "authorization: Bearer $ADM" -H 'content-type: application/json' -H "x-aerobeat-actor: $1" -X POST -d "$3" $B/v1/admin/playlists/$2/status; }
+chk() { c -H "authorization: Bearer $ADM" -H "x-aerobeat-actor: $1" -X POST $B/v1/admin/playlists/$2/check >/dev/null; }
 mk() { c "${H[@]}" -X POST -d "{\"id\":\"$1\",\"title\":\"E2E $1\",\"songs\":[{\"provider\":\"beatsaver\",\"mapId\":\"$2\"}]}" $B/v1/admin/playlists >/dev/null
-  for to in submitted approved derrick_pending; do c "${H[@]}" -X POST -d "{\"to\":\"$to\",\"by\":\"e2e\"}" $B/v1/admin/playlists/$1/status >/dev/null; done
-  c "${H[@]}" -X POST -d "{\"to\":\"scheduled\",\"date\":\"$3\"}" $B/v1/admin/playlists/$1/status; }
+  chk curator $1; st curator $1 '{"to":"submitted"}' >/dev/null
+  chk reviewer $1; st reviewer $1 '{"to":"approved","evidence":"e2e"}' >/dev/null
+  st reviewer $1 '{"to":"derrick_pending"}' >/dev/null
+  st admin $1 "{\"to\":\"scheduled\",\"date\":\"$3\"}"; }
 ok "schedule oldest playlist (fallback daily)" "$(mk e2e-first-$$ 8f6a $OLD)" 200
 ok "schedule past playlist"   "$(mk e2e-old-$$ 562b2 $YDAY)" 200
 ok "schedule future playlist" "$(mk e2e-fut-$$ 3cf5 $FUT)" 200
@@ -56,6 +64,7 @@ ok "admin stats"             "$(c -H "authorization: Bearer $ADM" $B/v1/admin/st
 ok "stats counted events"    "$(j "d['events'] >= 3 and d['byInput'].get('webcam',0) >= 1")" True
 
 # cleanup
+c "${H[@]}" -X PUT -d "{\"changes\":$SET0,\"reason\":\"playlists e2e done\"}" $B/v1/admin/settings >/dev/null
 for id in e2e-first-$$ e2e-old-$$ e2e-fut-$$ e2e-skip-$$; do $A dynamodb delete-item --table-name aerobeat-meta --key "{\"pk\":{\"S\":\"playlist#$id\"}}"; done
 for d in $OLD $YDAY $FUT; do v=$($A dynamodb get-item --table-name aerobeat-meta --key "{\"pk\":{\"S\":\"daily#$d\"}}" --query Item.playlistId.S --output text); case "$v" in e2e-*) $A dynamodb delete-item --table-name aerobeat-meta --key "{\"pk\":{\"S\":\"daily#$d\"}}";; esac; done
 for e in "$FE" "$PE"; do
