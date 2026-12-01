@@ -43,5 +43,9 @@ ok "download matches upload" "$(c $B/v1/captures/$CAP >/dev/null; curl -s "$(j "
 ok "opt out" "$(c -X PUT -d '{"captureOptOut":true}' $B/v1/me/prefs)" 200
 ok "/me capture off" "$(c $B/v1/me >/dev/null; j "d['capture']")" False
 ok "capture refused when opted out" "$(c -X POST -d '{"bytes":100}' $B/v1/captures)" 403
-clean; rm -f /tmp/cap.bin /tmp/cap.bin.gz /tmp/cap.small
+ok "community: punches recorded" "$(c -X POST -d '{"kind":"song_play","song":"beatsaver:562b2","playlist":"e2e-pl","durationSec":120,"punches":250,"region":"US","mode":"boxing"}' $B/v1/activity)" 201
+$A dynamodb delete-item --table-name aerobeat-meta --key '{"pk":{"S":"pop#community7d"}}'
+ok "community global totals" "$(curl -s -o /tmp/e2e.json -w %{http_code} "$B/v1/community?playlist=e2e-pl&region=US")" 200
+ok "community playlist athletes" "$(j "d['playlist']['athletes'] >= 1 and d['region']['punches'] >= 250")" True
+clean; $A dynamodb delete-item --table-name aerobeat-meta --key '{"pk":{"S":"pop#community7d"}}'; rm -f /tmp/cap.bin /tmp/cap.bin.gz /tmp/cap.small
 echo "E2E rating+capture: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
