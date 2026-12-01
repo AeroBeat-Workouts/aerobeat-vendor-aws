@@ -10,7 +10,7 @@ under the AeroBeat Coordinator, with scripts for the mechanical work. Plan:
 
 | Tool | What |
 |---|---|
-| `node ops/curation/themes.mjs [days]` | Upcoming US holidays, observances, game releases (IGDB) and movie releases (TMDB). Keys in `~/.aerobeat/theme-keys`; missing keys skip that source. |
+| `node ops/curation/themes.mjs [days]` | Upcoming US holidays (Nager.Date), observances, and film/game/album/book release dates from Wikidata (CC0, free for commercial use, no key). Takes about a minute. |
 | `AWS_PROFILE=aerobeat node ops/curation/watchdog.mjs` | Buffer days and stuck playlists. Exit 0 ok, 1 warn, 2 alert, 3 emergency. |
 | `POST /v1/admin/playlists` | Save a draft `{id, title, theme, songs:[{provider,mapId}]}`. |
 | `POST /v1/admin/playlists/:id/check` | Mechanical checks (charts, audio, explicit, repeats, length, artists, BPM order). Stored on the playlist. |
@@ -23,7 +23,13 @@ actor approve what a different actor submitted.
 
 ## Curator Lead (monthly plan, weekly top-up)
 
-1. Run `themes.mjs 60` and the watchdog. Plan themes for the days that are not yet
+1. Run `themes.mjs 60` and the watchdog. Treat Wikidata as a lead list, not truth: it mixes
+   regional re-releases and ports with real launches, and albums/books are sparse.
+   **Fill the gaps with your own web research** (big game launches, film premieres,
+   album drops, cultural moments) and confirm dates from official sources before using
+   them. Sources we may not use: TMDB (commercial use is paid) and IGDB (commercial use
+   needs a partnership agreement); Trakt is allowed with attribution if ever needed.
+   Then Plan themes for the days that are not yet
    covered, up to 30+ days ahead: holidays and big releases on or just before their date,
    plain genre/energy days in between. Titles are generic (no trademarks or logos).
 2. For each day, pick 3–4 songs (15–25 minutes): BeatSaver first (popular, non-NSFW).

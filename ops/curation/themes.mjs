@@ -1,19 +1,14 @@
-// Theme calendar inputs for the curator Lead: upcoming US holidays, observances, game and
-// movie releases for the next N days. Writes JSON to stdout; the curator turns it into
-// playlist themes. Keys (IGDB/TMDB) are optional: missing keys skip that source.
+// Theme calendar inputs for the curator Lead: upcoming US holidays and observances, and
+// film, game, album and book releases for the next N days (Wikidata). No keys needed.
+// Writes JSON to stdout; the curator turns it into playlist themes.
 //
 //   node ops/curation/themes.mjs [days=60]
-// Keys: env IGDB_CLIENT_ID / IGDB_CLIENT_SECRET / TMDB_TOKEN, or ~/.aerobeat/theme-keys.
-import { readFileSync, existsSync } from "node:fs";
-import { homedir } from "node:os";
 
 const days = Number(process.argv[2] ?? 60);
-const keyFile = `${homedir()}/.aerobeat/theme-keys`;
-const keys = { ...(existsSync(keyFile) ? Object.fromEntries(readFileSync(keyFile, "utf8").split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()])) : {}), ...process.env };
 const from = new Date(); const to = new Date(Date.now() + days * 86_400_000);
 const iso = (d) => d.toISOString().slice(0, 10);
 const inRange = (d) => d >= iso(from) && d <= iso(to);
-const out = { from: iso(from), to: iso(to), holidays: [], observances: [], games: [], movies: [], skipped: [] };
+const out = { from: iso(from), to: iso(to), holidays: [], observances: [], movies: [], games: [], albums: [], books: [], skipped: [] };
 
 // US public holidays (Nager.Date, no key).
 for (const y of new Set([from.getUTCFullYear(), to.getUTCFullYear()])) {
@@ -24,21 +19,28 @@ for (const y of new Set([from.getUTCFullYear(), to.getUTCFullYear()])) {
 const OBS = [["02-14", "Valentine's Day"], ["03-17", "St. Patrick's Day"], ["10-31", "Halloween"], ["12-31", "New Year's Eve"], ["04-01", "April Fools' Day"], ["05-04", "Star Wars Day"]];
 for (const y of new Set([from.getUTCFullYear(), to.getUTCFullYear()])) for (const [md, name] of OBS) if (inRange(`${y}-${md}`)) out.observances.push({ date: `${y}-${md}`, name });
 
-// Game releases (IGDB via Twitch app credentials).
-if (keys.IGDB_CLIENT_ID && keys.IGDB_CLIENT_SECRET) {
-  const tok = await (await fetch(`https://id.twitch.tv/oauth2/token?client_id=${keys.IGDB_CLIENT_ID}&client_secret=${keys.IGDB_CLIENT_SECRET}&grant_type=client_credentials`, { method: "POST" })).json();
-  const body = `fields date, game.name, game.hypes, platform.abbreviation; where date >= ${Math.floor(from / 1000)} & date <= ${Math.floor(to / 1000)} & game.hypes > 20; sort game.hypes desc; limit 30;`;
-  const r = await fetch("https://api.igdb.com/v4/release_dates", { method: "POST", headers: { "Client-ID": keys.IGDB_CLIENT_ID, Authorization: `Bearer ${tok.access_token}` }, body });
+// Releases from Wikidata (CC0, free for commercial use, no key). Day-precision publication
+// dates; ranked by sitelinks (how many Wikipedias cover it) as a popularity signal.
+const TYPES = { movies: ["Q11424", "Q18011172"], games: ["Q7889"], albums: ["Q482994"], books: ["Q7725634", "Q571"] };
+for (const [kind, qids] of Object.entries(TYPES)) {
+  const q = `SELECT ?item ?label ?date ?links WHERE {
+    VALUES ?type { ${qids.map((x) => `wd:${x}`).join(" ")} }
+    ?item wdt:P31 ?type; wdt:P577 ?date.
+    FILTER(?date >= "${iso(from)}T00:00:00Z"^^xsd:dateTime && ?date <= "${iso(to)}T00:00:00Z"^^xsd:dateTime)
+    ?item wikibase:sitelinks ?links. FILTER(?links >= 5)
+    ?item rdfs:label ?label. FILTER(LANG(?label) = "en")
+  } ORDER BY DESC(?links) ?date LIMIT 60`;
+  const r = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, { headers: { "User-Agent": "AeroBeatCuration/1.0 (aerobeat.workouts@gmail.com)" }, signal: AbortSignal.timeout(60_000) }).catch(() => null);
+  if (!r?.ok) { out.skipped.push(`wikidata ${kind} ${r?.status ?? "network"}`); continue; }
   const seen = new Set();
-  if (r.ok) for (const g of await r.json()) { const n = g.game?.name; if (n && !seen.has(n)) { seen.add(n); out.games.push({ date: iso(new Date(g.date * 1000)), name: n, hype: g.game.hypes }); } }
-  else out.skipped.push(`igdb ${r.status}`);
-} else out.skipped.push("igdb: no keys");
-
-// Movie releases (TMDB, US theatrical).
-if (keys.TMDB_TOKEN) {
-  const r = await fetch(`https://api.themoviedb.org/3/discover/movie?region=US&with_release_type=3&primary_release_date.gte=${iso(from)}&primary_release_date.lte=${iso(to)}&sort_by=popularity.desc`, { headers: { Authorization: `Bearer ${keys.TMDB_TOKEN}` } });
-  if (r.ok) for (const m of (await r.json()).results.slice(0, 20)) out.movies.push({ date: m.release_date, name: m.title, popularity: Math.round(m.popularity) });
-  else out.skipped.push(`tmdb ${r.status}`);
-} else out.skipped.push("tmdb: no key");
+  for (const b of (await r.json()).results.bindings) {
+    // A work can list several release dates (per country); keep the first in range.
+    const name = b.label.value; if (seen.has(b.item.value)) continue; seen.add(b.item.value);
+    out[kind].push({ date: b.date.value.slice(0, 10), name, wikipedias: Number(b.links.value), source: "wikidata" });
+  }
+}
+out.sources = "US holidays: Nager.Date. Releases: Wikidata (CC0). Gaps: curator web research.";
+// IGDB is not used: commercial use needs a partnership agreement with IGDB (partner@igdb.com)
+// plus user-facing attribution. TMDB is not used: commercial use is paid.
 
 console.log(JSON.stringify(out, null, 1));
