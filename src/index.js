@@ -442,9 +442,9 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
     return /** @type {any} */ (a);
   };
   /** @param {string} id @param {string} expr @param {Record<string, unknown>} values */
-  const update = async (id, expr, values) => {
+  const update = async (id, expr, values, names = undefined) => {
     await doc.send(new UpdateCommand({ TableName: table, Key: { athleteId: id }, UpdateExpression: `SET ${expr}, updatedAt = :u`,
-      ConditionExpression: "attribute_exists(athleteId)", ExpressionAttributeValues: { ...values, ":u": iso() } }))
+      ConditionExpression: "attribute_exists(athleteId)", ExpressionAttributeValues: { ...values, ":u": iso() }, ...(names ? { ExpressionAttributeNames: names } : {}) }))
       .catch((e) => { if (e.name === "ConditionalCheckFailedException") throw Object.assign(new Error("no such athlete"), { code: "provider_not_found" }); throw e; });
   };
   return {
@@ -467,6 +467,8 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
     get,
     /** @param {string} id @param {string} tier */
     async setTier(id, tier) { await update(id, "tier = :t", { ":t": tier }); },
+    /** @param {string} id @param {string[]} roles */
+    async setRoles(id, roles) { await update(id, "#r = :r", { ":r": roles }, { "#r": "roles" }); },
     /** @param {string} id @param {string} ref */
     async setBillingRef(id, ref) { await update(id, "billingRef = :b", { ":b": ref }); },
     /** @param {string} email */

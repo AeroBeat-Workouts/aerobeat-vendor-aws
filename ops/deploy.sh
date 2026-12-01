@@ -25,7 +25,8 @@ STABLE_WEIGHTS="${STABLE_WEIGHTS:-9616d0e03c4e370e68a45b9d247322a814e54dc9d121a4
 # value from the code published below and refuses to run on a mismatch.
 CONVERTER_VERSION="$(cd ../aerobeat-bsgen-service && node -e "import('./src/pipeline/convert.js').then(async m=>console.log(await m.converterSourceHash()))")"
 USER_POOL_ID="${USER_POOL_ID:-us-east-1_5vfqfRKzQ}"
-USER_POOL_CLIENT_ID="${USER_POOL_CLIENT_ID:-5muqonff85cduklpdd0941qftn}"
+# The game client, plus the dev-tests client (password sign-in for E2E test accounts only).
+USER_POOL_CLIENT_ID="${USER_POOL_CLIENT_ID:-5muqonff85cduklpdd0941qftn;7nrgqs49odsj1g0lf8n9h0m5rr}"
 TAG="Key=project,Value=aerobeat"
 ACCT="$($AWS sts get-caller-identity --query Account --output text)"
 BUCKET="aerobeat-charts-$ACCT"

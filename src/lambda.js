@@ -64,7 +64,7 @@ async function init() {
   // Vendors are composed here, the only place that names them.
   const accounts = createAccounts({
     identity: env.USER_POOL_ID
-      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID) })
+      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";") })
       : async () => null,
     athletes: /** @type {any} */ (stores).athletes,
     billing: stripe ? createStripeBillingProvider({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined,
