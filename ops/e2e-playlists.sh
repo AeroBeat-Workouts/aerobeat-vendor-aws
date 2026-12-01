@@ -48,6 +48,11 @@ ok "paid library"          "$(c -H "authorization: Bearer $PT" $B/v1/library >/d
 ok "paid package for archive song" "$(curl -s -o /dev/null -w %{http_code} --compressed -H 'accept-encoding: gzip' -H "authorization: Bearer $PT" $B/v1/maps/beatsaver/562b2/package)" 200
 ok "paid package outside library/playlists" "$(curl -s -o /dev/null -w %{http_code} --compressed -H 'accept-encoding: gzip' -H "authorization: Bearer $PT" $B/v1/maps/beatsaver/562b6/package)" 403
 ok "guest package for daily song" "$(curl -s -o /dev/null -w %{http_code} --compressed -H 'accept-encoding: gzip' $B/v1/maps/beatsaver/8f6a/package)" 200
+# Large package: 5038's bundle is ~5 MB raw (over 6 MB as base64) and used to fail with
+# Lambda's 413. It must serve, with and without the client asking for gzip.
+ok "large package (no accept-encoding)" "$(curl -s -o /dev/null -w %{http_code} -H "authorization: Bearer $ADM" $B/v1/maps/beatsaver/5038/package)" 200
+ok "large package decodes" "$(curl -s --compressed -H "authorization: Bearer $ADM" $B/v1/maps/beatsaver/5038/package | python3 -c "import json,sys;print(len(json.load(sys.stdin)['packages']))")" 5
+
 # --- slice 3: activity profile, stats, For You ---
 act() { c -X POST -H "authorization: Bearer $1" -H 'content-type: application/json' -d "$2" $B/v1/activity; }
 ok "activity song_play"      "$(act $PT '{"kind":"song_play","song":"beatsaver:562b2","mode":"boxing","input":"webcam","durationSec":95,"completed":true,"score":{"points":12000,"accuracy":0.91}}')" 201

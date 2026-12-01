@@ -122,6 +122,8 @@ export async function handler(event) {
   else { bytes = Buffer.from(JSON.stringify(res.body ?? null)); headers["content-type"] ??= "application/json"; }
   // Lambda caps responses at 6 MB; converted bundles are ~3.5 MB raw, ~240 KB gzipped.
   const accepts = String(event.headers?.["accept-encoding"] ?? "").includes("gzip");
-  if (accepts && bytes.length > 1024) { bytes = gzipSync(bytes); headers["content-encoding"] = "gzip"; }
+  // Bodies over ~4 MB would exceed the 6 MB limit once base64-encoded, so they are always
+  // gzipped (every browser and HTTP library decodes it; curl needs --compressed).
+  if ((accepts || bytes.length > 4_000_000) && bytes.length > 1024) { bytes = gzipSync(bytes); headers["content-encoding"] = "gzip"; }
   return { statusCode: res.status, headers, body: bytes.toString("base64"), isBase64Encoded: true };
 }
