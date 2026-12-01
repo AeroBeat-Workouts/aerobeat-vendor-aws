@@ -19,9 +19,9 @@ W='~/aerobeat-worker'
 
 case "$CMD" in
 stop)
-  for h in $HOSTS; do ssh "$h" "pkill -TERM -f 'aerobeat-worker/src/aerobeat-vendor-aws/src/worker.js' || true; sleep 5; pgrep -fc 'aerobeat-vendor-aws/src/worker.js' || true" | sed "s|^|$h running after stop: |"; done ;;
+  for h in $HOSTS; do ssh "$h" "pkill -TERM -f '^node src/worker.js' || true; sleep 5; pgrep -fc '^node src/worker.js' || true" | sed "s|^|$h running after stop: |"; done ;;
 status)
-  for h in $HOSTS; do ssh "$h" "pgrep -fc 'aerobeat-vendor-aws/src/worker.js' || true; tail -n 3 $W/backfill-*.log 2>/dev/null | tail -n 6; nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader" | sed "s|^|$h: |"; done ;;
+  for h in $HOSTS; do ssh "$h" "pgrep -fc '^node src/worker.js' || true; tail -n 3 $W/backfill-*.log 2>/dev/null | tail -n 6; nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader" | sed "s|^|$h: |"; done ;;
 start)
   CONV="$(cd aerobeat-bsgen-service && node -e "import('./src/pipeline/convert.js').then(async m=>console.log(await m.converterSourceHash()))")"
   if [ -n "$IDS" ]; then
@@ -40,7 +40,7 @@ start)
       IDLE_MINUTES=10 NO_SHUTDOWN=1 PATH=\$HOME/aerobeat-worker/bin:\$HOME/aerobeat-worker/node/bin:\$HOME/aerobeat-worker/.venv/bin:/usr/bin:/bin \
       setsid nohup node src/worker.js > $W/backfill-\$i.log 2>&1 < /dev/null & disown; done
       # Hard stop at the end of the window, whatever happens.
-      setsid nohup bash -c 'sleep \$(( \$(date -d \"$UNTIL\" +%s) - \$(date +%s) + (\$(date -d \"$UNTIL\" +%s) < \$(date +%s) ? 86400 : 0) )); pkill -TERM -f aerobeat-vendor-aws/src/worker.js' >/dev/null 2>&1 < /dev/null & disown
-      sleep 3; pgrep -fc aerobeat-vendor-aws/src/worker.js" | sed "s|^|$h workers: |"
+      setsid nohup bash -c 'sleep \$(( \$(date -d \"$UNTIL\" +%s) - \$(date +%s) + (\$(date -d \"$UNTIL\" +%s) < \$(date +%s) ? 86400 : 0) )); pkill -TERM -f "^node src/worker.js"' >/dev/null 2>&1 < /dev/null & disown
+      sleep 3; pgrep -fc "^node src/worker.js"" | sed "s|^|$h workers: |"
   done ;;
 esac
