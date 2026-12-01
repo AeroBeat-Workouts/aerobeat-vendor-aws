@@ -486,7 +486,8 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
  * @param {{table: string, doc: DynamoDBDocumentClient, now?: () => number}} o
  */
 export function createDynamoMetaStores({ table, doc, now = Date.now }) {
-  const day = (/** @type {number} */ t) => new Date(t).toISOString().slice(0, 10);
+  // Same day boundary as the daily playlist (05:00 UTC = midnight ET).
+  const day = (/** @type {number} */ t) => new Date(t - 5 * 3_600_000).toISOString().slice(0, 10);
   const settings = {
     async all() {
       const { DEFAULT_SETTINGS } = await import("../../aerobeat-bsgen-service/src/local/settings-picks.js");
