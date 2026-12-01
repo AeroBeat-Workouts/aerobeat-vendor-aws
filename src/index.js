@@ -467,6 +467,8 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
     get,
     /** @param {string} id @param {string} tier */
     async setTier(id, tier) { await update(id, "tier = :t", { ":t": tier }); },
+    /** @param {string} id @param {Record<string, unknown>} prefs */
+    async setPrefs(id, prefs) { const cur = (await get(id))?.prefs ?? {}; await update(id, "prefs = :p", { ":p": { ...cur, ...prefs } }); },
     /** @param {string} id @param {string[]} roles */
     async setRoles(id, roles) { await update(id, "#r = :r", { ":r": roles }, { "#r": "roles" }); },
     /** @param {string} id @param {string} ref */
@@ -549,7 +551,13 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
     /** @param {string} date */
     async getDay(date) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: `daily#${date}` }, ConsistentRead: true }))).Item?.playlistId ?? null; },
   };
-  return { settings, picks, playlistStore };
+  const ratings = {
+    /** @param {string} a */
+    async get(a) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: `rating#${a}` }, ConsistentRead: true }))).Item?.rec ?? null; },
+    /** @param {string} a @param {any} rec */
+    async put(a, rec) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `rating#${a}`, rec } })); },
+  };
+  return { settings, picks, playlistStore, ratings };
 }
 
 /**

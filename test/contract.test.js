@@ -22,7 +22,7 @@ const { createLocalQueueStore } = await import(S("local/queue-store.js"));
 const { createLocalTakedownStore } = await import(S("local/takedown-store.js"));
 const { createLocalUsageStore } = await import(S("local/usage-store.js"));
 const { createLocalAthleteStore } = await import(S("local/athlete-store.js"));
-const { createLocalSettingsStore, createLocalPickStore, createLocalPlaylistStore, createLocalActivityStore } = await import(S("local/settings-picks.js"));
+const { createLocalSettingsStore, createLocalPickStore, createLocalPlaylistStore, createLocalActivityStore, createLocalRatingStore } = await import(S("local/settings-picks.js"));
 const { SEAM_METHODS, assertSeamBundle } = await import(S("seams/contracts.js"));
 
 const EMU = { s3: process.env.S3_ENDPOINT ?? "http://127.0.0.1:19090", ddb: process.env.DDB_ENDPOINT ?? "http://127.0.0.1:18000" };
@@ -45,6 +45,7 @@ async function localStores() {
     picks: createLocalPickStore({ root: join(root, "p") }),
     playlistStore: createLocalPlaylistStore({ root: join(root, "pl") }),
     activity: createLocalActivityStore({ root: join(root, "act") }),
+    ratings: createLocalRatingStore({ root: join(root, "rt") }),
   };
 }
 
@@ -215,5 +216,12 @@ for (const [name, make] of targets) {
     await a.putPopularity("30d", [{ kind: "playlist", id: "p", athletes: 1 }]);
     assert.equal((await a.getPopularity("30d")).rows[0].id, "p");
     await a.putSongInfo("beatsaver:1", { bpm: 120 }); assert.equal((await a.getSongInfo("beatsaver:1")).bpm, 120);
+  });
+
+  test("rating store: get/put round trip", async () => {
+    const { ratings } = await make();
+    assert.equal(await ratings.get("x"), null);
+    await ratings.put("x", { ratings: { "flow-vr": { R: 3.1, sigma: 1.2, sections: 4 } }, playSeconds30d: { "flow-vr": 200 } });
+    assert.equal((await ratings.get("x")).ratings["flow-vr"].R, 3.1);
   });
 }

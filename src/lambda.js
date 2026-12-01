@@ -93,8 +93,18 @@ async function init() {
     return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
       seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available: Boolean(head?.ok) };
   };
+  // Capture files go straight between the game and S3 through short-lived presigned URLs.
+  const { S3Client, PutObjectCommand, GetObjectCommand } = await import("@aws-sdk/client-s3");
+  const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
+  const s3c = new S3Client({});
+  const captures = {
+    /** @param {string} key @param {number} _max */
+    presignPut: (key, _max) => getSignedUrl(s3c, new PutObjectCommand({ Bucket: String(env.BUCKET), Key: key, ContentType: "application/octet-stream" }), { expiresIn: 3600 }),
+    /** @param {string} key */
+    presignGet: (key) => getSignedUrl(s3c, new GetObjectCommand({ Bucket: String(env.BUCKET), Key: key }), { expiresIn: 3600 }),
+  };
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }
 
