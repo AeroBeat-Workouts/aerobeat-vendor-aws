@@ -29,9 +29,11 @@ ok "GET /v1/rating" "$(c $B/v1/rating >/dev/null; j "d['ratings']['flow-vr'] is 
 ok "history (paid)" "$(c "$B/v1/rating/history?days=90" >/dev/null; j "len(d['points'])")" 1
 ok "bad ratingKey refused" "$(c -X POST -d '{"kind":"song_play","song":"x","ratingKey":"nope"}' $B/v1/activity)" 400
 ok "/me capture on by default" "$(c $B/v1/me >/dev/null; j "d['capture']")" True
-ok "capture: get upload URL" "$(c -X POST $B/v1/captures)" 201
-CAP=$(j "d['captureId']"); URL=$(j "d['uploadUrl']")
 printf '{"v":1}\n' > /tmp/cap.bin; head -c 200000 /dev/urandom >> /tmp/cap.bin; gzip -kf /tmp/cap.bin
+ok "capture over 10 MB refused" "$(c -X POST -d '{"bytes":11000000}' $B/v1/captures)" 400
+ok "capture: get upload URL" "$(c -X POST -d "{\"bytes\":$(stat -c%s /tmp/cap.bin.gz)}" $B/v1/captures)" 201
+CAP=$(j "d['captureId']"); URL=$(j "d['uploadUrl']")
+ok "PUT with a different size refused by S3" "$(head -c 500 /dev/urandom > /tmp/cap.small; curl -s -o /dev/null -w %{http_code} -X PUT -H 'content-type: application/octet-stream' --data-binary @/tmp/cap.small "$URL")" 403
 ok "PUT capture straight to S3" "$(curl -s -o /dev/null -w %{http_code} -X PUT -H 'content-type: application/octet-stream' -H 'Origin: https://www.aerobeat-workouts.com' --data-binary @/tmp/cap.bin.gz "$URL")" 200
 DONE="{\"map\":\"beatsaver:562b2\",\"mode\":\"flow\",\"input\":\"vr\",\"durationSec\":180,\"bytes\":$(stat -c%s /tmp/cap.bin.gz)}"
 ok "complete" "$(c -X POST -d "$DONE" $B/v1/captures/$CAP/complete)" 201
@@ -40,6 +42,6 @@ ok "list by map" "$(c "$B/v1/captures?map=beatsaver:562b2" >/dev/null; j "len(d[
 ok "download matches upload" "$(c $B/v1/captures/$CAP >/dev/null; curl -s "$(j "d['downloadUrl']")" | cmp -s - /tmp/cap.bin.gz && echo same)" same
 ok "opt out" "$(c -X PUT -d '{"captureOptOut":true}' $B/v1/me/prefs)" 200
 ok "/me capture off" "$(c $B/v1/me >/dev/null; j "d['capture']")" False
-ok "capture refused when opted out" "$(c -X POST $B/v1/captures)" 403
-clean; rm -f /tmp/cap.bin /tmp/cap.bin.gz
+ok "capture refused when opted out" "$(c -X POST -d '{"bytes":100}' $B/v1/captures)" 403
+clean; rm -f /tmp/cap.bin /tmp/cap.bin.gz /tmp/cap.small
 echo "E2E rating+capture: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]

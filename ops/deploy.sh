@@ -40,7 +40,8 @@ say "bucket $BUCKET"
 $AWS s3api head-bucket --bucket "$BUCKET" 2>/dev/null || $AWS s3api create-bucket --bucket "$BUCKET" >/dev/null
 $AWS s3api put-bucket-tagging --bucket "$BUCKET" --tagging "TagSet=[{$TAG}]"
 $AWS s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
-$AWS s3api put-bucket-lifecycle-configuration --bucket "$BUCKET" --lifecycle-configuration '{"Rules":[{"ID":"transient-audio-1-day","Status":"Enabled","Filter":{"Prefix":"transient-audio/"},"Expiration":{"Days":1}},{"ID":"abort-incomplete-uploads","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}'
+$AWS s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://www.aerobeat-workouts.com","https://aerobeat-workouts.com","http://localhost:5173"],"AllowedMethods":["PUT","GET"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]}'
+$AWS s3api put-bucket-lifecycle-configuration --bucket "$BUCKET" --lifecycle-configuration '{"Rules":[{"ID":"transient-audio-1-day","Status":"Enabled","Filter":{"Prefix":"transient-audio/"},"Expiration":{"Days":1}},{"ID":"abort-incomplete-uploads","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}},{"ID":"captures-90-days","Status":"Enabled","Filter":{"Prefix":"captures/"},"Expiration":{"Days":90}}]}'
 
 say "tables"
 # Same code path the service uses: tagged, on-demand, created only if missing.

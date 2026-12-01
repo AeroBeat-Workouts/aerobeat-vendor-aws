@@ -98,8 +98,10 @@ async function init() {
   const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
   const s3c = new S3Client({});
   const captures = {
-    /** @param {string} key @param {number} _max */
-    presignPut: (key, _max) => getSignedUrl(s3c, new PutObjectCommand({ Bucket: String(env.BUCKET), Key: key, ContentType: "application/octet-stream" }), { expiresIn: 3600 }),
+    // The signature covers Content-Length, so S3 refuses any upload whose size differs from
+    // the declared one; the API caps the declared size, so the cap is enforced.
+    /** @param {string} key @param {number} bytes */
+    presignPut: (key, bytes) => getSignedUrl(s3c, new PutObjectCommand({ Bucket: String(env.BUCKET), Key: key, ContentType: "application/octet-stream", ContentLength: bytes }), { expiresIn: 3600, signableHeaders: new Set(["content-length", "content-type"]) }),
     /** @param {string} key */
     presignGet: (key) => getSignedUrl(s3c, new GetObjectCommand({ Bucket: String(env.BUCKET), Key: key }), { expiresIn: 3600 }),
   };

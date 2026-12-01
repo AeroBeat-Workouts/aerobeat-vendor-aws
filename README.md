@@ -86,3 +86,11 @@ Song generation runs on an EC2 GPU instance that exists only while there is work
 Verified live 2026-11-30: an admin request for BeatSaver 562b2 started a g5.xlarge,
 which generated all five difficulties; the API served the converted bundle; the worker
 terminated itself after ~10 idle minutes.
+
+## Operations (2026-12-01)
+
+- **Converter identity is pinned** in `ops/converter-version`: it is part of every chart's cache key. Deploy warns when the converter source drifts; bump it only together with a reconversion (a mismatch hid the whole catalog on 2026-12-01).
+- **Post-deploy guard:** `ops/guard-scheduled-packages.mjs` fails the deploy if any song in an approved/scheduled playlist stops serving.
+- **Bucket:** lifecycle (transient audio 1 day, captures 90 days, abort uploads) and CORS for capture uploads are set by `deploy.sh`.
+- **Live E2E scripts:** `ops/e2e-playlists.sh`, `e2e-curation.sh`, `e2e-roles.sh`, `e2e-rating-capture.sh` (dev accounts from Secrets Manager `aerobeat-dev-accounts`).
+- **Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs`; backfill is priority 0 and never runs on AWS. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.
