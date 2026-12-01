@@ -32,7 +32,7 @@ async function init() {
   const stores = await createAwsStores({
     bucket: String(env.BUCKET),
     s3: env.AWS_ENDPOINT_URL_S3 ? { forcePathStyle: true } : undefined,
-    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage`, athletes: `${prefix}athletes` },
+    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage`, athletes: `${prefix}athletes`, meta: `${prefix}meta` },
     ensure: false,
   });
   // ADMIN_TOKEN is for local runs only; deployed functions read Secrets Manager.
@@ -75,7 +75,10 @@ async function init() {
     // Backfill (priority 0) never starts a paid GPU; only athletes' requests count.
     countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued" && (i.priority ?? 0) >= 1).length,
   }) : null;
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const meta = /** @type {any} */ (stores);
+  // Step (b) replaces this with the curated daily playlist store.
+  const playlists = { async isServed() { return false; } };
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }
 

@@ -99,7 +99,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
  * Create the tables this package needs, if missing. Single-table-per-store keeps the
  * access patterns obvious; volumes here are small (tens of thousands of rows).
  * @param {DynamoDBClient} client
- * @param {{catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string}} names
+ * @param {{catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string}} names
  */
 export async function ensureTables(client, names) {
   /** @type {Array<import("@aws-sdk/client-dynamodb").CreateTableCommandInput>} */
@@ -132,6 +132,11 @@ export async function ensureTables(client, names) {
       TableName: names.athletes,
       KeySchema: [{ AttributeName: "athleteId", KeyType: "HASH" }],
       AttributeDefinitions: [{ AttributeName: "athleteId", AttributeType: "S" }],
+    }] : []),
+    ...(names.meta ? [{
+      TableName: names.meta,
+      KeySchema: [{ AttributeName: "pk", KeyType: "HASH" }],
+      AttributeDefinitions: [{ AttributeName: "pk", AttributeType: "S" }],
     }] : []),
     ...(names.usage ? [{
       TableName: names.usage,
@@ -472,6 +477,44 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
 }
 
 /**
+ * Settings (one item per key) and picks (athlete#song). Table `aerobeat-meta`, key `pk`.
+ * @param {{table: string, doc: DynamoDBDocumentClient, now?: () => number}} o
+ */
+export function createDynamoMetaStores({ table, doc, now = Date.now }) {
+  const day = (/** @type {number} */ t) => new Date(t).toISOString().slice(0, 10);
+  const settings = {
+    async all() {
+      const { DEFAULT_SETTINGS } = await import("../../aerobeat-bsgen-service/src/local/settings-picks.js");
+      const r = await doc.send(new GetCommand({ TableName: table, Key: { pk: "settings" }, ConsistentRead: true }));
+      return { ...DEFAULT_SETTINGS, ...(r.Item?.values ?? {}) };
+    },
+    /** @param {Record<string, unknown>} changes */
+    async set(changes) {
+      const cur = (await doc.send(new GetCommand({ TableName: table, Key: { pk: "settings" }, ConsistentRead: true }))).Item?.values ?? {};
+      await doc.send(new PutCommand({ TableName: table, Item: { pk: "settings", values: { ...cur, ...changes }, updatedAt: new Date(now()).toISOString() } }));
+    },
+  };
+  const picks = {
+    /** @param {string} a @param {string} song */
+    async has(a, song) { return Boolean((await doc.send(new GetCommand({ TableName: table, Key: { pk: `pick#${a}#${song}` } }))).Item); },
+    /** @param {string} a @param {string} song @param {string} via */
+    async add(a, song, via) {
+      try {
+        await doc.send(new PutCommand({ TableName: table, Item: { pk: `pick#${a}#${song}`, at: now(), via }, ConditionExpression: "attribute_not_exists(pk)" }));
+      } catch (e) { if (/** @type {any} */ (e)?.name === "ConditionalCheckFailedException") return false; throw e; }
+      if (via === "pick") {
+        await doc.send(new UpdateCommand({ TableName: table, Key: { pk: `count#${a}#${day(now())}` }, UpdateExpression: "ADD n :one SET expiresAt = :x",
+          ExpressionAttributeValues: { ":one": 1, ":x": Math.floor(now() / 1000) + 3 * 86400 } }));
+      }
+      return true;
+    },
+    /** @param {string} a */
+    async countedToday(a) { return Number((await doc.send(new GetCommand({ TableName: table, Key: { pk: `count#${a}#${day(now())}` }, ConsistentRead: true }))).Item?.n ?? 0); },
+  };
+  return { settings, picks };
+}
+
+/**
  * Create the bucket if missing. For emulators and first-time setup; production
  * buckets are normally created by infrastructure code.
  * @param {string} bucket @param {import("@aws-sdk/client-s3").S3ClientConfig} [s3]
@@ -489,7 +532,7 @@ export async function ensureBucket(bucket, s3) {
 
 /**
  * Convenience: all stores for one deployment.
- * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean, ensure?: boolean}} o
+ * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean, ensure?: boolean}} o
  */
 export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket = false, ensure = true }) {
   if (createBucket) await ensureBucket(bucket, s3);
@@ -503,5 +546,6 @@ export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket
     takedowns: createDynamoTakedownStore({ table: tables.takedowns, doc }),
     ...(tables.usage ? { usage: createDynamoUsageStore({ table: tables.usage, doc }) } : {}),
     ...(tables.athletes ? { athletes: createDynamoAthleteStore({ table: tables.athletes, doc }) } : {}),
+    ...(tables.meta ? createDynamoMetaStores({ table: tables.meta, doc }) : {}),
   };
 }
