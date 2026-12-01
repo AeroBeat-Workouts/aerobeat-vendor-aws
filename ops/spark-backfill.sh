@@ -23,7 +23,7 @@ stop)
 status)
   for h in $HOSTS; do ssh "$h" "pgrep -fc '^node src/worker.js' || true; tail -n 3 $W/backfill-*.log 2>/dev/null | tail -n 6; nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader" | sed "s|^|$h: |"; done ;;
 start)
-  CONV="$(cd aerobeat-bsgen-service && node -e "import('./src/pipeline/convert.js').then(async m=>console.log(await m.converterSourceHash()))")"
+  CONV="$(cat aerobeat-vendor-aws/ops/converter-version)"
   if [ -n "$IDS" ]; then
     (cd aerobeat-vendor-aws && node ops/enqueue-backfill.mjs "../$IDS")
   fi

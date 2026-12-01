@@ -21,9 +21,12 @@ DOMAIN="${DOMAIN:-api.aerobeat-workouts.com}"
 ZONE_NAME="aerobeat-workouts.com"
 STABLE_VERSION="${STABLE_VERSION:-1.5.3}"
 STABLE_WEIGHTS="${STABLE_WEIGHTS:-9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c}"
-# Converter identity = hash of the converter source; the GPU worker computes the same
-# value from the code published below and refuses to run on a mismatch.
-CONVERTER_VERSION="$(cd ../aerobeat-bsgen-service && node -e "import('./src/pipeline/convert.js').then(async m=>console.log(await m.converterSourceHash()))")"
+# Converter identity is PINNED in ops/converter-version. It is the cache key for every stored
+# chart, so changing it hides the whole catalog until charts are reconverted. When the
+# converter source changes, deploy warns; bump the pin only together with a reconversion.
+CONVERTER_VERSION="${CONVERTER_VERSION:-$(cat "$(dirname "$0")/converter-version")}"
+SRC_CONV="$(cd ../aerobeat-bsgen-service && node -e "import('./src/pipeline/convert.js').then(async m=>console.log(await m.converterSourceHash()))")"
+[ "$SRC_CONV" = "$CONVERTER_VERSION" ] || echo "WARNING: converter source is $SRC_CONV but the pinned identity is $CONVERTER_VERSION; existing charts keep serving. Reconvert before bumping ops/converter-version."
 USER_POOL_ID="${USER_POOL_ID:-us-east-1_5vfqfRKzQ}"
 # The game client, plus the dev-tests client (password sign-in for E2E test accounts only).
 USER_POOL_CLIENT_ID="${USER_POOL_CLIENT_ID:-5muqonff85cduklpdd0941qftn;7nrgqs49odsj1g0lf8n9h0m5rr}"
@@ -152,6 +155,9 @@ say "worker code + template"
 AWS="$AWS" ops/publish-worker-code.sh
 AMI="$($AWS ec2 describe-images --owners self --filters Name=tag:project,Values=aerobeat Name=name,Values='aerobeat-worker-*' --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text)"
 [ "$AMI" != None ] && CONVERTER_VERSION="$CONVERTER_VERSION" AWS="$AWS" ops/worker-template.sh "$AMI"
+
+say "post-deploy guard: scheduled playlists still serve"
+node ops/guard-scheduled-packages.mjs || { echo "ERROR: scheduled playlist packages do not serve after this deploy"; exit 1; }
 
 say "done"
 echo "API: https://$DOMAIN  (also https://$API_ID.execute-api.us-east-1.amazonaws.com)"

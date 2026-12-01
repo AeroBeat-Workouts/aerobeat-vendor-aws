@@ -40,10 +40,8 @@ if (env.STABLE_WEIGHTS && weights !== env.STABLE_WEIGHTS) {
 // The API keys the cache on CONVERTER_VERSION; charts made with different converter
 // code would be stored where the API never looks.
 const converterVersion = await converterSourceHash(new URL("../../aerobeat-web-content-authoring/", import.meta.url).pathname);
-if (env.CONVERTER_VERSION && converterVersion !== env.CONVERTER_VERSION) {
-  log(`converter mismatch: have ${converterVersion}, API expects ${env.CONVERTER_VERSION}`);
-  await shutdown(1);
-}
+// Store under the API's pinned identity so the API finds the charts; a source drift is logged.
+if (env.CONVERTER_VERSION && converterVersion !== env.CONVERTER_VERSION) log(`converter source ${converterVersion} differs from pinned ${env.CONVERTER_VERSION}; using the pinned identity`);
 
 const pipeline = createPipeline({
   ...stores,
@@ -51,7 +49,7 @@ const pipeline = createPipeline({
   providers: { beatsaver: createBeatSaverProvider() },
   gate: createAeroBeatGate({ vendorRepoPath: String(env.VENDOR_REPO) }),
   workDir: "/tmp/aerobeat-work",
-  converter: { converterVersion, profileHash: "default" },
+  converter: { converterVersion: String(env.CONVERTER_VERSION ?? converterVersion), profileHash: "default" },
   versions: { stable: { version: String(env.STABLE_VERSION), weightsHash: weights }, preview: null, legacy: null },
 });
 
