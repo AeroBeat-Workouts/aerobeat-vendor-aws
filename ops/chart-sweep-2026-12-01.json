@@ -1,1 +1,613 @@
-[]
+[
+ {
+  "mapId": "525b",
+  "chartKey": "e28ae123c0f79f87986a1701d6edd884c30bbf0bb728e3c203e5c825047dc727",
+  "problems": [
+   "Hard/boxing: notes end at 123.9s, audio ends at 123.5s",
+   "Hard/boxing: notes end at 123.9s, audio ends at 123.5s",
+   "Hard/flow: notes end at 124.0s, audio ends at 123.5s"
+  ]
+ },
+ {
+  "mapId": "11129",
+  "chartKey": "4ae4d47fbfc755d442375e0fd8bd2a474873752f8c96a7e24f21b1faed9e00d7",
+  "problems": [
+   "Easy/boxing: notes end at 349.8s, audio ends at 233.3s",
+   "Easy/boxing: notes end at 349.8s, audio ends at 233.3s",
+   "Easy/flow: notes end at 349.8s, audio ends at 233.3s",
+   "Normal/boxing: notes end at 348.2s, audio ends at 233.3s",
+   "Normal/boxing: notes end at 348.2s, audio ends at 233.3s",
+   "Normal/flow: notes end at 348.2s, audio ends at 233.3s",
+   "Hard/boxing: notes end at 349.8s, audio ends at 233.3s",
+   "Hard/boxing: notes end at 349.8s, audio ends at 233.3s",
+   "Hard/flow: notes end at 351.5s, audio ends at 233.3s",
+   "Expert/boxing: notes end at 349.8s, audio ends at 233.3s",
+   "Expert/boxing: notes end at 349.8s, audio ends at 233.3s",
+   "Expert/flow: notes end at 350.1s, audio ends at 233.3s",
+   "ExpertPlus/boxing: notes end at 349.9s, audio ends at 233.3s",
+   "ExpertPlus/boxing: notes end at 349.9s, audio ends at 233.3s",
+   "ExpertPlus/flow: notes end at 350.1s, audio ends at 233.3s"
+  ]
+ },
+ {
+  "mapId": "c29a",
+  "chartKey": "5324e9bc04b3d4e99ebff849f4572faee6e5f6caa16294a65cfff65ce79a188e",
+  "problems": [
+   "Easy/boxing: notes end at 374.1s, audio ends at 255.5s",
+   "Easy/boxing: notes end at 374.1s, audio ends at 255.5s",
+   "Easy/flow: notes end at 374.1s, audio ends at 255.5s",
+   "Normal/boxing: notes end at 373.9s, audio ends at 255.5s",
+   "Normal/boxing: notes end at 373.9s, audio ends at 255.5s",
+   "Normal/flow: notes end at 373.9s, audio ends at 255.5s",
+   "Hard/boxing: notes end at 373.9s, audio ends at 255.5s",
+   "Hard/boxing: notes end at 373.9s, audio ends at 255.5s",
+   "Hard/flow: notes end at 373.9s, audio ends at 255.5s",
+   "Expert/boxing: notes end at 373.9s, audio ends at 255.5s",
+   "Expert/boxing: notes end at 373.9s, audio ends at 255.5s",
+   "Expert/flow: notes end at 374.5s, audio ends at 255.5s",
+   "ExpertPlus/boxing: notes end at 374.5s, audio ends at 255.5s",
+   "ExpertPlus/boxing: notes end at 374.5s, audio ends at 255.5s",
+   "ExpertPlus/flow: notes end at 374.5s, audio ends at 255.5s"
+  ]
+ },
+ {
+  "mapId": "19e23",
+  "chartKey": "3e2c1f899f1e77d3da767e36821fe82b661bfc6667efa1eb5971dd21eb190a30",
+  "problems": [
+   "Easy/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Easy/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Easy/flow: notes end at 292.8s, audio ends at 236.0s",
+   "Normal/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Normal/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Normal/flow: notes end at 292.8s, audio ends at 236.0s",
+   "Hard/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Hard/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Hard/flow: notes end at 292.8s, audio ends at 236.0s",
+   "Expert/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Expert/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "Expert/flow: notes end at 293.0s, audio ends at 236.0s",
+   "ExpertPlus/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "ExpertPlus/boxing: notes end at 292.8s, audio ends at 236.0s",
+   "ExpertPlus/flow: notes end at 292.8s, audio ends at 236.0s"
+  ]
+ },
+ {
+  "mapId": "6f01",
+  "chartKey": "fe8ffd4bc6ac210ac00f232d017f40b65edf77df2d4842d882c5448c3ece0466",
+  "problems": [
+   "Easy/boxing: notes end at 447.6s, audio ends at 434.1s",
+   "Easy/boxing: notes end at 447.6s, audio ends at 434.1s",
+   "Easy/flow: notes end at 450.2s, audio ends at 434.1s",
+   "Normal/boxing: notes end at 448.2s, audio ends at 434.1s",
+   "Normal/boxing: notes end at 448.2s, audio ends at 434.1s",
+   "Normal/flow: notes end at 448.2s, audio ends at 434.1s",
+   "Hard/boxing: notes end at 444.0s, audio ends at 434.1s",
+   "Hard/boxing: notes end at 444.0s, audio ends at 434.1s",
+   "Hard/flow: notes end at 450.2s, audio ends at 434.1s",
+   "Expert/boxing: notes end at 441.0s, audio ends at 434.1s",
+   "Expert/boxing: notes end at 441.0s, audio ends at 434.1s",
+   "Expert/flow: notes end at 450.2s, audio ends at 434.1s",
+   "ExpertPlus/boxing: notes end at 447.0s, audio ends at 434.1s",
+   "ExpertPlus/boxing: notes end at 447.0s, audio ends at 434.1s",
+   "ExpertPlus/flow: notes end at 448.8s, audio ends at 434.1s"
+  ]
+ },
+ {
+  "mapId": "1260",
+  "chartKey": "8e596e319275975e4e9e9d4ed88b6c453343ec587388feaa0b31019b148d3376",
+  "problems": [
+   "Easy/boxing: notes end at 272.9s, audio ends at 216.6s",
+   "Easy/boxing: notes end at 272.9s, audio ends at 216.6s",
+   "Easy/flow: notes end at 274.1s, audio ends at 216.6s",
+   "Normal/boxing: notes end at 272.2s, audio ends at 216.6s",
+   "Normal/boxing: notes end at 272.2s, audio ends at 216.6s",
+   "Normal/flow: notes end at 275.3s, audio ends at 216.6s",
+   "Hard/boxing: notes end at 272.0s, audio ends at 216.6s",
+   "Hard/boxing: notes end at 272.0s, audio ends at 216.6s",
+   "Hard/flow: notes end at 275.1s, audio ends at 216.6s",
+   "Expert/boxing: notes end at 274.6s, audio ends at 216.6s",
+   "Expert/boxing: notes end at 274.6s, audio ends at 216.6s",
+   "Expert/flow: notes end at 275.1s, audio ends at 216.6s",
+   "ExpertPlus/boxing: notes end at 265.7s, audio ends at 216.6s",
+   "ExpertPlus/boxing: notes end at 265.7s, audio ends at 216.6s",
+   "ExpertPlus/flow: notes end at 265.7s, audio ends at 216.6s"
+  ]
+ },
+ {
+  "mapId": "19245",
+  "chartKey": "f0f293e5bd93b763352d375b36d304dcbde1fac77d643910e0dc6c62d79d3c04",
+  "problems": [
+   "Easy/boxing: notes end at 376.0s, audio ends at 279.8s",
+   "Easy/boxing: notes end at 376.0s, audio ends at 279.8s",
+   "Easy/flow: notes end at 376.0s, audio ends at 279.8s",
+   "Normal/boxing: notes end at 376.1s, audio ends at 279.8s",
+   "Normal/boxing: notes end at 376.1s, audio ends at 279.8s",
+   "Normal/flow: notes end at 376.1s, audio ends at 279.8s",
+   "Hard/boxing: notes end at 377.4s, audio ends at 279.8s",
+   "Hard/boxing: notes end at 377.4s, audio ends at 279.8s",
+   "Hard/flow: notes end at 377.4s, audio ends at 279.8s",
+   "Expert/boxing: notes end at 377.4s, audio ends at 279.8s",
+   "Expert/boxing: notes end at 377.4s, audio ends at 279.8s",
+   "Expert/flow: notes end at 378.1s, audio ends at 279.8s",
+   "ExpertPlus/boxing: notes end at 378.6s, audio ends at 279.8s",
+   "ExpertPlus/boxing: notes end at 378.6s, audio ends at 279.8s",
+   "ExpertPlus/flow: notes end at 378.6s, audio ends at 279.8s"
+  ]
+ },
+ {
+  "mapId": "1e99",
+  "chartKey": "c1d22d04bc68f29cd4dd86f41ecf779a1021ee63aa7ba7d3ab73f43d22dc8f73",
+  "problems": [
+   "Expert/boxing: notes end at 145.9s, audio ends at 145.3s",
+   "Expert/boxing: notes end at 145.9s, audio ends at 145.3s",
+   "Expert/flow: notes end at 145.9s, audio ends at 145.3s"
+  ]
+ },
+ {
+  "mapId": "60be",
+  "chartKey": "d3c3789d18cfc351612ea023b712de036d0d251284041e1d45c95136eedc2e54",
+  "problems": [
+   "Easy/flow: notes end at 196.9s, audio ends at 196.6s"
+  ]
+ },
+ {
+  "mapId": "1fe5",
+  "chartKey": "6c2bae6911496010f2e2e9d376765a4f8299c84e9e636c5e488849cb8fea9ca7",
+  "problems": [
+   "Easy/flow: notes end at 168.7s, audio ends at 168.4s"
+  ]
+ },
+ {
+  "mapId": "1495e",
+  "chartKey": "d0e6d94039b30ec9df2085c3b4c71971936a6cda2613a17d6e352f9b76c087b7",
+  "problems": [
+   "Easy/boxing: notes end at 295.9s, audio ends at 292.6s",
+   "Easy/boxing: notes end at 295.9s, audio ends at 292.6s",
+   "Easy/flow: notes end at 295.9s, audio ends at 292.6s",
+   "Normal/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "Normal/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "Normal/flow: notes end at 297.3s, audio ends at 292.6s",
+   "Hard/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "Hard/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "Hard/flow: notes end at 297.3s, audio ends at 292.6s",
+   "Expert/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "Expert/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "Expert/flow: notes end at 297.3s, audio ends at 292.6s",
+   "ExpertPlus/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "ExpertPlus/boxing: notes end at 297.3s, audio ends at 292.6s",
+   "ExpertPlus/flow: notes end at 297.3s, audio ends at 292.6s"
+  ]
+ },
+ {
+  "mapId": "2d68a",
+  "chartKey": "57f8d7136df569b6880aa06241adabf525aaa98f7490a98f2413a1551a2ff28a",
+  "problems": [
+   "Easy/boxing: notes end at 173.0s, audio ends at 170.4s",
+   "Easy/boxing: notes end at 173.0s, audio ends at 170.4s",
+   "Easy/flow: notes end at 173.0s, audio ends at 170.4s",
+   "Normal/boxing: notes end at 173.0s, audio ends at 170.4s",
+   "Normal/boxing: notes end at 173.0s, audio ends at 170.4s",
+   "Normal/flow: notes end at 173.3s, audio ends at 170.4s",
+   "Hard/boxing: notes end at 173.0s, audio ends at 170.4s",
+   "Hard/boxing: notes end at 173.0s, audio ends at 170.4s",
+   "Hard/flow: notes end at 173.3s, audio ends at 170.4s",
+   "Expert/boxing: notes end at 173.5s, audio ends at 170.4s",
+   "Expert/boxing: notes end at 173.5s, audio ends at 170.4s",
+   "Expert/flow: notes end at 173.5s, audio ends at 170.4s",
+   "ExpertPlus/boxing: notes end at 174.5s, audio ends at 170.4s",
+   "ExpertPlus/boxing: notes end at 174.5s, audio ends at 170.4s",
+   "ExpertPlus/flow: notes end at 174.5s, audio ends at 170.4s"
+  ]
+ },
+ {
+  "mapId": "480",
+  "chartKey": "05cb36da8d6d2d8b8b92e45db4847e8884bc959fe1c227f5a34dc97cf7913be4",
+  "problems": [
+   "Easy/flow: notes end at 143.5s, audio ends at 143.3s",
+   "ExpertPlus/flow: notes end at 143.6s, audio ends at 143.3s"
+  ]
+ },
+ {
+  "mapId": "189ed",
+  "chartKey": "0b5a9c9255ae654cc415a93760168a977becec6d5b0bd89068874a2e637c44a7",
+  "problems": [
+   "Easy/boxing: notes end at 253.6s, audio ends at 216.6s",
+   "Easy/boxing: notes end at 253.6s, audio ends at 216.6s",
+   "Easy/flow: notes end at 253.6s, audio ends at 216.6s",
+   "Normal/boxing: notes end at 253.6s, audio ends at 216.6s",
+   "Normal/boxing: notes end at 253.6s, audio ends at 216.6s",
+   "Normal/flow: notes end at 253.6s, audio ends at 216.6s",
+   "Hard/boxing: notes end at 253.6s, audio ends at 216.6s",
+   "Hard/boxing: notes end at 253.6s, audio ends at 216.6s",
+   "Hard/flow: notes end at 253.6s, audio ends at 216.6s",
+   "Expert/boxing: notes end at 252.6s, audio ends at 216.6s",
+   "Expert/boxing: notes end at 252.6s, audio ends at 216.6s",
+   "Expert/flow: notes end at 252.6s, audio ends at 216.6s",
+   "ExpertPlus/boxing: notes end at 252.7s, audio ends at 216.6s",
+   "ExpertPlus/boxing: notes end at 252.7s, audio ends at 216.6s",
+   "ExpertPlus/flow: notes end at 252.7s, audio ends at 216.6s"
+  ]
+ },
+ {
+  "mapId": "1608e",
+  "chartKey": "5ef1e5f7fc15df515863ae64158f6ced714caf9a019fc8134d347351645e58a7",
+  "problems": [
+   "Easy/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Easy/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Easy/flow: notes end at 189.8s, audio ends at 182.2s",
+   "Normal/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Normal/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Normal/flow: notes end at 189.8s, audio ends at 182.2s",
+   "Hard/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Hard/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Hard/flow: notes end at 189.8s, audio ends at 182.2s",
+   "Expert/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Expert/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "Expert/flow: notes end at 189.8s, audio ends at 182.2s",
+   "ExpertPlus/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "ExpertPlus/boxing: notes end at 189.8s, audio ends at 182.2s",
+   "ExpertPlus/flow: notes end at 189.8s, audio ends at 182.2s"
+  ]
+ },
+ {
+  "mapId": "25ebc",
+  "chartKey": "94edbb824ec89e616a4a03bd9e2c45d9e3293275edf2fef9a7ba3c7a54adb22a",
+  "problems": [
+   "Easy/boxing: notes end at 358.2s, audio ends at 346.3s",
+   "Easy/boxing: notes end at 358.2s, audio ends at 346.3s",
+   "Easy/flow: notes end at 358.6s, audio ends at 346.3s",
+   "Expert/boxing: notes end at 356.7s, audio ends at 346.3s",
+   "Expert/boxing: notes end at 356.7s, audio ends at 346.3s",
+   "Expert/flow: notes end at 356.7s, audio ends at 346.3s",
+   "ExpertPlus/boxing: notes end at 355.9s, audio ends at 346.3s",
+   "ExpertPlus/boxing: notes end at 355.9s, audio ends at 346.3s",
+   "ExpertPlus/flow: notes end at 357.4s, audio ends at 346.3s"
+  ]
+ },
+ {
+  "mapId": "3fc",
+  "chartKey": "0396824d459659ea370e4880b876f2d1cb01a4a2d6470ebb750996c251a7f4df",
+  "problems": [
+   "Easy/boxing: notes end at 412.8s, audio ends at 232.9s",
+   "Easy/boxing: notes end at 412.8s, audio ends at 232.9s",
+   "Easy/flow: notes end at 412.8s, audio ends at 232.9s",
+   "Normal/boxing: notes end at 412.8s, audio ends at 232.9s",
+   "Normal/boxing: notes end at 412.8s, audio ends at 232.9s",
+   "Normal/flow: notes end at 412.8s, audio ends at 232.9s",
+   "Hard/boxing: notes end at 415.8s, audio ends at 232.9s",
+   "Hard/boxing: notes end at 415.8s, audio ends at 232.9s",
+   "Hard/flow: notes end at 417.3s, audio ends at 232.9s",
+   "Expert/boxing: notes end at 415.8s, audio ends at 232.9s",
+   "Expert/boxing: notes end at 415.8s, audio ends at 232.9s",
+   "Expert/flow: notes end at 417.3s, audio ends at 232.9s",
+   "ExpertPlus/boxing: notes end at 412.8s, audio ends at 232.9s",
+   "ExpertPlus/boxing: notes end at 412.8s, audio ends at 232.9s",
+   "ExpertPlus/flow: notes end at 417.3s, audio ends at 232.9s"
+  ]
+ },
+ {
+  "mapId": "57f0",
+  "chartKey": "ad83d8f359d9f0db04ea578644565d49ef76decd971857120f98795d88e25073",
+  "problems": [
+   "Easy/boxing: notes end at 400.0s, audio ends at 219.2s",
+   "Easy/boxing: notes end at 400.0s, audio ends at 219.2s",
+   "Easy/flow: notes end at 401.0s, audio ends at 219.2s",
+   "Normal/boxing: notes end at 399.7s, audio ends at 219.2s",
+   "Normal/boxing: notes end at 399.7s, audio ends at 219.2s",
+   "Normal/flow: notes end at 399.7s, audio ends at 219.2s",
+   "Hard/boxing: notes end at 401.0s, audio ends at 219.2s",
+   "Hard/boxing: notes end at 401.0s, audio ends at 219.2s",
+   "Hard/flow: notes end at 401.0s, audio ends at 219.2s",
+   "Expert/boxing: notes end at 400.7s, audio ends at 219.2s",
+   "Expert/boxing: notes end at 400.7s, audio ends at 219.2s",
+   "Expert/flow: notes end at 400.7s, audio ends at 219.2s",
+   "ExpertPlus/boxing: notes end at 399.7s, audio ends at 219.2s",
+   "ExpertPlus/boxing: notes end at 399.7s, audio ends at 219.2s",
+   "ExpertPlus/flow: notes end at 399.7s, audio ends at 219.2s"
+  ]
+ },
+ {
+  "mapId": "43a47",
+  "chartKey": "127db27f7920c6430fd534954384e1f3ae124457e07476f541744c408b55bfa6",
+  "problems": [
+   "Easy/boxing: notes end at 258.8s, audio ends at 172.8s",
+   "Easy/boxing: notes end at 258.8s, audio ends at 172.8s",
+   "Easy/flow: notes end at 258.8s, audio ends at 172.8s",
+   "Normal/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "Normal/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "Normal/flow: notes end at 256.3s, audio ends at 172.8s",
+   "Hard/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "Hard/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "Hard/flow: notes end at 256.3s, audio ends at 172.8s",
+   "Expert/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "Expert/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "Expert/flow: notes end at 256.3s, audio ends at 172.8s",
+   "ExpertPlus/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "ExpertPlus/boxing: notes end at 256.3s, audio ends at 172.8s",
+   "ExpertPlus/flow: notes end at 256.3s, audio ends at 172.8s"
+  ]
+ },
+ {
+  "mapId": "127ec",
+  "chartKey": "2672559192a34465056d0025464eaa7ee1bf03acb0229bb546a01a163525388c",
+  "problems": [
+   "Easy/boxing: notes end at 243.1s, audio ends at 185.1s",
+   "Easy/boxing: notes end at 243.1s, audio ends at 185.1s",
+   "Easy/flow: notes end at 247.6s, audio ends at 185.1s",
+   "Normal/boxing: notes end at 245.4s, audio ends at 185.1s",
+   "Normal/boxing: notes end at 245.4s, audio ends at 185.1s",
+   "Normal/flow: notes end at 245.4s, audio ends at 185.1s",
+   "Hard/boxing: notes end at 246.1s, audio ends at 185.1s",
+   "Hard/boxing: notes end at 246.1s, audio ends at 185.1s",
+   "Hard/flow: notes end at 247.6s, audio ends at 185.1s",
+   "Expert/boxing: notes end at 246.1s, audio ends at 185.1s",
+   "Expert/boxing: notes end at 246.1s, audio ends at 185.1s",
+   "Expert/flow: notes end at 247.9s, audio ends at 185.1s",
+   "ExpertPlus/boxing: notes end at 246.2s, audio ends at 185.1s",
+   "ExpertPlus/boxing: notes end at 246.2s, audio ends at 185.1s",
+   "ExpertPlus/flow: notes end at 247.7s, audio ends at 185.1s"
+  ]
+ },
+ {
+  "mapId": "5fc",
+  "chartKey": "9b9678c9e3715e5d83951d3edf08ff80de084dd33856368877d288c8258f5c9c",
+  "problems": [
+   "Normal/boxing: notes end at 231.2s, audio ends at 230.9s",
+   "Normal/boxing: notes end at 231.2s, audio ends at 230.9s",
+   "Normal/flow: notes end at 231.2s, audio ends at 230.9s"
+  ]
+ },
+ {
+  "mapId": "7326",
+  "chartKey": "e8e4e0ca5cea86d13789c506b41f4a0d86c10ae478808e2d8fe3388e801b1824",
+  "problems": [
+   "Expert/boxing: notes end at 303.4s, audio ends at 303.1s",
+   "Expert/boxing: notes end at 303.4s, audio ends at 303.1s",
+   "Expert/flow: notes end at 305.0s, audio ends at 303.1s",
+   "ExpertPlus/boxing: notes end at 304.7s, audio ends at 303.1s",
+   "ExpertPlus/boxing: notes end at 304.7s, audio ends at 303.1s",
+   "ExpertPlus/flow: notes end at 306.3s, audio ends at 303.1s"
+  ]
+ },
+ {
+  "mapId": "ab93",
+  "chartKey": "b4a9c90c3f039c38e3c942232e6f2d28477d2034f8ccbebb1659d222eb1e40b9",
+  "problems": [
+   "ExpertPlus/boxing: notes end at 252.8s, audio ends at 252.5s",
+   "ExpertPlus/boxing: notes end at 252.8s, audio ends at 252.5s",
+   "ExpertPlus/flow: notes end at 253.0s, audio ends at 252.5s"
+  ]
+ },
+ {
+  "mapId": "4248",
+  "chartKey": "937291b2f8dc30cca821f6d2eb88e69886ef3e978f738ce272310a6a0ae70dfd",
+  "problems": [
+   "Easy/boxing: notes end at 198.9s, audio ends at 116.0s",
+   "Easy/boxing: notes end at 198.9s, audio ends at 116.0s",
+   "Easy/flow: notes end at 198.9s, audio ends at 116.0s",
+   "Normal/boxing: notes end at 198.8s, audio ends at 116.0s",
+   "Normal/boxing: notes end at 198.8s, audio ends at 116.0s",
+   "Normal/flow: notes end at 198.8s, audio ends at 116.0s",
+   "Hard/boxing: notes end at 198.9s, audio ends at 116.0s",
+   "Hard/boxing: notes end at 198.9s, audio ends at 116.0s",
+   "Hard/flow: notes end at 198.9s, audio ends at 116.0s",
+   "Expert/boxing: notes end at 198.9s, audio ends at 116.0s",
+   "Expert/boxing: notes end at 198.9s, audio ends at 116.0s",
+   "Expert/flow: notes end at 198.9s, audio ends at 116.0s",
+   "ExpertPlus/boxing: notes end at 204.3s, audio ends at 116.0s",
+   "ExpertPlus/boxing: notes end at 204.3s, audio ends at 116.0s",
+   "ExpertPlus/flow: notes end at 205.0s, audio ends at 116.0s"
+  ]
+ },
+ {
+  "mapId": "24b",
+  "chartKey": "f475fad37a7751179619f8887316856a3e8665477a48012fa0ba3a6c8f4eb5e2",
+  "problems": [
+   "Easy/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Easy/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Easy/flow: notes end at 363.4s, audio ends at 311.3s",
+   "Normal/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Normal/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Normal/flow: notes end at 363.4s, audio ends at 311.3s",
+   "Hard/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Hard/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Hard/flow: notes end at 363.4s, audio ends at 311.3s",
+   "Expert/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Expert/boxing: notes end at 363.4s, audio ends at 311.3s",
+   "Expert/flow: notes end at 363.4s, audio ends at 311.3s",
+   "ExpertPlus/boxing: notes end at 365.5s, audio ends at 311.3s",
+   "ExpertPlus/boxing: notes end at 365.5s, audio ends at 311.3s",
+   "ExpertPlus/flow: notes end at 365.5s, audio ends at 311.3s"
+  ]
+ },
+ {
+  "mapId": "725",
+  "chartKey": "8bf4e52c301101ecab8b689c67610e1581e11efeb61bc401ff4f5935a88124f6",
+  "problems": [
+   "ExpertPlus/boxing: notes end at 225.3s, audio ends at 224.7s",
+   "ExpertPlus/boxing: notes end at 225.3s, audio ends at 224.7s",
+   "ExpertPlus/flow: notes end at 225.3s, audio ends at 224.7s"
+  ]
+ },
+ {
+  "mapId": "23f3",
+  "chartKey": "4aeef0228c39116df6e3abcdfe0142f86b7dd7885401edb9e5d62db1f11b4ec7",
+  "problems": [
+   "Expert/flow: notes end at 132.1s, audio ends at 131.7s"
+  ]
+ },
+ {
+  "mapId": "51be",
+  "chartKey": "b788ddea917f0cf751d63f9c637fe2ea8d0bee80d0d767421f070ab8f754756b",
+  "problems": [
+   "Easy/boxing: notes end at 237.7s, audio ends at 202.3s",
+   "Easy/boxing: notes end at 237.7s, audio ends at 202.3s",
+   "Easy/flow: notes end at 245.2s, audio ends at 202.3s",
+   "Normal/boxing: notes end at 240.7s, audio ends at 202.3s",
+   "Normal/boxing: notes end at 240.7s, audio ends at 202.3s",
+   "Normal/flow: notes end at 244.0s, audio ends at 202.3s",
+   "Hard/boxing: notes end at 240.7s, audio ends at 202.3s",
+   "Hard/boxing: notes end at 240.7s, audio ends at 202.3s",
+   "Hard/flow: notes end at 240.8s, audio ends at 202.3s",
+   "Expert/boxing: notes end at 240.7s, audio ends at 202.3s",
+   "Expert/boxing: notes end at 240.7s, audio ends at 202.3s",
+   "Expert/flow: notes end at 244.0s, audio ends at 202.3s",
+   "ExpertPlus/boxing: notes end at 237.7s, audio ends at 202.3s",
+   "ExpertPlus/boxing: notes end at 237.7s, audio ends at 202.3s",
+   "ExpertPlus/flow: notes end at 237.7s, audio ends at 202.3s"
+  ]
+ },
+ {
+  "mapId": "58e",
+  "chartKey": "4178181cf7a6931150cad1869e07f63b2d6b4ff34c41267042f1bd36acf47365",
+  "problems": [
+   "Hard/boxing: notes end at 189.4s, audio ends at 188.9s",
+   "Hard/boxing: notes end at 189.4s, audio ends at 188.9s",
+   "Hard/flow: notes end at 189.4s, audio ends at 188.9s",
+   "Expert/boxing: notes end at 189.4s, audio ends at 188.9s",
+   "Expert/boxing: notes end at 189.4s, audio ends at 188.9s",
+   "Expert/flow: notes end at 189.4s, audio ends at 188.9s"
+  ]
+ },
+ {
+  "mapId": "ac08",
+  "chartKey": "394b037b382da2cd1c8a03ce4bd3fae0fb9b5b6fce8fbbc685f519f15879d1c2",
+  "problems": [
+   "Hard/flow: notes end at 191.6s, audio ends at 191.1s"
+  ]
+ },
+ {
+  "mapId": "f87f",
+  "chartKey": "0502c17eb3be6e9f347cdb35c29f376e4448cb831151569eab9f0bba727fc357",
+  "problems": [
+   "ExpertPlus/boxing: notes end at 216.0s, audio ends at 215.5s",
+   "ExpertPlus/boxing: notes end at 216.0s, audio ends at 215.5s",
+   "ExpertPlus/flow: notes end at 216.0s, audio ends at 215.5s"
+  ]
+ },
+ {
+  "mapId": "16730",
+  "chartKey": "560d2edc41c5e35ec5a5ec1b3ec5856bb563df938c0e9355f1e755198b970564",
+  "problems": [
+   "Easy/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Easy/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Easy/flow: notes end at 363.5s, audio ends at 313.1s",
+   "Normal/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Normal/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Normal/flow: notes end at 363.5s, audio ends at 313.1s",
+   "Hard/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Hard/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Hard/flow: notes end at 365.6s, audio ends at 313.1s",
+   "Expert/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Expert/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "Expert/flow: notes end at 363.5s, audio ends at 313.1s",
+   "ExpertPlus/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "ExpertPlus/boxing: notes end at 363.5s, audio ends at 313.1s",
+   "ExpertPlus/flow: notes end at 363.5s, audio ends at 313.1s"
+  ]
+ },
+ {
+  "mapId": "5c6b",
+  "chartKey": "7b56f028825b2996e966eb47cb156c6eeac192c09c95b45c35188e199fde26e5",
+  "problems": [
+   "Easy/boxing: notes end at 371.5s, audio ends at 367.4s",
+   "Easy/boxing: notes end at 371.5s, audio ends at 367.4s",
+   "Easy/flow: notes end at 376.7s, audio ends at 367.4s",
+   "Hard/boxing: notes end at 371.7s, audio ends at 367.4s",
+   "Hard/boxing: notes end at 371.7s, audio ends at 367.4s",
+   "Hard/flow: notes end at 371.7s, audio ends at 367.4s"
+  ]
+ },
+ {
+  "mapId": "8790",
+  "chartKey": "823d6fb663b041c1f6d7eb0a986c80e51a10418aaac874e4f3017606809791db",
+  "problems": [
+   "Easy/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Easy/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Easy/flow: notes end at 243.5s, audio ends at 238.8s",
+   "Normal/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Normal/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Normal/flow: notes end at 243.5s, audio ends at 238.8s",
+   "Hard/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Hard/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Hard/flow: notes end at 243.5s, audio ends at 238.8s",
+   "Expert/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Expert/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "Expert/flow: notes end at 243.5s, audio ends at 238.8s",
+   "ExpertPlus/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "ExpertPlus/boxing: notes end at 243.5s, audio ends at 238.8s",
+   "ExpertPlus/flow: notes end at 243.5s, audio ends at 238.8s"
+  ]
+ },
+ {
+  "mapId": "1eb9",
+  "chartKey": "dcd48160d994b55f8cfa0ad6083f31fc8f6cb23bf16ca5e6b5d2594b83f2700e",
+  "problems": [
+   "Expert/boxing: notes end at 145.9s, audio ends at 145.3s",
+   "Expert/boxing: notes end at 145.9s, audio ends at 145.3s",
+   "Expert/flow: notes end at 145.9s, audio ends at 145.3s"
+  ]
+ },
+ {
+  "mapId": "474",
+  "chartKey": "6e432fbaa28236554853666de053612b233bb294bd2bd300ba253b7eb071e5a8",
+  "problems": [
+   "Hard/flow: notes end at 201.2s, audio ends at 200.9s",
+   "ExpertPlus/boxing: notes end at 201.2s, audio ends at 200.9s",
+   "ExpertPlus/boxing: notes end at 201.2s, audio ends at 200.9s",
+   "ExpertPlus/flow: notes end at 201.2s, audio ends at 200.9s"
+  ]
+ },
+ {
+  "mapId": "7a64",
+  "chartKey": "5ecad3b3062de839972513c29860a8633c5cca48933cd3894272e926d4263c20",
+  "problems": [
+   "Normal/flow: notes end at 182.2s, audio ends at 180.9s",
+   "Hard/boxing: notes end at 182.2s, audio ends at 180.9s",
+   "Hard/boxing: notes end at 182.2s, audio ends at 180.9s",
+   "Hard/flow: notes end at 182.2s, audio ends at 180.9s"
+  ]
+ },
+ {
+  "mapId": "2980e",
+  "chartKey": "fc376742e4bb0eebd5d157792335ae98ebc11e4b4409d1132b15773902a1b60b",
+  "problems": [
+   "Easy/boxing: notes end at 575.4s, audio ends at 366.5s",
+   "Easy/boxing: notes end at 575.4s, audio ends at 366.5s",
+   "Easy/flow: notes end at 582.6s, audio ends at 366.5s",
+   "Normal/boxing: notes end at 579.5s, audio ends at 366.5s",
+   "Normal/boxing: notes end at 579.5s, audio ends at 366.5s",
+   "Normal/flow: notes end at 582.6s, audio ends at 366.5s",
+   "Hard/boxing: notes end at 576.6s, audio ends at 366.5s",
+   "Hard/boxing: notes end at 576.6s, audio ends at 366.5s",
+   "Hard/flow: notes end at 576.6s, audio ends at 366.5s",
+   "Expert/boxing: notes end at 576.5s, audio ends at 366.5s",
+   "Expert/boxing: notes end at 576.5s, audio ends at 366.5s",
+   "Expert/flow: notes end at 576.5s, audio ends at 366.5s",
+   "ExpertPlus/boxing: notes end at 576.5s, audio ends at 366.5s",
+   "ExpertPlus/boxing: notes end at 576.5s, audio ends at 366.5s",
+   "ExpertPlus/flow: notes end at 576.5s, audio ends at 366.5s"
+  ]
+ },
+ {
+  "mapId": "5016",
+  "chartKey": "98dd4dfcb3000324cab8c5c244ebcba16bf00d2960c390e5edaf993055c135ce",
+  "problems": [
+   "Easy/boxing: notes end at 174.3s, audio ends at 166.8s",
+   "Easy/boxing: notes end at 174.3s, audio ends at 166.8s",
+   "Easy/flow: notes end at 174.3s, audio ends at 166.8s",
+   "Normal/boxing: notes end at 174.8s, audio ends at 166.8s",
+   "Normal/boxing: notes end at 174.8s, audio ends at 166.8s",
+   "Normal/flow: notes end at 174.8s, audio ends at 166.8s",
+   "Hard/boxing: notes end at 175.3s, audio ends at 166.8s",
+   "Hard/boxing: notes end at 175.3s, audio ends at 166.8s",
+   "Hard/flow: notes end at 175.3s, audio ends at 166.8s",
+   "Expert/boxing: notes end at 172.4s, audio ends at 166.8s",
+   "Expert/boxing: notes end at 172.4s, audio ends at 166.8s",
+   "Expert/flow: notes end at 172.4s, audio ends at 166.8s",
+   "ExpertPlus/boxing: notes end at 172.4s, audio ends at 166.8s",
+   "ExpertPlus/boxing: notes end at 172.4s, audio ends at 166.8s",
+   "ExpertPlus/flow: notes end at 172.4s, audio ends at 166.8s"
+  ]
+ }
+]

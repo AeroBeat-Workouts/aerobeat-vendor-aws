@@ -24,4 +24,4 @@ for (let i = 0; i < charts.length; i += 16) {
 }
 const kinds = { pastAudio: bad.filter((b) => b.problems.some((p) => p.includes("audio ends"))).length, noNotes: bad.filter((b) => b.problems.some((p) => p.includes("no notes") || p.includes("no charts"))).length };
 console.log(JSON.stringify({ checked: charts.length, affected: bad.length, ...kinds, sample: bad.slice(0, 8) }, null, 1));
-import("node:fs").then((fs) => fs.writeFileSync("/tmp/sweep-bad.json", JSON.stringify(bad, null, 1)));
+import("node:fs").then((fs) => fs.writeFileSync(process.env.SWEEP_OUT ?? "/tmp/sweep-bad.json", JSON.stringify(bad, null, 1)));
