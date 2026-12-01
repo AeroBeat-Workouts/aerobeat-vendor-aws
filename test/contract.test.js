@@ -22,7 +22,7 @@ const { createLocalQueueStore } = await import(S("local/queue-store.js"));
 const { createLocalTakedownStore } = await import(S("local/takedown-store.js"));
 const { createLocalUsageStore } = await import(S("local/usage-store.js"));
 const { createLocalAthleteStore } = await import(S("local/athlete-store.js"));
-const { createLocalSettingsStore, createLocalPickStore } = await import(S("local/settings-picks.js"));
+const { createLocalSettingsStore, createLocalPickStore, createLocalPlaylistStore } = await import(S("local/settings-picks.js"));
 const { SEAM_METHODS, assertSeamBundle } = await import(S("seams/contracts.js"));
 
 const EMU = { s3: process.env.S3_ENDPOINT ?? "http://127.0.0.1:19090", ddb: process.env.DDB_ENDPOINT ?? "http://127.0.0.1:18000" };
@@ -43,6 +43,7 @@ async function localStores() {
     athletes: createLocalAthleteStore({ root: join(root, "a") }),
     settings: createLocalSettingsStore({ root: join(root, "s") }),
     picks: createLocalPickStore({ root: join(root, "p") }),
+    playlistStore: createLocalPlaylistStore({ root: join(root, "pl") }),
   };
 }
 
@@ -191,5 +192,16 @@ for (const [name, make] of targets) {
     await picks.add("a", "beatsaver:2", "daily");
     assert.equal(await picks.countedToday("a"), 1, "only counted picks");
     assert.equal(await picks.has("a", "beatsaver:2"), true);
+  });
+
+  test("playlist store and library: put/get/all, day slots, library list", async () => {
+    const { playlistStore: st, picks } = await make();
+    await st.put({ id: "p1", title: "P", songs: [{ provider: "beatsaver", mapId: "a" }], status: "draft", log: [] });
+    assert.equal((await st.get("p1"))?.title, "P");
+    assert.equal((await st.all()).length, 1);
+    await st.setDay("2026-12-10", "p1"); assert.equal(await st.getDay("2026-12-10"), "p1");
+    await st.setDay("2026-12-10", null); assert.equal(await st.getDay("2026-12-10"), null);
+    await picks.add("lib", "beatsaver:z", "pick");
+    assert.deepEqual((await picks.list("lib")).map((x) => x.song), ["beatsaver:z"]);
   });
 }

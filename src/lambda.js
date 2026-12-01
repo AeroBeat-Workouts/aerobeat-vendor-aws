@@ -14,6 +14,7 @@
 import { gzipSync } from "node:zlib";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher } from "./launcher.js";
+import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
@@ -76,8 +77,7 @@ async function init() {
     countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued" && (i.priority ?? 0) >= 1).length,
   }) : null;
   const meta = /** @type {any} */ (stores);
-  // Step (b) replaces this with the curated daily playlist store.
-  const playlists = { async isServed() { return false; } };
+  const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
   const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }

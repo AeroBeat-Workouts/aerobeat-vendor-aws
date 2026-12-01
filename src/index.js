@@ -509,9 +509,39 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
       return true;
     },
     /** @param {string} a */
+    async list(a) {
+      /** @type {any[]} */ const out = []; let start;
+      do {
+        const r = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "begins_with(pk, :p)", ExpressionAttributeValues: { ":p": `pick#${a}#` }, ExclusiveStartKey: start }));
+        out.push(...(r.Items ?? [])); start = r.LastEvaluatedKey;
+      } while (start);
+      return out.map((i) => ({ song: String(i.pk).slice(`pick#${a}#`.length), addedAt: new Date(i.at).toISOString(), via: i.via }));
+    },
+    /** @param {string} a */
     async countedToday(a) { return Number((await doc.send(new GetCommand({ TableName: table, Key: { pk: `count#${a}#${day(now())}` }, ConsistentRead: true }))).Item?.n ?? 0); },
   };
-  return { settings, picks };
+  const playlistStore = {
+    /** @param {any} p */
+    async put(p) { await doc.send(new PutCommand({ TableName: table, Item: { ...p, pk: `playlist#${p.id}` } })); },
+    /** @param {string} id */
+    async get(id) { const i = (await doc.send(new GetCommand({ TableName: table, Key: { pk: `playlist#${id}` }, ConsistentRead: true }))).Item; if (!i) return null; const { pk: _pk, ...p } = i; return /** @type {any} */ (p); },
+    async all() {
+      /** @type {any[]} */ const out = []; let start;
+      do {
+        const r = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "begins_with(pk, :p)", ExpressionAttributeValues: { ":p": "playlist#" }, ExclusiveStartKey: start }));
+        out.push(...(r.Items ?? [])); start = r.LastEvaluatedKey;
+      } while (start);
+      return out.map(({ pk: _pk, ...p }) => p);
+    },
+    /** @param {string} date @param {string | null} id */
+    async setDay(date, id) {
+      if (id) await doc.send(new PutCommand({ TableName: table, Item: { pk: `daily#${date}`, playlistId: id } }));
+      else await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `daily#${date}` } }));
+    },
+    /** @param {string} date */
+    async getDay(date) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: `daily#${date}` }, ConsistentRead: true }))).Item?.playlistId ?? null; },
+  };
+  return { settings, picks, playlistStore };
 }
 
 /**
