@@ -85,7 +85,13 @@ async function init() {
     const r = await fetch(`https://api.beatsaver.com/maps/id/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(4000) });
     if (!r.ok) return null;
     const d = /** @type {any} */ (await r.json());
-    return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName };
+    // Audio is available when the map's current version archive is still downloadable.
+    const url = d.versions?.[0]?.downloadURL;
+    // The CDN answers HEAD with 404; a one-byte ranged GET is the reliable probe.
+    const head = url ? await fetch(url, { headers: { range: "bytes=0-0" }, signal: AbortSignal.timeout(4000) }).catch(() => null) : null;
+    await head?.body?.cancel().catch(() => {});
+    return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
+      seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available: Boolean(head?.ok) };
   };
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
   const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
