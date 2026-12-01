@@ -33,7 +33,7 @@ async function init() {
   const stores = await createAwsStores({
     bucket: String(env.BUCKET),
     s3: env.AWS_ENDPOINT_URL_S3 ? { forcePathStyle: true } : undefined,
-    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage`, athletes: `${prefix}athletes`, meta: `${prefix}meta` },
+    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage`, athletes: `${prefix}athletes`, meta: `${prefix}meta`, activity: `${prefix}activity` },
     ensure: false,
   });
   // ADMIN_TOKEN is for local runs only; deployed functions read Secrets Manager.
@@ -77,8 +77,18 @@ async function init() {
     countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued" && (i.priority ?? 0) >= 1).length,
   }) : null;
   const meta = /** @type {any} */ (stores);
+  // Song metadata for taste matching (BeatSaver tags, BPM, song author); cached by the API.
+  /** @param {string} song */
+  const fetchSongInfo = async (song) => {
+    const [provider, id] = song.split(":");
+    if (provider !== "beatsaver") return null;
+    const r = await fetch(`https://api.beatsaver.com/maps/id/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return null;
+    const d = /** @type {any} */ (await r.json());
+    return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName };
+  };
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }
 

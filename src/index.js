@@ -99,7 +99,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
  * Create the tables this package needs, if missing. Single-table-per-store keeps the
  * access patterns obvious; volumes here are small (tens of thousands of rows).
  * @param {DynamoDBClient} client
- * @param {{catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string}} names
+ * @param {{catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string, activity?: string}} names
  */
 export async function ensureTables(client, names) {
   /** @type {Array<import("@aws-sdk/client-dynamodb").CreateTableCommandInput>} */
@@ -137,6 +137,11 @@ export async function ensureTables(client, names) {
       TableName: names.meta,
       KeySchema: [{ AttributeName: "pk", KeyType: "HASH" }],
       AttributeDefinitions: [{ AttributeName: "pk", AttributeType: "S" }],
+    }] : []),
+    ...(names.activity ? [{
+      TableName: names.activity,
+      KeySchema: [{ AttributeName: "athleteId", KeyType: "HASH" }, { AttributeName: "sk", KeyType: "RANGE" }],
+      AttributeDefinitions: [{ AttributeName: "athleteId", AttributeType: "S" }, { AttributeName: "sk", AttributeType: "S" }],
     }] : []),
     ...(names.usage ? [{
       TableName: names.usage,
@@ -545,6 +550,44 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
 }
 
 /**
+ * Athlete activity profile. Table `aerobeat-activity`: pk athleteId, sk event id (time#rand).
+ * Popularity and song-info caches live in the meta table.
+ * @param {{table: string, meta: string, doc: DynamoDBDocumentClient}} o
+ */
+export function createDynamoActivityStore({ table, meta, doc }) {
+  return {
+    /** @param {any} e */
+    async add(e) { await doc.send(new PutCommand({ TableName: table, Item: { ...e, sk: e.id } })); },
+    /** @param {string} a @param {string} since */
+    async recent(a, since) {
+      /** @type {any[]} */ const out = []; let start;
+      do {
+        const r = await doc.send(new QueryCommand({ TableName: table, KeyConditionExpression: "athleteId = :a AND sk >= :s", ExpressionAttributeValues: { ":a": a, ":s": since }, ExclusiveStartKey: start }));
+        out.push(...(r.Items ?? [])); start = r.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+    /** All athletes' events since a time (nightly popularity; a scan is fine at current scale). @param {string} since */
+    async since(since) {
+      /** @type {any[]} */ const out = []; let start;
+      do {
+        const r = await doc.send(new ScanCommand({ TableName: table, FilterExpression: "sk >= :s", ExpressionAttributeValues: { ":s": since }, ExclusiveStartKey: start }));
+        out.push(...(r.Items ?? [])); start = r.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+    /** @param {string} w @param {any[]} rows */
+    async putPopularity(w, rows) { await doc.send(new PutCommand({ TableName: meta, Item: { pk: `pop#${w}`, at: new Date().toISOString(), rows } })); },
+    /** @param {string} w */
+    async getPopularity(w) { const i = (await doc.send(new GetCommand({ TableName: meta, Key: { pk: `pop#${w}` } }))).Item; return i ? { at: i.at, rows: i.rows } : null; },
+    /** @param {string} song */
+    async getSongInfo(song) { return (await doc.send(new GetCommand({ TableName: meta, Key: { pk: `songinfo#${song}` } }))).Item?.info ?? null; },
+    /** @param {string} song @param {any} info */
+    async putSongInfo(song, info) { await doc.send(new PutCommand({ TableName: meta, Item: { pk: `songinfo#${song}`, info } })); },
+  };
+}
+
+/**
  * Create the bucket if missing. For emulators and first-time setup; production
  * buckets are normally created by infrastructure code.
  * @param {string} bucket @param {import("@aws-sdk/client-s3").S3ClientConfig} [s3]
@@ -562,7 +605,7 @@ export async function ensureBucket(bucket, s3) {
 
 /**
  * Convenience: all stores for one deployment.
- * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean, ensure?: boolean}} o
+ * @param {{bucket: string, tables: {catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string, activity?: string}, s3?: import("@aws-sdk/client-s3").S3ClientConfig, dynamo?: import("@aws-sdk/client-dynamodb").DynamoDBClientConfig, createBucket?: boolean, ensure?: boolean}} o
  */
 export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket = false, ensure = true }) {
   if (createBucket) await ensureBucket(bucket, s3);
@@ -577,5 +620,6 @@ export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket
     ...(tables.usage ? { usage: createDynamoUsageStore({ table: tables.usage, doc }) } : {}),
     ...(tables.athletes ? { athletes: createDynamoAthleteStore({ table: tables.athletes, doc }) } : {}),
     ...(tables.meta ? createDynamoMetaStores({ table: tables.meta, doc }) : {}),
+    ...(tables.activity && tables.meta ? { activity: createDynamoActivityStore({ table: tables.activity, meta: tables.meta, doc }) } : {}),
   };
 }

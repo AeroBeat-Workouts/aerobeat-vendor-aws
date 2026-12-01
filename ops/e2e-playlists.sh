@@ -40,6 +40,21 @@ ok "paid library"          "$(c -H "authorization: Bearer $PT" $B/v1/library >/d
 ok "paid package for archive song" "$(curl -s -o /dev/null -w %{http_code} --compressed -H 'accept-encoding: gzip' -H "authorization: Bearer $PT" $B/v1/maps/beatsaver/562b2/package)" 200
 ok "paid package outside library/playlists" "$(curl -s -o /dev/null -w %{http_code} --compressed -H 'accept-encoding: gzip' -H "authorization: Bearer $PT" $B/v1/maps/beatsaver/562b6/package)" 403
 ok "guest package for daily song" "$(curl -s -o /dev/null -w %{http_code} --compressed -H 'accept-encoding: gzip' $B/v1/maps/beatsaver/8f6a/package)" 200
+# --- slice 3: activity profile, stats, For You ---
+act() { c -X POST -H "authorization: Bearer $1" -H 'content-type: application/json' -d "$2" $B/v1/activity; }
+ok "activity song_play"      "$(act $PT '{"kind":"song_play","song":"beatsaver:562b2","mode":"boxing","input":"webcam","durationSec":95,"completed":true,"score":{"points":12000,"accuracy":0.91}}')" 201
+ok "activity playlist_play"  "$(act $PT "{\"kind\":\"playlist_play\",\"playlist\":\"e2e-old-$$\",\"input\":\"vr\"}")" 201
+ok "activity free athlete"   "$(act $FT "{\"kind\":\"playlist_play\",\"playlist\":\"e2e-first-$$\"}")" 201
+ok "activity bad kind"       "$(act $PT '{"kind":"teleport"}')" 400
+ok "activity guest"          "$(c -X POST -H 'content-type: application/json' -d '{"kind":"song_play","song":"x"}' $B/v1/activity)" 401
+ok "For You (paid)"          "$(c -H "authorization: Bearer $PT" $B/v1/playlists/mine)" 200
+ok "For You name"            "$(j "d['name']")" "For You"
+ok "For You slots"           "$(j "[x['slot'] for x in d['playlists']]")" "['recommended', 'popular', 'new_to_you']"
+ok "New To You is unplayed"  "$(j "[x['playlist']['id'] for x in d['playlists'] if x['slot']=='new_to_you'][0] != 'e2e-old-$$'")" True
+ok "For You locked for free" "$(c -H "authorization: Bearer $FT" $B/v1/playlists/mine)" 403
+ok "admin stats"             "$(c -H "authorization: Bearer $ADM" $B/v1/admin/stats)" 200
+ok "stats counted events"    "$(j "d['events'] >= 3 and d['byInput'].get('webcam',0) >= 1")" True
+
 # cleanup
 for id in e2e-first-$$ e2e-old-$$ e2e-fut-$$ e2e-skip-$$; do $A dynamodb delete-item --table-name aerobeat-meta --key "{\"pk\":{\"S\":\"playlist#$id\"}}"; done
 for d in $OLD $YDAY $FUT; do v=$($A dynamodb get-item --table-name aerobeat-meta --key "{\"pk\":{\"S\":\"daily#$d\"}}" --query Item.playlistId.S --output text); case "$v" in e2e-*) $A dynamodb delete-item --table-name aerobeat-meta --key "{\"pk\":{\"S\":\"daily#$d\"}}";; esac; done
@@ -49,5 +64,7 @@ for e in "$FE" "$PE"; do
   $A cognito-idp admin-delete-user --user-pool-id $POOL --username "$e"
   for k in "$aid" "ident#cognito:$sub" "email#$(echo $e | tr A-Z a-z)"; do $A dynamodb delete-item --table-name aerobeat-athletes --key "{\"athleteId\":{\"S\":\"$k\"}}"; done
   for k in $($A dynamodb scan --table-name aerobeat-meta --query "Items[?contains(pk.S,'$aid')].pk.S" --output text); do $A dynamodb delete-item --table-name aerobeat-meta --key "{\"pk\":{\"S\":\"$k\"}}"; done
+  for sk in $($A dynamodb query --table-name aerobeat-activity --key-condition-expression "athleteId = :a" --expression-attribute-values "{\":a\":{\"S\":\"$aid\"}}" --query 'Items[].sk.S' --output text); do $A dynamodb delete-item --table-name aerobeat-activity --key "{\"athleteId\":{\"S\":\"$aid\"},\"sk\":{\"S\":\"$sk\"}}"; done
 done
+$A dynamodb delete-item --table-name aerobeat-meta --key '{"pk":{"S":"pop#30d"}}'
 flows ""; echo "E2E playlists: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]

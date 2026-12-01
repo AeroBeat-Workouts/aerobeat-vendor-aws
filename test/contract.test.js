@@ -22,7 +22,7 @@ const { createLocalQueueStore } = await import(S("local/queue-store.js"));
 const { createLocalTakedownStore } = await import(S("local/takedown-store.js"));
 const { createLocalUsageStore } = await import(S("local/usage-store.js"));
 const { createLocalAthleteStore } = await import(S("local/athlete-store.js"));
-const { createLocalSettingsStore, createLocalPickStore, createLocalPlaylistStore } = await import(S("local/settings-picks.js"));
+const { createLocalSettingsStore, createLocalPickStore, createLocalPlaylistStore, createLocalActivityStore } = await import(S("local/settings-picks.js"));
 const { SEAM_METHODS, assertSeamBundle } = await import(S("seams/contracts.js"));
 
 const EMU = { s3: process.env.S3_ENDPOINT ?? "http://127.0.0.1:19090", ddb: process.env.DDB_ENDPOINT ?? "http://127.0.0.1:18000" };
@@ -44,6 +44,7 @@ async function localStores() {
     settings: createLocalSettingsStore({ root: join(root, "s") }),
     picks: createLocalPickStore({ root: join(root, "p") }),
     playlistStore: createLocalPlaylistStore({ root: join(root, "pl") }),
+    activity: createLocalActivityStore({ root: join(root, "act") }),
   };
 }
 
@@ -51,7 +52,7 @@ async function awsStores() {
   const run = randomUUID().slice(0, 8);
   return createAwsStores({
     bucket: "aerobeat-test",
-    tables: { catalog: `catalog-${run}`, queue: `queue-${run}`, takedowns: `takedowns-${run}`, usage: `usage-${run}`, athletes: `athletes-${run}`, meta: `meta-${run}` },
+    tables: { catalog: `catalog-${run}`, queue: `queue-${run}`, takedowns: `takedowns-${run}`, usage: `usage-${run}`, athletes: `athletes-${run}`, meta: `meta-${run}`, activity: `activity-${run}` },
     s3: { endpoint: EMU.s3, region: "us-east-1", forcePathStyle: true, credentials: fake },
     dynamo: { endpoint: EMU.ddb, region: "us-east-1", credentials: fake },
   });
@@ -203,5 +204,16 @@ for (const [name, make] of targets) {
     await st.setDay("2026-12-10", null); assert.equal(await st.getDay("2026-12-10"), null);
     await picks.add("lib", "beatsaver:z", "pick");
     assert.deepEqual((await picks.list("lib")).map((x) => x.song), ["beatsaver:z"]);
+  });
+
+  test("activity store: add, per-athlete recent, all since, caches", async () => {
+    const { activity: a } = await make();
+    await a.add({ athleteId: "x", at: "2026-12-01T00:00:00.000Z", id: "2026-12-01T00:00:00.000Z#a", kind: "song_play", song: "beatsaver:1" });
+    await a.add({ athleteId: "y", at: "2026-12-01T01:00:00.000Z", id: "2026-12-01T01:00:00.000Z#b", kind: "playlist_play", playlist: "p" });
+    assert.equal((await a.recent("x", "2026-11-01")).length, 1);
+    assert.equal((await a.since("2026-11-01")).length, 2);
+    await a.putPopularity("30d", [{ kind: "playlist", id: "p", athletes: 1 }]);
+    assert.equal((await a.getPopularity("30d")).rows[0].id, "p");
+    await a.putSongInfo("beatsaver:1", { bpm: 120 }); assert.equal((await a.getSongInfo("beatsaver:1")).bpm, 120);
   });
 }

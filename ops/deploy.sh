@@ -43,7 +43,7 @@ say "tables"
 node --input-type=module -e "
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { ensureTables } from './src/index.js';
-await ensureTables(new DynamoDBClient({ region: 'us-east-1' }), { catalog: 'aerobeat-catalog', queue: 'aerobeat-queue', takedowns: 'aerobeat-takedowns', usage: 'aerobeat-usage', athletes: 'aerobeat-athletes', meta: 'aerobeat-meta' });
+await ensureTables(new DynamoDBClient({ region: 'us-east-1' }), { catalog: 'aerobeat-catalog', queue: 'aerobeat-queue', takedowns: 'aerobeat-takedowns', usage: 'aerobeat-usage', athletes: 'aerobeat-athletes', meta: 'aerobeat-meta', activity: 'aerobeat-activity' });
 console.log('tables ready');
 "
 
