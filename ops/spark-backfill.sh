@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 CMD="${1:?start|stop|status}"; shift
-HOSTS="derrick@100.100.104.55 derrick@dgx-spark-b"; PROCS=4; IDS=""; UNTIL="05:40"
+HOSTS="derrick@100.100.104.55 derrick@dgx-spark-b derrick@dgx-spark-c derrick@dgx-spark-d"; PROCS=4; IDS=""; UNTIL="05:40"
 while [ $# -gt 0 ]; do case "$1" in --hosts) HOSTS="$2"; shift 2;; --procs) PROCS="$2"; shift 2;; --ids) IDS="$2"; shift 2;; --until) UNTIL="$2"; shift 2;; *) echo "unknown $1"; exit 2;; esac; done
 W='~/aerobeat-worker'
 
