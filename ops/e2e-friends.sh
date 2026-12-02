@@ -22,6 +22,10 @@ reset() {
     $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"$k\"},\"sk\":{\"S\":\"key\"}}"; done
   for sk in $($A dynamodb query --table-name aerobeat-social --key-condition-expression "pk = :p" --expression-attribute-values "{\":p\":{\"S\":\"ath#$1\"}}" --query 'Items[].sk.S' --output text); do
     $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ath#$1\"},\"sk\":{\"S\":\"$sk\"}}"; done; }
+# Remove the test plays this script posts (e2e-friends-pl and the B song play).
+unplay() { for sk in $($A dynamodb query --table-name aerobeat-activity --key-condition-expression "athleteId = :a AND sk >= :s" --expression-attribute-values "{\":a\":{\"S\":\"$1\"},\":s\":{\"S\":\"$STARTED\"}}" --query 'Items[].sk.S' --output text); do
+  $A dynamodb delete-item --table-name aerobeat-activity --key "{\"athleteId\":{\"S\":\"$1\"},\"sk\":{\"S\":\"$sk\"}}"; done; }
+STARTED=$(date -u +%Y-%m-%dT%H:%M:%S)
 reset $AA; reset $AT; reset $AB
 
 ok "/me: age required before setup" "$(c $TA $B/v1/me >/dev/null; j "d['ageRequired']")" True
@@ -64,6 +68,29 @@ ok "B sees nothing from A" "$(c $TB $B/v1/friends >/dev/null; j "len(d['incoming
 ok "unknown code answers sent" "$(c $TB -X DELETE $B/v1/friends/$AA/block >/dev/null; c $TB -X POST -d '{"code":"ZZZZ-ZZ"}' $B/v1/friends/requests >/dev/null; j "d")" "{'sent': True}"
 ok "report refused with bad reason" "$(c $TB -X POST -d "{\"athlete\":\"$AA\",\"reason\":\"spam\"}" $B/v1/reports)" 400
 
+# Slice 4: summaries, feed, reactions, news (A and B friends again).
+c $TA -X POST -d "{\"code\":\"$(c $TB $B/v1/friends/me >/dev/null; j "d['code']")\"}" $B/v1/friends/requests >/dev/null
+c $TB -X POST $B/v1/friends/requests/$AA/accept >/dev/null
+ok "A and B friends again" "$(c $TA $B/v1/friends >/dev/null; j "[x['athleteId'] for x in d['friends']]==['$AB']")" True
+c $TA -X POST -d '{"kind":"playlist_play","playlist":"e2e-friends-pl","completed":true,"durationSec":1200,"score":{"points":40000}}' $B/v1/activity >/dev/null
+ok "B plays a song" "$(c $TB -X POST -d '{"kind":"song_play","song":"beatsaver:562b2","durationSec":180,"completed":true,"calories":30,"input":"vr","score":{"points":5000}}' $B/v1/activity)" 201
+EV=$(python3 -c "import hashlib,base64,sys;print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('=')[:12])" "$(j "d['id']")")
+ok "B beats A's best (full play)" "$(c $TB -X POST -d '{"kind":"playlist_play","playlist":"e2e-friends-pl","completed":true,"durationSec":1200,"score":{"points":48200}}' $B/v1/activity)" 201
+ok "A sees B's card: streak, week, best" "$(c $TA $B/v1/friends/view >/dev/null; j "d['cards'][0]['streakDays']==1 and d['cards'][0]['week']['songs']==1 and d['cards'][0]['bests']['e2e-friends-pl']['points']==48200")" True
+ok "no calories, input or timestamps leak" "$(python3 -c "import re;t=open('/tmp/e2e.json').read();print(not re.search(r'calories|\"input\"|\"at\"|\\d{4}-\\d\\d-\\d\\dT\\d\\d:',t))")" True
+ok "weekly card: self first, total" "$(j "d['week']['rows'][0]['self'] and d['week']['total']==3")" True
+ok "playlist view: B's best" "$(c $TA $B/v1/friends/playlist/e2e-friends-pl >/dev/null; j "d['mine']['points']==40000 and d['friends'][0]['points']==48200")" True
+ok "news: B beat your best" "$(c $TA $B/v1/friends/news >/dev/null; j "any(l['kind']=='friend_beat_your_best' for l in d['lines'])")" True
+ok "feed shows B's workout" "$(c $TA $B/v1/friends/feed >/dev/null; j "any(i['id']=='$EV' for i in d['items'])")" True
+RP="$B/v1/friends/feed/$AB/$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$EV")/reaction"
+ok "bad emoji refused" "$(c $TA -X PUT -d '{"emoji":"poop"}' "$RP")" 400
+ok "A reacts fire" "$(c $TA -X PUT -d '{"emoji":"fire"}' "$RP" >/dev/null; j "d['reaction']")" fire
+ok "B sees A's reaction on own workout" "$(c $TB $B/v1/friends/feed >/dev/null; j "[r['emoji'] for i in d['items'] if i['id']=='$EV' for r in i['reactions']]")" "['fire']"
+ok "B turns off workouts: feed hides" "$(c $TB -X PUT -d '{"share":{"workouts":false}}' $B/v1/friends/me >/dev/null; c $TA $B/v1/friends/feed >/dev/null; j "any(i['athleteId']=='$AB' for i in d['items'])")" False
+ok "trends: paid B sees weeks" "$(c $TB $B/v1/me/trends >/dev/null; j "len(d['weeks'])>=1")" True
+read -r EF PF < <(acct 3); TF=$(tok "$EF" "$PF")
+ok "trends: free athlete refused" "$(c $TF $B/v1/me/trends)" 403
+
 # Under 13: a temporary Cognito user; the API must delete it and keep nothing.
 EK="e2e-kid-$$@aerobeat-workouts.com"; PK="E2e-$(head -c 9 /dev/urandom | base64 | tr -d '/+=')9a"
 $A cognito-idp admin-create-user --user-pool-id $POOL --username "$EK" --message-action SUPPRESS --user-attributes Name=email,Value="$EK" Name=email_verified,Value=true >/dev/null
@@ -75,5 +102,5 @@ ok "under 13: no athlete record" "$($A dynamodb get-item --table-name aerobeat-a
 ok "under 13: no social profile" "$($A dynamodb get-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ath#$AK\"},\"sk\":{\"S\":\"profile\"}}" --query Item --output text)" None
 $A cognito-idp admin-delete-user --user-pool-id $POOL --username "$EK" 2>/dev/null
 
-reset $AA; reset $AT
+reset $AA; reset $AT; reset $AB; unplay $AA; unplay $AB
 echo "E2E friends: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
