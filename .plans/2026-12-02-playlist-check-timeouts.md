@@ -1,5 +1,9 @@
 # Playlist check timeout recovery
 
+## Live result — 2026-12-02 14:23 ET
+
+Deployed service5b268a1/vendor7e149b9, worker template53. Three consecutive authenticated Dec19 checks passed with complete HTTP200 reports in3.40s,2.20s,2.00s (`ops/e2e-playlist-check-budget.py`). Package guard100/100 passed after approved Dec26/Jan1 scheduling. Reviewer independently ran normal approve.sh at14:22: fresh check passed, approval200, derrick_pending200; no bypass. Earlier post-deploy audio-probe failure correctly returned a failed report, not a crash. External outages can still fail checks; a failed report never permits approval. Source214/214; local vendor14 passed, emulator half unavailable. Timeout recovery complete; sending/SES remains a separate friends Lead lane.
+
 Approved existing API recovery scope. Owner: bsgen Lead. Implementation Bead: aerobeat-web-assembly-bh9b (assembly ledger). Status: bounded source fix validated and committed; parent review/deployment/live checks next. Parent owns deployment and repeated live Dec19 checks; no deployment by coder.
 
 ## Second slice: bounded transient retries (approved)
