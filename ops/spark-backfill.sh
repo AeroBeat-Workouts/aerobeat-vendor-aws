@@ -29,7 +29,7 @@ start)
   fi
   for h in $HOSTS; do
     ssh "$h" "mkdir -p $W/src"
-    for r in aerobeat-bsgen-service aerobeat-vendor-aws aerobeat-web-content-authoring aerobeat-web-vendor-beatsaver aerobeat-web-contracts aerobeat-web-hash; do
+    for r in aerobeat-bsgen-service aerobeat-vendor-aws aerobeat-web-content-authoring aerobeat-web-vendor-beatsaver aerobeat-web-contracts aerobeat-web-hash aerobeat-vendor-youtube; do
       rsync -a --delete --exclude .git --exclude node_modules --exclude dist --exclude .tmp --exclude .work "$r/" "$h:aerobeat-worker/src/$r/"
     done
     ssh "$h" "export PATH=\$HOME/aerobeat-worker/node/bin:\$PATH; for r in aerobeat-bsgen-service aerobeat-vendor-aws aerobeat-web-content-authoring aerobeat-web-vendor-beatsaver; do (cd $W/src/\$r && npm install --silent --omit=dev --no-audit --no-fund >/dev/null 2>&1); done; echo deps ok"
@@ -41,6 +41,6 @@ start)
       setsid nohup node src/worker.js > $W/backfill-\$i.log 2>&1 < /dev/null & disown; done
       # Hard stop at the end of the window, whatever happens.
       setsid nohup bash -c 'sleep \$(( \$(date -d \"$UNTIL\" +%s) - \$(date +%s) + (\$(date -d \"$UNTIL\" +%s) < \$(date +%s) ? 86400 : 0) )); pkill -TERM -f "^node src/worker.js"' >/dev/null 2>&1 < /dev/null & disown
-      sleep 3; pgrep -fc "^node src/worker.js"" | sed "s|^|$h workers: |"
+      sleep 3; ps -eo args | grep -c \"^node src/worker.js\"" | sed "s|^|$h workers: |"
   done ;;
 esac
