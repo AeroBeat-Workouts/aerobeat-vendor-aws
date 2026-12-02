@@ -626,7 +626,7 @@ export function createDynamoSocialStore({ table, doc }) {
       do {
         const r = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true, // An empty prefix means the whole partition (begins_with refuses "").
           ...(prefix ? { KeyConditionExpression: "pk = :p AND begins_with(sk, :s)", ExpressionAttributeValues: { ":p": pk, ":s": prefix } } : { KeyConditionExpression: "pk = :p", ExpressionAttributeValues: { ":p": pk } }), ExclusiveStartKey: start }));
-        for (const i of r.Items ?? []) if (!i.exp || i.exp * 1000 > Date.now()) out.push({ sk: i.sk, ...i.d });
+        for (const i of r.Items ?? []) if (!i.exp || i.exp * 1000 > Date.now()) out.push({ sk: i.sk, ...i.d, ...(i.exp ? { exp: i.exp } : {}) });
         start = r.LastEvaluatedKey;
       } while (start);
       return out;
