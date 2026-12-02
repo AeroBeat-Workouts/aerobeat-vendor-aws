@@ -91,6 +91,16 @@ ok "trends: paid B sees weeks" "$(c $TB $B/v1/me/trends >/dev/null; j "len(d['we
 read -r EF PF < <(acct 3); TF=$(tok "$EF" "$PF")
 ok "trends: free athlete refused" "$(c $TF $B/v1/me/trends)" 403
 
+# Slice 6: notifications (sending is off: nothing leaves AWS).
+ok "notify defaults" "$(c $TA $B/v1/notify/me >/dev/null; j "d['email']['friend_request'] and not d['email']['weekly_digest'] and d['sms']['on'] is False")" True
+ok "teen: SMS not offered" "$(c $TT $B/v1/notify/me >/dev/null; j "d['sms']['available'] is False and d['consentText'] is None")" True
+ok "SMS needs consent" "$(c $TA -X POST -d '{"phone":"4155552671"}' $B/v1/notify/sms/start)" 400
+ok "SMS start (not sent: off)" "$(c $TA -X POST -d '{"phone":"4155552671","consent":true}' $B/v1/notify/sms/start >/dev/null; j "d['sent']")" False
+ok "wrong code refused" "$(c $TA -X POST -d '{"code":"999999x"}' $B/v1/notify/sms/confirm)" 400
+ok "email switch and time zone" "$(c $TA -X PUT -d '{"email":{"weekly_digest":true},"tz":"America/Chicago"}' $B/v1/notify/me >/dev/null; j "d['email']['weekly_digest'] and d['tz']=='America/Chicago'")" True
+ok "alerts count" "$(c $TA $B/v1/notify/alerts)" 200
+$A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ath#$AA\"},\"sk\":{\"S\":\"smspending\"}}"
+
 # Under 13: a temporary Cognito user; the API must delete it and keep nothing.
 EK="e2e-kid-$$@aerobeat-workouts.com"; PK="E2e-$(head -c 9 /dev/urandom | base64 | tr -d '/+=')9a"
 $A cognito-idp admin-create-user --user-pool-id $POOL --username "$EK" --message-action SUPPRESS --user-attributes Name=email,Value="$EK" Name=email_verified,Value=true >/dev/null
@@ -120,4 +130,6 @@ $A dynamodb delete-item --table-name aerobeat-athletes --key "{\"athleteId\":{\"
 $A cognito-idp admin-delete-user --user-pool-id $POOL --username "$EN" 2>/dev/null
 
 reset $AA; reset $AT; reset $AB; unplay $AA; unplay $AB
+for sk in $($A dynamodb query --table-name aerobeat-social --key-condition-expression "pk = :p" --expression-attribute-values '{":p":{"S":"notifyq"}}' --query 'Items[].sk.S' --output text); do
+  case "$sk" in *"#$AA"|*"#$AB"|*"#$AT") $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"notifyq\"},\"sk\":{\"S\":\"$sk\"}}";; esac; done
 echo "E2E friends: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
