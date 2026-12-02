@@ -40,6 +40,40 @@ actor approve what a different actor submitted.
    (swap songs as needed), then set `submitted` with a short note on the theme.
 5. Peer-message the reviewer Lead with the playlist ids.
 
+## Shared rubric (curator and reviewer)
+
+A playlist passes when it meets every rule below. The reviewer sends a playlist back only for
+a rule failure, and quotes the rule number and the evidence. Anything else (taste, a slightly
+better song, a loose genre fit) goes in the approval note, not a send-back.
+
+1. **Mechanical:** `check` passes. 3–4 songs. 15–25 minutes total.
+2. **Lyrics:** no song has an f-, s-, b- or n-word, a slur, a sexual lyric or clear sexual
+   innuendo, drug use presented as good, hate imagery, or self-harm or suicide. Check the
+   album lyrics (lrclib or equivalent). For non-English songs, check a translation, not just
+   a word list. Mild words ("damn", "hell"), sad or dark themes, romance, fight or war
+   imagery, and passing mentions of drinking or the supernatural pass.
+3. **Theme:** a player reading the title would recognise every song as fitting it. For
+   holiday days, every song is about that holiday or its season. Filler that clearly belongs
+   to another theme (a Halloween song on Christmas, a love song on a holiday day) fails. If
+   no songs fit, retitle the day as a generic mix instead of padding it. Holiday and release
+   days: at least 3 of 4 songs on theme. Generic "mix" titles accept any song that passes
+   the other rules.
+4. **Workout curve:** use each song's Expert chart (or Hard if there is no Expert) and its
+   notes per second (NPS). The first song has the lowest or second-lowest NPS. No step
+   between neighbouring songs is more than 1.6 NPS. The hardest song is not last. No song
+   is above 6.0 NPS.
+5. **Title:** generic. No trademark, and no exact film, game, show or brand title.
+6. **Repeats:** no artist (including a featured artist, remixer, or the same soundtrack's
+   composer) twice within any 7 days of the calendar. No song (by title) twice anywhere in
+   the calendar or within one playlist (two versions of one song count as a repeat). An
+   artist exactly 7 days apart passes.
+8. **One send-back lists every failure at once.** Curator-requested pre-fixes are not
+   reviewer round trips. Notes that are never a send-back: mild lyrics, small theme
+   stretches on generic days, maps waiting for a game republish.
+7. **Game:** the reviewer's game E2E passes. A failure caused by the game, the runner or the
+   network is not the playlist's fault: the reviewer reports it to the owning Lead and holds
+   the playlist instead of sending it back.
+
 ## Reviewer Lead (adversarial)
 
 You judge, you never edit. For each submitted playlist:
