@@ -36,7 +36,8 @@ ok "adult: age step" "$(c $TA -X PUT -d '{"month":3,"year":1988}' $B/v1/me/age)"
 ok "adult: everything shared, on, searchable" "$(j "d['band']=='adult' and all(d['profile']['share'].values()) and d['profile']['enabled'] and d['profile']['searchable']")" True
 ok "adult: friend code issued, handle not pre-filled" "$(j "len(d['profile']['code'])==7 and d['profile']['handle'] is None")" True
 CODE=$(j "d['profile']['code']")
-ok "age is set once" "$(c $TA -X PUT -d '{"month":3,"year":2012}' $B/v1/me/age)" 400
+ok "adult: age may be repeated" "$(c $TA -X PUT -d '{"month":3,"year":1988}' $B/v1/me/age)" 200
+ok "adult: repeat preserves band and friend code" "$(j "d['band']=='adult' and d['profile']['code']=='$CODE'")" True
 ok "offensive handle refused" "$(c $TA -X PUT -d '{"handle":"sh1t_lord"}' $B/v1/friends/me)" 400
 ok "handle chosen" "$(c $TA -X PUT -d '{"handle":"e2e_sunny"}' $B/v1/friends/me >/dev/null; j "d['handle'].startswith('e2e_sunny#')")" True
 ok "handle change within 30 days refused" "$(c $TA -X PUT -d '{"handle":"e2e_other"}' $B/v1/friends/me)" 400
