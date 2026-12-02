@@ -40,7 +40,9 @@ Before submitting, compare the screenshot and actual UI to this description. If 
 
 ### Screenshot evidence — required before submission
 
-**Pending: friends Lead must supply a screenshot of the actual consent screen and the code-entry screen.** This document is not submission-ready until those are attached and inspected. Do not use a fabricated screenshot or a screenshot with a real athlete's phone number. Use a clearly labeled test number.
+**Not submission-ready: the production SMS consent and code-entry UI is not implemented yet.** Friends Lead confirmed this on 2026-12-02. A corrected proposed-design image may be prepared if AWS accepts it, but it must be labeled as a mockup, never installed behavior. The actual opt-in workflow must be implemented and tested before SMS is enabled.
+
+**Do not submit the existing `28-notifications-sms-flat.jpg` capture unchanged.** It is stale: it says four messages/week and omits HELP and the not-required-for-use wording. The layouts owner is being asked for a corrected proposed-design capture. No delivered production code-entry capture exists yet. Do not use a screenshot with a real athlete's phone number; use clearly labeled test data.
 
 AWS requests opt-in workflow image evidence; its guide lists PNG and a 400 KB maximum. If necessary, provide a legible combined image of both states. Keep source captures too. The friends Lead was asked to provide the current UI wording and images.
 
