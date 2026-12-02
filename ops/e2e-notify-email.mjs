@@ -59,6 +59,11 @@ try {
       assert.ok(!/https?:\/\//.test(body.Html.Data.replace(/<[^>]*>/g, "")), "no visible raw URLs in HTML");
       assert.ok(!/<img|<script|<iframe|@import/i.test(body.Html.Data), "lightweight email without remote assets");
       assert.ok(body.Html.Data.includes("font-size:11px;color:#737B84"), "small grey mailing footer required");
+      assert.ok(/font-size:30px[^>]*color:#1E5BD6">AeroBeat<\/div>/.test(body.Html.Data), "single light-blue wordmark required");
+      const footer = body.Html.Data.split('<div style="max-width:520px')[1]?.split("</body>")[0] ?? "";
+      const lines = [...footer.matchAll(/<div(?: style="[^"]*")?>([^<]*)<\/div>/g)].map((m) => m[1]);
+      assert.ok(lines.length === 2 && lines[0] === "AeroBeat by Gambit Games LLC" && !!lines[1]?.trim(), "two nonempty address-content lines required");
+      assert.ok((footer.match(/Gambit Games LLC/g) ?? []).length === 1 && !/<br| · /.test(footer), "company once; no repeated summary required");
     }
     const result = await ses.send(command);
     if (command instanceof SendEmailCommand) { assert.ok(result.MessageId); accepted.push(result.MessageId); }
