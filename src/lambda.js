@@ -18,6 +18,8 @@ import { createRelayYouTubeProvider } from "./youtube-relay.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
 import { createDmca, parseSongKey } from "../../aerobeat-bsgen-service/src/domain/dmca.js";
+import { createMusic } from "../../aerobeat-bsgen-service/src/domain/music.js";
+import { createLibraryUploadProvider } from "../../aerobeat-bsgen-service/src/providers/library-upload.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
 import { createNotify } from "../../aerobeat-bsgen-service/src/domain/notify.js";
@@ -60,6 +62,8 @@ async function init() {
       beatsaver: createBeatSaverProvider(),
       // YouTube goes through the home-network relay (spark-d); see youtube-relay.js.
       youtube: createRelayYouTubeProvider({ blobs: stores.blobs, requestOnMiss: true }),
+      // My Music: athletes' library songs (uploads and relayed YouTube links), by file hash.
+      upload: createLibraryUploadProvider({ blobs: stores.blobs }),
     },
     gate: { inspect: unavailable },
     workDir: "/tmp/aerobeat",
@@ -152,11 +156,13 @@ async function init() {
   const friendActivity = meta.social ? createFriendActivity({ social: meta.social,
     score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
-  // DMCA notices, strikes and the inbox. When My Music is wired here, pass `library: music.forDmca`
-  // so a notice also deletes library audio and strikes the uploaders.
+  // My Music: library files go browser <-> S3 through the same presigned URLs as captures.
+  const music = meta.social ? createMusic({ social: meta.social, blobs: stores.blobs, files: captures, pipeline, picks: meta.picks, settings: meta.settings,
+    takedowns: stores.takedowns, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
+  // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
-    chartsFor: (p, m) => stores.catalog.listByMap(p, m) }) : undefined;
-  const api = createApi({ dmca, pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+    chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
+  const api = createApi({ dmca, music, pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
   const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };

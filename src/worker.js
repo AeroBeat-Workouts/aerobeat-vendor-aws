@@ -17,6 +17,7 @@ import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/provid
 import { createLocalComputeRunner } from "../../aerobeat-bsgen-service/src/local/compute-runner.js";
 import { createAeroBeatGate } from "../../aerobeat-bsgen-service/src/pipeline/beatsaver-gate.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
+import { createLibraryUploadProvider } from "../../aerobeat-bsgen-service/src/providers/library-upload.js";
 import { converterSourceHash } from "../../aerobeat-bsgen-service/src/pipeline/convert.js";
 
 const run = promisify(execFile);
@@ -47,7 +48,7 @@ if (env.CONVERTER_VERSION && converterVersion !== env.CONVERTER_VERSION) log(`co
 const pipeline = createPipeline({
   ...stores,
   compute,
-  providers: { beatsaver: createBeatSaverProvider(), youtube: createRelayYouTubeProvider({ blobs: stores.blobs }) },
+  providers: { beatsaver: createBeatSaverProvider(), youtube: createRelayYouTubeProvider({ blobs: stores.blobs }), upload: createLibraryUploadProvider({ blobs: stores.blobs }) },
   gate: createAeroBeatGate({ vendorRepoPath: String(env.VENDOR_REPO) }),
   workDir: "/tmp/aerobeat-work",
   converter: { converterVersion: String(env.CONVERTER_VERSION ?? converterVersion), profileHash: "default" },
