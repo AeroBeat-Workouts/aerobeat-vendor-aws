@@ -56,6 +56,43 @@ job status 200, takedown then 410, restore 200, CORS for aerobeat-workouts.com.
 Cost at idle is near zero (pay-per-request everything); the GPU worker is the real
 cost and waits on the quota request.
 
+## Copyright-notice rehearsal
+
+The API wires the service's DMCA notice handler to the social store, takedowns,
+playlists, My Music audio deletion and notification queue. The nightly job restores
+due counter-notices unless the claimant has recorded a lawsuit. Email remains
+queued while email sending is disabled.
+
+Preview an unrecorded notice without changing data:
+
+```sh
+AWS_PROFILE=aerobeat node ops/dmca-rehearsal.mjs --dry-run --notice notice.json
+```
+
+The notice body follows the service's admin DMCA API. The preview lists affected
+songs, stored objects, playlists, calendar replacements, recipients and strikes.
+A calendar day without an archive replacement makes the command exit unsuccessfully.
+A newly launched archive may legitimately have no replacement yet.
+
+Run the live test only within an approved production rehearsal window:
+
+```sh
+AWS_PROFILE=aerobeat node ops/dmca-rehearsal.mjs --rehearse
+```
+
+This creates two throwaway paid accounts and two synthetic playlists, exercises
+removal and restoration, then cleans them up. One test playlist briefly appears
+in the paid archive. No real song is tombstoned, and upload completion is skipped
+so the test does not launch GPU generation. Append-only audit rows remain.
+
+For a live browser check, add `--hold /absolute/workspace/path/continue`. The script
+pauses after removal and writes a one-hour uploader token to `continue.token` with
+owner-only permissions. Do not print, share or commit this file. Create `continue`
+to resume restoration and cleanup; the pause also expires after 30 minutes.
+Use a workspace path: sandboxed shell calls may not share `/tmp`.
+Do not kill the held process, because that bypasses cleanup. `--keep` deliberately
+retains test data and should not be used without a separate cleanup plan.
+
 ## License
 
 The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.
