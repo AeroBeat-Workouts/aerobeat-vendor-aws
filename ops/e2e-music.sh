@@ -26,7 +26,7 @@ read PE PP PT < <(mkuser paid); read FE FP FT < <(mkuser free)
 PA=$(c $PT $B/v1/me >/dev/null; j "d['athleteId']"); FA=$(c $FT $B/v1/me >/dev/null; j "d['athleteId']")
 c "$ADM" -X POST -d '{"tier":"paid","reason":"my music e2e"}' "$B/v1/admin/athletes/$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$PE")/tier" >/dev/null
 echo "paid athlete $PE ($PA); free friend $FE ($FA)"
-SET0=$(c "$ADM" $B/v1/admin/settings >/dev/null; j "json.dumps({k:d.get(k) for k in ['music.paid.maxSongs']})")
+SET0=$(c "$ADM" $B/v1/admin/settings >/dev/null; j "json.dumps({k:(d.get(k) if isinstance(d.get(k),(int,float)) else 500) for k in ['music.paid.maxSongs']})")
 # Friends: age step, handles, request by code, accept.
 for t in $PT $FT; do c $t -X PUT -d '{"month":4,"year":1990}' $B/v1/me/age >/dev/null; done
 c $PT -X PUT -d '{"handle":"e2e_music"}' $B/v1/friends/me >/dev/null
