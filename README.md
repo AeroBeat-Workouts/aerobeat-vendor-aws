@@ -56,6 +56,16 @@ job status 200, takedown then 410, restore 200, CORS for aerobeat-workouts.com.
 Cost at idle is near zero (pay-per-request everything); the GPU worker is the real
 cost and waits on the quota request.
 
+## API provider deadline
+
+The Lambda API gives BeatSaver metadata and archive requests **8 seconds each, one
+attempt**, including body downloads. A lookup therefore has a 16-second network
+budget below Lambda's 29-second deadline. Independent playlist songs are checked
+concurrently, with report order preserved. Lookup failures explicitly fail the
+mechanical report; all existing checks and archive digest verification remain.
+The separate song-info probes retain their 4-second deadlines. GPU workers retain
+the provider default of 30 seconds and three attempts.
+
 ## Copyright-notice rehearsal
 
 The API wires the service's DMCA notice handler to the social store, takedowns,
