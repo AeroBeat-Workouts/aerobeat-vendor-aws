@@ -14,9 +14,11 @@
 import { gzipSync } from "node:zlib";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher } from "./launcher.js";
+import { createRelayYouTubeProvider } from "./youtube-relay.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
+import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
@@ -51,12 +53,8 @@ async function init() {
     compute: { run: unavailable, capacity: async () => ({ available: false, devices: 0 }), weightsHash: async () => String(env.STABLE_WEIGHTS) },
     providers: {
       beatsaver: createBeatSaverProvider(),
-      // YouTube needs the home-network downloader (spark-d); until a relay exists the
-      // AWS API refuses it clearly rather than as an unknown provider.
-      youtube: {
-        async resolve() { throw Object.assign(new Error("YouTube songs are not available yet"), { code: "compute_unavailable" }); },
-        async audio() { throw Object.assign(new Error("YouTube songs are not available yet"), { code: "compute_unavailable" }); },
-      },
+      // YouTube goes through the home-network relay (spark-d); see youtube-relay.js.
+      youtube: createRelayYouTubeProvider({ blobs: stores.blobs, requestOnMiss: true }),
     },
     gate: { inspect: unavailable },
     workDir: "/tmp/aerobeat",
@@ -124,8 +122,9 @@ async function init() {
     await meta.athletes.remove(athleteId);
   };
   const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
+  const graph = meta.social ? createFriendGraph({ social: meta.social, settings: meta.settings }) : undefined;
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }
 

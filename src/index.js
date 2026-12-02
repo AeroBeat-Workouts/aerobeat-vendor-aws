@@ -604,6 +604,40 @@ export function createDynamoSocialStore({ table, doc }) {
     async release(k) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: k, sk: "key" } })); },
     /** @param {string} k */
     async owner(k) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: k, sk: "key" }, ConsistentRead: true }))).Item?.athleteId ?? null; },
+    // Friend graph items: data in `d`, optional expiry `exp` (epoch seconds; DynamoDB TTL
+    // removes them eventually, and reads ignore expired ones meanwhile).
+    /** @param {string} pk @param {string} sk @param {any} d @param {number} [exp] */
+    async put(pk, sk, d, exp) { await doc.send(new PutCommand({ TableName: table, Item: { pk, sk, d, ...(exp ? { exp } : {}) } })); },
+    /** @param {string} pk @param {string} sk */
+    async get(pk, sk) { const i = (await doc.send(new GetCommand({ TableName: table, Key: { pk, sk }, ConsistentRead: true }))).Item; return i && (!i.exp || i.exp * 1000 > Date.now()) ? i.d : null; },
+    /** @param {string} pk @param {string} sk */
+    async del(pk, sk) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk, sk } })); },
+    /** @param {string} pk @param {string} prefix */
+    async query(pk, prefix) {
+      /** @type {any[]} */ const out = []; let start;
+      do {
+        const r = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true, KeyConditionExpression: "pk = :p AND begins_with(sk, :s)", ExpressionAttributeValues: { ":p": pk, ":s": prefix }, ExclusiveStartKey: start }));
+        for (const i of r.Items ?? []) if (!i.exp || i.exp * 1000 > Date.now()) out.push({ sk: i.sk, ...i.d });
+        start = r.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+    /** Admin lists (reports): a filtered scan, fine at current scale. @param {string} prefix */
+    async scan(prefix) {
+      /** @type {any[]} */ const out = []; let start;
+      do {
+        const r = await doc.send(new ScanCommand({ TableName: table, FilterExpression: "begins_with(pk, :p)", ExpressionAttributeValues: { ":p": prefix }, ExclusiveStartKey: start }));
+        for (const i of r.Items ?? []) out.push({ pk: i.pk, sk: i.sk, ...i.d });
+        start = r.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+    /** Count within a window (rate limits). @param {string} k @param {number} ttlSec */
+    async bump(k, ttlSec) {
+      const r = await doc.send(new UpdateCommand({ TableName: table, Key: { pk: k, sk: "count" }, UpdateExpression: "ADD n :one SET exp = if_not_exists(exp, :x)",
+        ExpressionAttributeValues: { ":one": 1, ":x": Math.floor(Date.now() / 1000) + ttlSec }, ReturnValues: "UPDATED_NEW" }));
+      return Number(r.Attributes?.n ?? 1);
+    },
   };
 }
 

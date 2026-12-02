@@ -41,7 +41,7 @@ $AWS s3api head-bucket --bucket "$BUCKET" 2>/dev/null || $AWS s3api create-bucke
 $AWS s3api put-bucket-tagging --bucket "$BUCKET" --tagging "TagSet=[{$TAG}]"
 $AWS s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 $AWS s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://www.aerobeat-workouts.com","https://aerobeat-workouts.com","http://localhost:5173"],"AllowedMethods":["PUT","GET"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]}'
-$AWS s3api put-bucket-lifecycle-configuration --bucket "$BUCKET" --lifecycle-configuration '{"Rules":[{"ID":"transient-audio-1-day","Status":"Enabled","Filter":{"Prefix":"transient-audio/"},"Expiration":{"Days":1}},{"ID":"abort-incomplete-uploads","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}},{"ID":"captures-90-days","Status":"Enabled","Filter":{"Prefix":"captures/"},"Expiration":{"Days":90}}]}'
+$AWS s3api put-bucket-lifecycle-configuration --bucket "$BUCKET" --lifecycle-configuration '{"Rules":[{"ID":"transient-audio-1-day","Status":"Enabled","Filter":{"Prefix":"transient-audio/"},"Expiration":{"Days":1}},{"ID":"abort-incomplete-uploads","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}},{"ID":"relay-audio-1-day","Status":"Enabled","Filter":{"Prefix":"relay-audio/"},"Expiration":{"Days":1}},{"ID":"captures-90-days","Status":"Enabled","Filter":{"Prefix":"captures/"},"Expiration":{"Days":90}}]}'
 
 say "tables"
 # Same code path the service uses: tagged, on-demand, created only if missing.
@@ -51,6 +51,9 @@ import { ensureTables } from './src/index.js';
 await ensureTables(new DynamoDBClient({ region: 'us-east-1' }), { catalog: 'aerobeat-catalog', queue: 'aerobeat-queue', takedowns: 'aerobeat-takedowns', usage: 'aerobeat-usage', athletes: 'aerobeat-athletes', meta: 'aerobeat-meta', activity: 'aerobeat-activity', social: 'aerobeat-social' });
 console.log('tables ready');
 "
+# Friends: pending requests, invites and rate counters expire through TTL on "exp".
+[ "$($AWS dynamodb describe-time-to-live --table-name aerobeat-social --query TimeToLiveDescription.TimeToLiveStatus --output text)" = ENABLED ] \
+  || $AWS dynamodb update-time-to-live --table-name aerobeat-social --time-to-live-specification Enabled=true,AttributeName=exp >/dev/null
 
 say "admin token"
 SECRET_ARN="$($AWS secretsmanager describe-secret --secret-id aerobeat-admin-token --query ARN --output text 2>/dev/null || true)"
