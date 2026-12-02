@@ -98,7 +98,9 @@ async function mkUser(/** @type {string} */ tag) {
   await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: POOL, Username: email, Password: pw, Permanent: true }));
   const token = String((await cognito.send(new InitiateAuthCommand({ ClientId: devClient, AuthFlow: "USER_PASSWORD_AUTH", AuthParameters: { USERNAME: email, PASSWORD: pw } }))).AuthenticationResult?.IdToken);
   const id = (await api("GET", "/v1/me", { token })).body.athleteId;
-  await admin("POST", `/v1/admin/athletes/${encodeURIComponent(id)}/tier`, { tier: "paid", reason: "dmca rehearsal" });
+  const t = await admin("POST", `/v1/admin/athletes/${encodeURIComponent(id)}/tier`, { tier: "paid", reason: "dmca rehearsal" });
+  const tier = (await api("GET", "/v1/me", { token })).body.tier;
+  if (t.status !== 200 || tier !== "paid") throw new Error(`test account not paid: ${t.status} ${JSON.stringify(t.body)} tier=${tier}`);
   const u = { email, token, id };
   users.push(u);
   return u;
@@ -160,6 +162,7 @@ try {
     await api("PUT", "/v1/me/rights", { token: u.token, body: { accepted: true } });
     const s = await api("POST", "/v1/music/uploads", { token: u.token, body: { sha256: FILE_SHA, bytes: file.length, ext: "ogg", title: `${RID} song`, artist: "Rehearsal", attest: true } });
     ok(`${u === up ? "uploader" : "second owner"} starts the upload`, s.status, 201);
+    if (s.status !== 201) throw new Error(`upload start: ${JSON.stringify(s.body)}`);
     const put = await fetch(s.body.uploadUrl, { method: "PUT", headers: s.body.headers, body: file });
     ok(`${u === up ? "uploader" : "second owner"} file stored in S3`, put.status, 200);
   }
