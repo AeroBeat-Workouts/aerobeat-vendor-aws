@@ -1,6 +1,6 @@
 # Register AeroBeat's US toll-free SMS number
 
-For Derrick. This prepares the AWS form; it does not request a number, submit a registration, or turn on sending.
+**Ready for Derrick to fill in the AWS form**, with actual public-build screenshots attached (2026-12-02). This does not request a number, submit a registration, certify carrier approval, or turn on sending. One disclosure caveat remains: the captured consent screen does not show Terms/Privacy links; do not claim those links are shown there. Their public URLs are provided below.
 
 **Region: US East (N. Virginia), us-east-1.** The AeroBeat API runs there. Keep SMS sending off until registration, consent evidence, and inbound STOP/HELP handling are ready.
 
@@ -30,7 +30,7 @@ Use the closest **account notifications / informational alerts** category offere
 
 Select **Digital form / website** (not consent by scanning a QR alone).
 
-> A signed-in adult athlete opens AeroBeat's Friends notification settings, enters their US mobile number, and affirmatively selects SMS consent. The consent control is not preselected. The screen explains the brand, maximum frequency, possible message/data charges, STOP and HELP, and that consent is not required to use the game. The athlete requests a six-digit verification code and enters that code in the game. Recurring SMS stays off until verification succeeds. The athlete can turn SMS off in settings or reply STOP. Teen accounts cannot enable SMS. Terms and Privacy Policy are linked at the point of consent.
+> A signed-in adult athlete opens AeroBeat's Friends notification settings, enters their US mobile number, and affirmatively selects SMS consent. The consent control is not preselected. The screen explains the brand, maximum frequency, possible message/data charges, STOP and HELP, and that consent is not required to use the game. The athlete requests a six-digit verification code and enters that code in the game. Recurring SMS stays off until verification succeeds. The athlete can turn SMS off in settings or reply STOP. Teen accounts cannot enable SMS. Our Terms and Privacy Policy are available at the public URLs supplied in this application. The current captured consent screen does not itself show those links.
 
 **Exact current server consent copy:**
 
@@ -40,11 +40,15 @@ Before submitting, compare the screenshot and actual UI to this description. If 
 
 ### Screenshot evidence — required before submission
 
-**Not submission-ready: the production SMS consent and code-entry UI is not implemented yet.** Friends Lead confirmed this on 2026-12-02. A corrected proposed-design image may be prepared if AWS accepts it, but it must be labeled as a mockup, never installed behavior. The actual opt-in workflow must be implemented and tested before SMS is enabled.
+Actual captures from published `/review/integration/`, build963ad1d (not mockups):
 
-**Do not submit the existing `28-notifications-sms-flat.jpg` capture unchanged.** It is stale: it says four messages/week and omits HELP and the not-required-for-use wording. The layouts owner is being asked for a corrected proposed-design capture. No delivered production code-entry capture exists yet. Do not use a screenshot with a real athlete's phone number; use clearly labeled test data.
+- Initially unchecked: [sms-consent-unchecked.png](sms-registration-evidence/sms-consent-unchecked.png)
+- Explicitly checked with a test number: [sms-consent-checked.png](sms-registration-evidence/sms-consent-checked.png)
+- Code-entry/no-send state: [sms-consent-code.png](sms-registration-evidence/sms-consent-code.png)
 
-AWS requests opt-in workflow image evidence; its guide lists PNG and a 400 KB maximum. If necessary, provide a legible combined image of both states. Keep source captures too. The friends Lead was asked to provide the current UI wording and images.
+Upload these copies; each PNG is below400KB (168KB,169KB,164KB respectively). They preserve1280×720 dimensions and all UI content; only palette compression was applied. Reviewed for legibility. The original full-color sources remain in `aerobeat-web-assembly-friends-ui/.tmp/integration-e2e/public-20261202-202310/` under the same basenames. Do not use the older `28-notifications-sms-flat.jpg` mockup.
+
+Friends Lead's actual public runner passed27/27; all3 states match their candidate captures0.00%. The unchecked box starts empty. The code state honestly says no text was sent and delivery awaits registration. This proves the published opt-in UI, not SMS delivery, successful phone verification, or inbound STOP/HELP. No real athlete phone number appears. Terms/Privacy links are not visible in these screenshots; disclose that rather than inventing evidence. If AWS requires links on the consent screen, update that UI and recapture before submitting.
 
 ## 5. Three sample messages — paste each separately
 
@@ -68,7 +72,7 @@ AWS requests opt-in workflow image evidence; its guide lists PNG and a 400 KB ma
 - Terms: https://www.aerobeat-workouts.com/legal/terms/
 - Consent checkbox is separate, affirmative, and initially off.
 - Adult-only SMS restriction applies; birthday changes to teen disable SMS.
-- Actual screenshots show the disclosures and policy links claimed above.
+- Actual screenshots show consent disclosures. Review the missing on-screen policy-link caveat above before submitting.
 - Test inbound STOP and HELP on the provisioned originator before enabling recurring messages.
 - Complete the business/contact/address fields privately in AWS.
 - Keep both notification sending settings off during registration. SES email approval is separate from toll-free SMS registration.
