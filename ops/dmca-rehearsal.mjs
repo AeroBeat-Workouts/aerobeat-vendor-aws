@@ -5,7 +5,7 @@
 //       Default and safe on production: prints what actioning the notice would do and writes
 //       nothing (POST /v1/admin/dmca/plan). Exit 1 if an affected calendar day has no replacement.
 //
-//   AWS_PROFILE=aerobeat node ops/dmca-rehearsal.mjs --rehearse [--keep]
+//   AWS_PROFILE=aerobeat node ops/dmca-rehearsal.mjs --rehearse [--keep] [--hold <file>]
 //       Runs the whole flow live on throwaway items only:
 //       - two new test accounts (pico-test+dmca-…), both paid, both with the same `rehearsal-`
 //         test file in My Music (the file is never sent for chart generation);
@@ -204,6 +204,17 @@ try {
   ok("uploader has one strike", [st.strikes, st.allowed], [1, true]);
   const q = (await doc.send(new QueryCommand({ TableName: "aerobeat-social", KeyConditionExpression: "pk = :p", ExpressionAttributeValues: { ":p": "notifyq" } }))).Items ?? [];
   ok("uploader email queued (held until SES)", q.some((m) => String(m.sk).endsWith(`#${up.id}`) && m.d?.event === "transactional"), true);
+
+  // --hold: pause in the removed state so the game E2E can run against it; continue when
+  // the file named by --hold exists. The uploader's ID token (1 hour) goes to <file>.token.
+  const hold = opt("--hold");
+  if (hold) {
+    const { writeFile, access, rm } = await import("node:fs/promises");
+    await writeFile(`${hold}.token`, up.token, { mode: 0o600 });
+    console.log(`HOLD: removed state is live; uploader token in ${hold}.token. Create ${hold} to continue.`);
+    for (let i = 0; i < 360; i++) { try { await access(hold); break; } catch { await new Promise((r) => setTimeout(r, 5000)); } }
+    await rm(`${hold}.token`, { force: true }); await rm(hold, { force: true });
+  }
 
   // 4. Counter-notice with a zero-day test clock, then the nightly restore.
   const ctr = await admin("POST", `/v1/admin/dmca/notices/${RID}/counter`, { from: up.id, statement: "Rehearsal counter-notice", testClockBusinessDays: 0 });
