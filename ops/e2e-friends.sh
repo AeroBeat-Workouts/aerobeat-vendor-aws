@@ -102,5 +102,22 @@ ok "under 13: no athlete record" "$($A dynamodb get-item --table-name aerobeat-a
 ok "under 13: no social profile" "$($A dynamodb get-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ath#$AK\"},\"sk\":{\"S\":\"profile\"}}" --query Item --output text)" None
 $A cognito-idp admin-delete-user --user-pool-id $POOL --username "$EK" 2>/dev/null
 
+# Slice 7 (safe live parts; the Stripe credit journey runs in unit tests with a fake clock):
+# a brand-new account adding A by invite link is recorded as A's referral; nightly job runs.
+EN="e2e-new-$$@aerobeat-workouts.com"
+$A cognito-idp admin-create-user --user-pool-id $POOL --username "$EN" --message-action SUPPRESS --user-attributes Name=email,Value="$EN" Name=email_verified,Value=true >/dev/null
+$A cognito-idp admin-set-user-password --user-pool-id $POOL --username "$EN" --password "$PK" --permanent
+TN=$(tok "$EN" "$PK"); AN=$(aid $TN)
+c $TN -X PUT -d '{"month":2,"year":1995}' $B/v1/me/age >/dev/null
+LINK=$(c $TA -X POST $B/v1/friends/invites >/dev/null; j "d['token']")
+ok "new account adds A by invite" "$(c $TN -X POST -d "{\"invite\":\"$LINK\"}" $B/v1/friends/requests >/dev/null; j "d['sent']")" True
+ok "A has one referral, joined" "$(c $TA $B/v1/friends/referrals >/dev/null; j "[r['state'] for r in d['referrals']]")" "['joined']"
+ok "nightly job runs" "$($A lambda invoke --function-name aerobeat-api --payload '{"job":"nightly"}' --cli-binary-format raw-in-base64-out /tmp/nightly.json >/dev/null && python3 -c "import json;print('referrals' in json.load(open('/tmp/nightly.json')))")" True
+reset $AN; $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ref#$AN\"},\"sk\":{\"S\":\"ref\"}}"
+SUBN=$($A cognito-idp admin-get-user --user-pool-id $POOL --username "$EN" --query "UserAttributes[?Name=='sub'].Value" --output text)
+$A dynamodb delete-item --table-name aerobeat-athletes --key "{\"athleteId\":{\"S\":\"$AN\"}}"; $A dynamodb delete-item --table-name aerobeat-athletes --key "{\"athleteId\":{\"S\":\"ident#cognito:$SUBN\"}}"
+$A dynamodb delete-item --table-name aerobeat-athletes --key "{\"athleteId\":{\"S\":\"email#$EN\"}}"
+$A cognito-idp admin-delete-user --user-pool-id $POOL --username "$EN" 2>/dev/null
+
 reset $AA; reset $AT; reset $AB; unplay $AA; unplay $AB
 echo "E2E friends: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
