@@ -68,6 +68,29 @@ mechanical report; all existing checks and archive digest verification remain.
 The separate song-info probes retain their 4-second deadlines. GPU workers retain
 the provider default of 30 seconds and three attempts.
 
+## Notification email
+
+`src/ses-email.js` supplies the service's SESv2 sender. It uses
+`notifications@aerobeat-workouts.com` and the project-owned
+`aerobeat-notifications` configuration set. Each send checks bounce/complaint
+suppression first; lookup failures fail closed. Social alerts include one-click
+unsubscribe headers. The service supplies HTML plus the plain-text alternative.
+
+The deploy script provisions the configuration set and grants the Lambda role
+only the sender/domain/configuration-set SendEmail resources and suppression
+lookup. It leaves the domain's existing default configuration set untouched.
+Provider readiness does not enable product delivery: `notify.email.enabled` and
+`notify.sms.enabled` remain OFF until Derrick approves. SMS has no live adapter.
+The complete postal footer comes only from live settings and must never be logged
+or copied into source, fixtures or screenshots.
+
+`npm run test:ses` runs the focused sender tests. With fresh approval to send one
+message to the fixed authorized inbox, `node ops/e2e-notify-email.mjs --send`
+exercises an owned real DynamoDB queue row, source dispatcher, SES acceptance and
+the deployed signed unsubscribe endpoint. It overrides delivery only in that
+instance, never changes global flags or reads another athlete's queued messages,
+and cleans its owned rows. Mailbox arrival/appearance still needs inbox review.
+
 ## Copyright-notice rehearsal
 
 The API wires the service's DMCA notice handler to the social store, takedowns,

@@ -23,6 +23,7 @@ import { createLibraryUploadProvider } from "../../aerobeat-bsgen-service/src/pr
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
 import { createNotify } from "../../aerobeat-bsgen-service/src/domain/notify.js";
+import { createSesEmail } from "./ses-email.js";
 import { createReferrals } from "../../aerobeat-bsgen-service/src/domain/referrals.js";
 import { createFriendActivity } from "../../aerobeat-bsgen-service/src/domain/friend-activity.js";
 import { ratingView } from "../../aerobeat-bsgen-service/src/domain/rating.js";
@@ -150,10 +151,10 @@ async function init() {
   // The daily fallback skips playlists with a tombstoned song (DMCA).
   const isBlocked = async (/** @type {string} */ k) => { const r = parseSongKey(k); return Boolean(await stores.takedowns.get(r.provider, r.mapId)); };
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings, isBlocked });
-  // Notifications: providers are not wired yet (SES production access and the toll-free
-  // number are pending), so messages queue and never send. Unsubscribe links are signed
-  // with the session key.
-  const notify = meta.social ? createNotify({ social: meta.social, athletes: meta.athletes, settings: meta.settings, unsubscribeSecret: sessionKey ?? secret }) : undefined;
+  // SES is wired, but email still requires the explicit live switch and postal address.
+  // SMS remains unwired until toll-free registration. Unsubscribe links use the session key.
+  const notify = meta.social ? createNotify({ social: meta.social, athletes: meta.athletes, settings: meta.settings,
+    email: createSesEmail(), unsubscribeSecret: sessionKey ?? secret }) : undefined;
   const referrals = meta.social ? createReferrals({ social: meta.social, athletes: meta.athletes, billing: billingProvider, settings: meta.settings,
     onCredited: notify ? (a) => notify.notify(a, "referral_earned") : undefined }) : undefined;
   const friendActivity = meta.social ? createFriendActivity({ social: meta.social,

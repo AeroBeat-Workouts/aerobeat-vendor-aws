@@ -67,6 +67,18 @@ STRIPE_ARN="$($AWS secretsmanager describe-secret --secret-id aerobeat-stripe --
 SESSION_ARN="$($AWS secretsmanager describe-secret --secret-id aerobeat-session-key --query ARN --output text 2>/dev/null || true)"
 STRIPE_RES=""; [ -n "$STRIPE_ARN" ] && [ "$STRIPE_ARN" != None ] && STRIPE_RES=",\"$STRIPE_ARN\""
 
+# Explicit project configuration: a domain's console-wizard default may be outside
+# aerobeat-agent-auth's allowed resource namespace. Do not alter that human default.
+say "SES configuration aerobeat-notifications"
+if ! SES_CONFIG="$($AWS sesv2 get-configuration-set --configuration-set-name aerobeat-notifications 2>&1)"; then
+  if [[ "$SES_CONFIG" != *NotFoundException* ]]; then printf '%s\n' "$SES_CONFIG" >&2; exit 1; fi
+  $AWS sesv2 create-configuration-set --configuration-set-name aerobeat-notifications \
+    --suppression-options SuppressedReasons=BOUNCE,COMPLAINT \
+    --reputation-options ReputationMetricsEnabled=false --tags "$TAG"
+fi
+$AWS sesv2 put-configuration-set-suppression-options --configuration-set-name aerobeat-notifications \
+  --suppressed-reasons BOUNCE COMPLAINT
+
 say "role aerobeat-api"
 TRUST='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
 if ! $AWS iam get-role --role-name aerobeat-api >/dev/null 2>&1; then
@@ -78,6 +90,8 @@ cat > /tmp/aerobeat-api-role.json << EOF
 {"Version":"2012-10-17","Statement":[
  {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:PutObjectTagging"],"Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$BUCKET/*"]},
  {"Effect":"Allow","Action":["dynamodb:GetItem","dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:DeleteItem","dynamodb:Query","dynamodb:Scan","dynamodb:DescribeTable"],"Resource":"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-*"},
+ {"Effect":"Allow","Action":"ses:SendEmail","Resource":["arn:aws:ses:us-east-1:$ACCT:identity/aerobeat-workouts.com","arn:aws:ses:us-east-1:$ACCT:configuration-set/aerobeat-notifications"],"Condition":{"StringEquals":{"ses:FromAddress":"notifications@aerobeat-workouts.com"}}},
+ {"Effect":"Allow","Action":"ses:GetSuppressedDestination","Resource":"*"},
  {"Effect":"Allow","Action":"cognito-idp:AdminDeleteUser","Resource":"arn:aws:cognito-idp:us-east-1:$ACCT:userpool/$USER_POOL_ID"},
  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":["$SECRET_ARN"$STRIPE_RES,"$SESSION_ARN"]},
  {"Effect":"Allow","Action":["ec2:RunInstances","ec2:CreateTags"],"Resource":"*"},

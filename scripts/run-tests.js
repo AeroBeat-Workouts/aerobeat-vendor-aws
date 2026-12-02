@@ -82,12 +82,12 @@ export async function expectOk(fn, label) {
   }
 }
 
-/** @param {string} dir */
-async function loadSuite(dir) {
+/** @param {string} dir @param {string} [fileName] */
+async function loadSuite(dir, fileName) {
   /** @type {string[]} */
   let files = [];
   try {
-    files = (await readdir(join(ROOT, dir))).filter((f) => f.endsWith(".test.js")).sort();
+    files = (await readdir(join(ROOT, dir))).filter((f) => f.endsWith(".test.js") && (!fileName || f === fileName)).sort();
   } catch {
     return 0;
   }
@@ -106,7 +106,7 @@ async function main(name) {
     console.error(`unknown suite "${name}". Known: ${Object.keys(SUITES).join(", ")}`);
     process.exit(2);
   }
-  const fileCount = await loadSuite(dir);
+  const fileCount = await loadSuite(dir, process.argv[3]);
   if (fileCount === 0) {
     console.error(`no test files found in ${dir}/`);
     process.exit(2);
