@@ -17,6 +17,7 @@ import { createWorkerLauncher } from "./launcher.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
+import { createDmca, parseSongKey } from "../../aerobeat-bsgen-service/src/domain/dmca.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
 import { createNotify } from "../../aerobeat-bsgen-service/src/domain/notify.js";
@@ -139,7 +140,9 @@ async function init() {
     do { const r = await d.send(new ScanCommand({ TableName: "aerobeat-catalog", ProjectionExpression: "provider, mapId", ExclusiveStartKey: start })); rows.push(...(r.Items ?? [])); start = r.LastEvaluatedKey; } while (start);
     catalogCache = { at: Date.now(), rows }; return rows;
   };
-  const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
+  // The daily fallback skips playlists with a tombstoned song (DMCA).
+  const isBlocked = async (/** @type {string} */ k) => { const r = parseSongKey(k); return Boolean(await stores.takedowns.get(r.provider, r.mapId)); };
+  const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings, isBlocked });
   // Notifications: providers are not wired yet (SES production access and the toll-free
   // number are pending), so messages queue and never send. Unsubscribe links are signed
   // with the session key.
@@ -149,9 +152,13 @@ async function init() {
   const friendActivity = meta.social ? createFriendActivity({ social: meta.social,
     score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  // DMCA notices, strikes and the inbox. When My Music is wired here, pass `library: music.forDmca`
+  // so a notice also deletes library audio and strikes the uploaders.
+  const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
+    chartsFor: (p, m) => stores.catalog.listByMap(p, m) }) : undefined;
+  const api = createApi({ dmca, pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
-  const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, notify: notify ? await notify.deliver() : null });
+  const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };
 }
 
