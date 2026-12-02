@@ -19,6 +19,7 @@ import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-serv
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
+import { createReferrals } from "../../aerobeat-bsgen-service/src/domain/referrals.js";
 import { createFriendActivity } from "../../aerobeat-bsgen-service/src/domain/friend-activity.js";
 import { ratingView } from "../../aerobeat-bsgen-service/src/domain/rating.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
@@ -32,7 +33,7 @@ import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/provid
 const env = process.env;
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 
-/** @type {Promise<{api: ReturnType<typeof createApi>}> | null} */
+/** @type {Promise<{api: ReturnType<typeof createApi>, nightly: () => Promise<unknown>}> | null} */
 let ready = null;
 
 async function init() {
@@ -67,13 +68,14 @@ async function init() {
   // Session-token signing key for device-code sign-in (Secrets Manager).
   const sessionKey = env.SESSION_SECRET_ARN ? String((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.SESSION_SECRET_ARN }))).SecretString) : null;
   const sessionTokens = sessionKey ? createSessionTokens(sessionKey) : undefined;
+  const billingProvider = stripe ? createStripeBillingProvider({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined;
   const accounts = createAccounts({
     sessionTokens,
     identity: env.USER_POOL_ID
       ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";") })
       : async () => null,
     athletes: /** @type {any} */ (stores).athletes,
-    billing: stripe ? createStripeBillingProvider({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined,
+    billing: billingProvider,
     adminToken: secret || undefined,
   });
   const launcher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({
@@ -126,11 +128,14 @@ async function init() {
   const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
   const graph = meta.social ? createFriendGraph({ social: meta.social, settings: meta.settings }) : undefined;
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
+  const referrals = meta.social ? createReferrals({ social: meta.social, athletes: meta.athletes, billing: billingProvider, settings: meta.settings }) : undefined;
   const friendActivity = meta.social ? createFriendActivity({ social: meta.social,
     score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, friendActivity, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
-  return { api };
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, friendActivity, referrals, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
+  const nightly = async () => ({ referrals: referrals ? await referrals.run() : null });
+  return { api, nightly };
 }
 
 /** @param {any} event */
@@ -138,7 +143,8 @@ export async function handler(event) {
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
   if (event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
-  const { api } = await ready;
+  const { api, nightly } = await ready;
+  if (event.job === "nightly") { const r = await nightly(); console.log(JSON.stringify({ nightly: r })); return r; }
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
   const type = String(event.headers?.["content-type"] ?? "");
   // Stripe webhooks are verified against the exact bytes, so they stay unparsed.

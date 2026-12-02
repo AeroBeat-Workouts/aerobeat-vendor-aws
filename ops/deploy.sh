@@ -162,6 +162,12 @@ AWS="$AWS" ops/publish-worker-code.sh
 AMI="$($AWS ec2 describe-images --owners self --filters Name=tag:project,Values=aerobeat Name=name,Values='aerobeat-worker-*' --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text)"
 [ "$AMI" != None ] && CONVERTER_VERSION="$CONVERTER_VERSION" AWS="$AWS" ops/worker-template.sh "$AMI"
 
+say "nightly schedule (referrals)"
+FN_ARN="$($AWS lambda get-function --function-name aerobeat-api --query Configuration.FunctionArn --output text)"
+RULE_ARN="$($AWS events put-rule --name aerobeat-nightly --schedule-expression "cron(30 7 * * ? *)" --description "AeroBeat nightly jobs (referrals)" --tags Key=project,Value=aerobeat --query RuleArn --output text)"
+$AWS lambda add-permission --function-name aerobeat-api --statement-id aerobeat-nightly --action lambda:InvokeFunction --principal events.amazonaws.com --source-arn "$RULE_ARN" >/dev/null 2>&1 || true
+$AWS events put-targets --rule aerobeat-nightly --targets "Id=api,Arn=$FN_ARN,Input='{\"job\":\"nightly\"}'" >/dev/null
+
 say "post-deploy guard: scheduled playlists still serve"
 node ops/guard-scheduled-packages.mjs || { echo "ERROR: scheduled playlist packages do not serve after this deploy"; exit 1; }
 
