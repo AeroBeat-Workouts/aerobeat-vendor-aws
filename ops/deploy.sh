@@ -121,7 +121,7 @@ say "http api"
 API_ID="$($AWS apigatewayv2 get-apis --query "Items[?Name=='aerobeat-api'].ApiId" --output text)"
 if [ -z "$API_ID" ]; then
   API_ID="$($AWS apigatewayv2 create-api --name aerobeat-api --protocol-type HTTP --target "$FN_ARN" --tags project=aerobeat \
-    --cors-configuration 'AllowOrigins=https://aerobeat-workouts.com,https://www.aerobeat-workouts.com,http://localhost:5173,AllowMethods=GET,POST,DELETE,OPTIONS,AllowHeaders=authorization,content-type,stripe-signature,ExposeHeaders=location,x-aerobeat-sha256,MaxAge=3600' \
+    --cors-configuration 'AllowOrigins=https://aerobeat-workouts.com,https://www.aerobeat-workouts.com,http://localhost:5173,AllowMethods=GET,POST,PUT,DELETE,OPTIONS,AllowHeaders=authorization,content-type,stripe-signature,x-aerobeat-actor,ExposeHeaders=location,x-aerobeat-sha256,x-aerobeat-expires,MaxAge=3600' \
     --query ApiId --output text)"
 fi
 $AWS apigatewayv2 update-stage --api-id "$API_ID" --stage-name '$default' --default-route-settings ThrottlingBurstLimit=50,ThrottlingRateLimit=20 >/dev/null
