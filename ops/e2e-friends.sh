@@ -75,7 +75,9 @@ ok "A and B friends again" "$(c $TA $B/v1/friends >/dev/null; j "[x['athleteId']
 c $TA -X POST -d '{"kind":"playlist_play","playlist":"e2e-friends-pl","completed":true,"durationSec":1200,"score":{"points":40000}}' $B/v1/activity >/dev/null
 ok "B plays a song" "$(c $TB -X POST -d '{"kind":"song_play","song":"beatsaver:562b2","durationSec":180,"completed":true,"calories":30,"input":"vr","score":{"points":5000}}' $B/v1/activity)" 201
 EV=$(python3 -c "import hashlib,base64,sys;print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('=')[:12])" "$(j "d['id']")")
-ok "B beats A's best (full play)" "$(c $TB -X POST -d '{"kind":"playlist_play","playlist":"e2e-friends-pl","completed":true,"durationSec":1200,"score":{"points":48200}}' $B/v1/activity)" 201
+c $TB -X POST -d '{"kind":"playlist_play","playlist":"e2e-friends-pl"}' $B/v1/activity >/dev/null
+ok "B's partial run accepted (v3)" "$(c $TB -X POST -d '{"kind":"playlist_play","playlist":"e2e-friends-pl","completed":true,"partial":true,"durationSec":1200,"score":{"points":99000}}' $B/v1/activity)" 201
+ok "B beats A's best (full play)" "$(c $TB -X POST -d '{"kind":"playlist_play","playlist":"e2e-friends-pl","completed":true,"partial":false,"durationSec":1200,"score":{"points":48200}}' $B/v1/activity)" 201
 ok "A sees B's card: streak, week, best" "$(c $TA $B/v1/friends/view >/dev/null; j "d['cards'][0]['streakDays']==1 and d['cards'][0]['week']['songs']==1 and d['cards'][0]['bests']['e2e-friends-pl']['points']==48200")" True
 ok "no calories, input or timestamps leak" "$(python3 -c "import re;t=open('/tmp/e2e.json').read();print(not re.search(r'calories|\"input\"|\"at\"|\\d{4}-\\d\\d-\\d\\dT\\d\\d:',t))")" True
 ok "weekly card: self first, total" "$(j "d['week']['rows'][0]['self'] and d['week']['total']==3")" True
@@ -95,11 +97,15 @@ ok "trends: free athlete refused" "$(c $TF $B/v1/me/trends)" 403
 ok "notify defaults" "$(c $TA $B/v1/notify/me >/dev/null; j "d['email']['friend_request'] and not d['email']['weekly_digest'] and d['sms']['on'] is False")" True
 ok "teen: SMS not offered" "$(c $TT $B/v1/notify/me >/dev/null; j "d['sms']['available'] is False and d['consentText'] is None")" True
 ok "SMS needs consent" "$(c $TA -X POST -d '{"phone":"4155552671"}' $B/v1/notify/sms/start)" 400
-ok "SMS start (not sent: off)" "$(c $TA -X POST -d '{"phone":"4155552671","consent":true}' $B/v1/notify/sms/start >/dev/null; j "d['sent']")" False
+ok "SMS start needs a time zone" "$(c $TA -X POST -d '{"phone":"4155552671","consent":true}' $B/v1/notify/sms/start)" 400
+ok "SMS start (not sent: off)" "$(c $TA -X POST -d '{"phone":"4155552671","consent":true,"tz":"America/Chicago"}' $B/v1/notify/sms/start >/dev/null; j "d['sent']")" False
 ok "wrong code refused" "$(c $TA -X POST -d '{"code":"999999x"}' $B/v1/notify/sms/confirm)" 400
 ok "email switch and time zone" "$(c $TA -X PUT -d '{"email":{"weekly_digest":true},"tz":"America/Chicago"}' $B/v1/notify/me >/dev/null; j "d['email']['weekly_digest'] and d['tz']=='America/Chicago'")" True
 ok "alerts count" "$(c $TA $B/v1/notify/alerts)" 200
 $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ath#$AA\"},\"sk\":{\"S\":\"smspending\"}}"
+
+ok "self-service delete" "$(c $TB -X DELETE $B/v1/friends/me)" 200
+ok "deleted: gone from A's list, age kept" "$(c $TA $B/v1/friends >/dev/null; a=$(j "len(d['friends'])"); c $TB $B/v1/me >/dev/null; echo "$a $(j "d['ageRequired']")")" "0 False"
 
 # Under 13: a temporary Cognito user; the API must delete it and keep nothing.
 EK="e2e-kid-$$@aerobeat-workouts.com"; PK="E2e-$(head -c 9 /dev/urandom | base64 | tr -d '/+=')9a"
