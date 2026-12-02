@@ -19,6 +19,8 @@ import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-serv
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
+import { createFriendActivity } from "../../aerobeat-bsgen-service/src/domain/friend-activity.js";
+import { ratingView } from "../../aerobeat-bsgen-service/src/domain/rating.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
@@ -124,7 +126,10 @@ async function init() {
   const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
   const graph = meta.social ? createFriendGraph({ social: meta.social, settings: meta.settings }) : undefined;
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const friendActivity = meta.social ? createFriendActivity({ social: meta.social,
+    score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
+    playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, friendActivity, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }
 
