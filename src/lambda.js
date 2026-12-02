@@ -19,6 +19,7 @@ import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-serv
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
+import { createNotify } from "../../aerobeat-bsgen-service/src/domain/notify.js";
 import { createReferrals } from "../../aerobeat-bsgen-service/src/domain/referrals.js";
 import { createFriendActivity } from "../../aerobeat-bsgen-service/src/domain/friend-activity.js";
 import { ratingView } from "../../aerobeat-bsgen-service/src/domain/rating.js";
@@ -128,13 +129,18 @@ async function init() {
   const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
   const graph = meta.social ? createFriendGraph({ social: meta.social, settings: meta.settings }) : undefined;
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
-  const referrals = meta.social ? createReferrals({ social: meta.social, athletes: meta.athletes, billing: billingProvider, settings: meta.settings }) : undefined;
+  // Notifications: providers are not wired yet (SES production access and the toll-free
+  // number are pending), so messages queue and never send. Unsubscribe links are signed
+  // with the session key.
+  const notify = meta.social ? createNotify({ social: meta.social, athletes: meta.athletes, settings: meta.settings, unsubscribeSecret: sessionKey ?? secret }) : undefined;
+  const referrals = meta.social ? createReferrals({ social: meta.social, athletes: meta.athletes, billing: billingProvider, settings: meta.settings,
+    onCredited: notify ? (a) => notify.notify(a, "referral_earned") : undefined }) : undefined;
   const friendActivity = meta.social ? createFriendActivity({ social: meta.social,
     score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, friendActivity, referrals, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
-  const nightly = async () => ({ referrals: referrals ? await referrals.run() : null });
+  const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };
 }
 
