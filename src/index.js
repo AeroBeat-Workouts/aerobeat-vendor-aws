@@ -99,7 +99,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
  * Create the tables this package needs, if missing. Single-table-per-store keeps the
  * access patterns obvious; volumes here are small (tens of thousands of rows).
  * @param {DynamoDBClient} client
- * @param {{catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string, activity?: string}} names
+ * @param {{catalog: string, queue: string, takedowns: string, usage?: string, athletes?: string, meta?: string, activity?: string, social?: string}} names
  */
 export async function ensureTables(client, names) {
   /** @type {Array<import("@aws-sdk/client-dynamodb").CreateTableCommandInput>} */
@@ -142,6 +142,12 @@ export async function ensureTables(client, names) {
       TableName: names.activity,
       KeySchema: [{ AttributeName: "athleteId", KeyType: "HASH" }, { AttributeName: "sk", KeyType: "RANGE" }],
       AttributeDefinitions: [{ AttributeName: "athleteId", AttributeType: "S" }, { AttributeName: "sk", AttributeType: "S" }],
+    }] : []),
+    ...(names.social ? [{
+      // Friends: pk "ath#<id>" | "code#<CODE>" | "handle#<name>#<n>", sk "profile" | "key" | …
+      TableName: names.social,
+      KeySchema: [{ AttributeName: "pk", KeyType: "HASH" }, { AttributeName: "sk", KeyType: "RANGE" }],
+      AttributeDefinitions: [{ AttributeName: "pk", AttributeType: "S" }, { AttributeName: "sk", AttributeType: "S" }],
     }] : []),
     ...(names.usage ? [{
       TableName: names.usage,
@@ -478,6 +484,14 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
       const link = (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: `email#${email.toLowerCase()}` } }))).Item;
       return link ? get(link.target) : null;
     },
+    /** Remove an athlete and its identity/email links (under-13 at the age step). @param {string} id */
+    async remove(id) {
+      const a = await get(id);
+      if (!a) return;
+      for (const ident of a.identities ?? []) await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: `ident#${ident}` } }));
+      if (a.email) await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: `email#${a.email}` } }));
+      await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: id } }));
+    },
     /** Link an existing athlete to another identity (migration / account linking). @param {string} id @param {string} identity */
     async linkIdentity(id, identity) {
       await doc.send(new PutCommand({ TableName: table, Item: { athleteId: `ident#${identity}`, kind: "identity", target: id } }));
@@ -569,6 +583,31 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
 }
 
 /**
+ * Friends social store. Table `aerobeat-social` (pk, sk). Profiles are `ath#<id>`/`profile`;
+ * unique keys (friend codes, handles) are `<key>`/`key`, claimed with a condition.
+ * @param {{table: string, doc: DynamoDBDocumentClient}} o
+ */
+export function createDynamoSocialStore({ table, doc }) {
+  return {
+    /** @param {string} a */
+    async getProfile(a) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: `ath#${a}`, sk: "profile" }, ConsistentRead: true }))).Item?.p ?? null; },
+    /** @param {string} a @param {any} p */
+    async putProfile(a, p) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `ath#${a}`, sk: "profile", p } })); },
+    /** @param {string} a */
+    async deleteProfile(a) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `ath#${a}`, sk: "profile" } })); },
+    /** @param {string} k @param {string} a */
+    async claim(k, a) {
+      try { await doc.send(new PutCommand({ TableName: table, Item: { pk: k, sk: "key", athleteId: a }, ConditionExpression: "attribute_not_exists(pk)" })); return true; }
+      catch (e) { if (/** @type {any} */ (e).name === "ConditionalCheckFailedException") return false; throw e; }
+    },
+    /** @param {string} k */
+    async release(k) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: k, sk: "key" } })); },
+    /** @param {string} k */
+    async owner(k) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: k, sk: "key" }, ConsistentRead: true }))).Item?.athleteId ?? null; },
+  };
+}
+
+/**
  * Athlete activity profile. Table `aerobeat-activity`: pk athleteId, sk event id (time#rand).
  * Popularity and song-info caches live in the meta table.
  * @param {{table: string, meta: string, doc: DynamoDBDocumentClient}} o
@@ -639,6 +678,7 @@ export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket
     ...(tables.usage ? { usage: createDynamoUsageStore({ table: tables.usage, doc }) } : {}),
     ...(tables.athletes ? { athletes: createDynamoAthleteStore({ table: tables.athletes, doc }) } : {}),
     ...(tables.meta ? createDynamoMetaStores({ table: tables.meta, doc }) : {}),
+    ...(tables.social ? { social: createDynamoSocialStore({ table: tables.social, doc }) } : {}),
     ...(tables.activity && tables.meta ? { activity: createDynamoActivityStore({ table: tables.activity, meta: tables.meta, doc }) } : {}),
   };
 }

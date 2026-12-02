@@ -48,7 +48,7 @@ say "tables"
 node --input-type=module -e "
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { ensureTables } from './src/index.js';
-await ensureTables(new DynamoDBClient({ region: 'us-east-1' }), { catalog: 'aerobeat-catalog', queue: 'aerobeat-queue', takedowns: 'aerobeat-takedowns', usage: 'aerobeat-usage', athletes: 'aerobeat-athletes', meta: 'aerobeat-meta', activity: 'aerobeat-activity' });
+await ensureTables(new DynamoDBClient({ region: 'us-east-1' }), { catalog: 'aerobeat-catalog', queue: 'aerobeat-queue', takedowns: 'aerobeat-takedowns', usage: 'aerobeat-usage', athletes: 'aerobeat-athletes', meta: 'aerobeat-meta', activity: 'aerobeat-activity', social: 'aerobeat-social' });
 console.log('tables ready');
 "
 
@@ -75,6 +75,7 @@ cat > /tmp/aerobeat-api-role.json << EOF
 {"Version":"2012-10-17","Statement":[
  {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:PutObjectTagging"],"Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$BUCKET/*"]},
  {"Effect":"Allow","Action":["dynamodb:GetItem","dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:DeleteItem","dynamodb:Query","dynamodb:Scan","dynamodb:DescribeTable"],"Resource":"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-*"},
+ {"Effect":"Allow","Action":"cognito-idp:AdminDeleteUser","Resource":"arn:aws:cognito-idp:us-east-1:$ACCT:userpool/$USER_POOL_ID"},
  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":["$SECRET_ARN"$STRIPE_RES,"$SESSION_ARN"]},
  {"Effect":"Allow","Action":["ec2:RunInstances","ec2:CreateTags"],"Resource":"*"},
  {"Effect":"Allow","Action":["ec2:DescribeInstances","ec2:DescribeSubnets"],"Resource":"*"},

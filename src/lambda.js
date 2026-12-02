@@ -16,6 +16,7 @@ import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-sec
 import { createWorkerLauncher } from "./launcher.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
+import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
@@ -34,7 +35,7 @@ async function init() {
   const stores = await createAwsStores({
     bucket: String(env.BUCKET),
     s3: env.AWS_ENDPOINT_URL_S3 ? { forcePathStyle: true } : undefined,
-    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage`, athletes: `${prefix}athletes`, meta: `${prefix}meta`, activity: `${prefix}activity` },
+    tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns`, usage: `${prefix}usage`, athletes: `${prefix}athletes`, meta: `${prefix}meta`, activity: `${prefix}activity`, social: `${prefix}social` },
     ensure: false,
   });
   // ADMIN_TOKEN is for local runs only; deployed functions read Secrets Manager.
@@ -110,8 +111,21 @@ async function init() {
     /** @param {string} key */
     presignGet: (key) => getSignedUrl(s3c, new GetObjectCommand({ Bucket: String(env.BUCKET), Key: key }), { expiresIn: 3600 }),
   };
+  // Under-13 at the age step: delete the Cognito user(s) and the athlete record; keep nothing.
+  const { CognitoIdentityProviderClient, AdminDeleteUserCommand } = await import("@aws-sdk/client-cognito-identity-provider");
+  const cognito = new CognitoIdentityProviderClient({});
+  /** @param {string} athleteId */
+  const removeAccount = async (athleteId) => {
+    const a = await meta.athletes.get(athleteId);
+    for (const ident of a?.identities ?? []) {
+      if (!String(ident).startsWith("cognito:") || !env.USER_POOL_ID) continue;
+      await cognito.send(new AdminDeleteUserCommand({ UserPoolId: env.USER_POOL_ID, Username: String(ident).slice(8) })).catch((e) => { if (e.name !== "UserNotFoundException") throw e; });
+    }
+    await meta.athletes.remove(athleteId);
+  };
+  const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   return { api };
 }
 
