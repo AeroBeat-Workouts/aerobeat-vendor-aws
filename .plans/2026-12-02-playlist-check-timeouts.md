@@ -2,7 +2,17 @@
 
 Approved existing API recovery scope. Owner: bsgen Lead. Implementation Bead: aerobeat-web-assembly-bh9b (assembly ledger). Status: bounded source fix validated and committed; parent review/deployment/live checks next. Parent owns deployment and repeated live Dec19 checks; no deployment by coder.
 
-## Implementation and acceptance
+## Second slice: bounded transient retries (approved)
+
+Owner: coder, assembly Bead aerobeat-web-assembly-klg5. Status: source implemented and validated; parent owns deployment/live repetition.
+
+Observed after first deployment: guard 95/96 with map27306 provider502; two Dec19 checks returned complete HTTP200 in9s but failed different chart lookups (6b55, then6d96). Independent6b55 later returned HTTP200 in1.56s. The first fix prevents the29s crash, but one8s attempt cannot recover transient upstream failures. A persistent missing chart is contradicted by later recovery. Exact slow upstream step remains unknown.
+
+Approved correction: retain8s per fetch, allow2 attempts, add optional20s overall resolve deadline shared across metadata, archive, body reads and backoff. Workers keep existing defaults and no overall deadline. No digest/cache/gate changes. Verify transient recovery and total deadline across retries, then full relevant suites and bundle; parent runs3 live checks and guard. No deployment by coder.
+
+Second-slice results: service `npm run check` passed214/214 plus seam/taxonomy checks. New real local HTTP tests recover a metadata503 and archive-body timeout, enforce a shared deadline across metadata retry/backoff and archive body, and interrupt retry sleep at the deadline. Previous explicit failed-report and blocked-submission checks still pass. Vendor `npm test`:14 local contracts passed; AWS emulator half unavailable/skipped, not passed (old containers absent). Lambda Node22 ESM esbuild bundle passed. Both repos pass `git diff --check`. READMEs updated; no deploy or parent E2E script changes. Service commit `5b268a130be74ac43c660a11de48665a527f2697` pushed to main. Next: parent deploys, runs3 Dec19 checks and scheduled-package guard; upstream failures remain failed reports.
+
+## Implementation and acceptance (first slice)
 
 - API selects BeatSaver 8s/1 attempt per metadata/archive request; workers keep 30s/3 defaults.
 - Response bodies are consumed inside each request attempt and native fetch deadline; SHA-256 still covers the complete archive. No cache identity or gate changes.

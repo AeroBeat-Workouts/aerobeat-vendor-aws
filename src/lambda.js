@@ -59,9 +59,10 @@ async function init() {
     ...stores,
     compute: { run: unavailable, capacity: async () => ({ available: false, devices: 0 }), weightsHash: async () => String(env.STABLE_WEIGHTS) },
     providers: {
-      // Metadata + archive each get 8s, including bodies, without retries. Keep
-      // room under Lambda's 29s deadline; GPU workers retain provider defaults.
-      beatsaver: createBeatSaverProvider({ timeoutMs: 8_000, attempts: 1 }),
+      // Allow transient recovery at 8s per attempt, but share a 20s deadline
+      // across metadata, archive and backoff, below Lambda's 29s deadline.
+      // GPU workers retain the long provider defaults without an overall cap.
+      beatsaver: createBeatSaverProvider({ timeoutMs: 8_000, attempts: 2, resolveTimeoutMs: 20_000 }),
       // YouTube goes through the home-network relay (spark-d); see youtube-relay.js.
       youtube: createRelayYouTubeProvider({ blobs: stores.blobs, requestOnMiss: true }),
       // My Music: athletes' library songs (uploads and relayed YouTube links), by file hash.

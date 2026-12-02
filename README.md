@@ -58,9 +58,11 @@ cost and waits on the quota request.
 
 ## API provider deadline
 
-The Lambda API gives BeatSaver metadata and archive requests **8 seconds each, one
-attempt**, including body downloads. A lookup therefore has a 16-second network
-budget below Lambda's 29-second deadline. Independent playlist songs are checked
+The Lambda API gives BeatSaver metadata and archive requests **8 seconds per attempt,
+two attempts**, including body downloads. One **20-second overall resolve deadline**
+covers metadata, archive and retry backoff together, below Lambda's 29-second deadline.
+This allows transient recovery without resetting the total budget on each request.
+Independent playlist songs are checked
 concurrently, with report order preserved. Lookup failures explicitly fail the
 mechanical report; all existing checks and archive digest verification remain.
 The separate song-info probes retain their 4-second deadlines. GPU workers retain
