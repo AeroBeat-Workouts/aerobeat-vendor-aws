@@ -54,7 +54,9 @@ better song, a loose genre fit) goes in the approval note, not a send-back.
    imagery, and passing mentions of drinking or the supernatural pass.
 3. **Theme:** a player reading the title would recognise every song as fitting it. For
    holiday days, every song is about that holiday or its season. Filler that clearly belongs
-   to another theme (a Halloween song on Christmas, a love song on a holiday day) fails. If
+   to another theme (a Halloween song on Christmas, a love song on a holiday day) fails.
+   Winter, snow and carol-style instrumentals count as the Christmas season. Release-day songs
+   must fit that release's world. If
    no songs fit, retitle the day as a generic mix instead of padding it. Holiday and release
    days: at least 3 of 4 songs on theme. Generic "mix" titles accept any song that passes
    the other rules.
