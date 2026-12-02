@@ -9,19 +9,20 @@ S=$($A secretsmanager get-secret-value --secret-id aerobeat-dev-accounts --query
 CID=$(echo "$S" | python3 -c "import json,sys;print(json.load(sys.stdin)['clientId'])")
 acct() { echo "$S" | python3 -c "import json,sys;a=json.load(sys.stdin)['accounts'][$1];print(a['email'],a['password'])"; }
 tok() { $A cognito-idp initiate-auth --client-id $CID --auth-flow USER_PASSWORD_AUTH --auth-parameters USERNAME="$1",PASSWORD="$2" --query AuthenticationResult.IdToken --output text; }
-read -r EA PA < <(acct 0); read -r ET PT < <(acct 2)
-TA=$(tok "$EA" "$PA"); TT=$(tok "$ET" "$PT")
+read -r EA PA < <(acct 0); read -r ET PT < <(acct 2); read -r EB PB < <(acct 1)
+TA=$(tok "$EA" "$PA"); TT=$(tok "$ET" "$PT"); TB=$(tok "$EB" "$PB")
 PASS=0; FAIL=0; ok() { if [ "$2" = "$3" ]; then PASS=$((PASS+1)); echo "ok   $1"; else FAIL=$((FAIL+1)); echo "FAIL $1 (want $3, got $2)"; fi; }
 c() { local t=$1; shift; curl -s -o /tmp/e2e.json -w "%{http_code}" -H "authorization: Bearer $t" -H 'content-type: application/json' "$@"; }
 j() { python3 -c "import json,sys;d=json.load(open('/tmp/e2e.json'));print(eval(sys.argv[1]))" "$1"; }
 aid() { curl -s -H "authorization: Bearer $1" $B/v1/me | python3 -c "import json,sys;print(json.load(sys.stdin)['athleteId'])"; }
-AA=$(aid $TA); AT=$(aid $TT)
+AA=$(aid $TA); AT=$(aid $TT); AB=$(aid $TB)
 # Remove an athlete's social profile and the unique keys it holds (code, handle).
 reset() {
   for k in $($A dynamodb scan --table-name aerobeat-social --filter-expression "athleteId = :a" --expression-attribute-values "{\":a\":{\"S\":\"$1\"}}" --query 'Items[].pk.S' --output text); do
     $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"$k\"},\"sk\":{\"S\":\"key\"}}"; done
-  $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ath#$1\"},\"sk\":{\"S\":\"profile\"}}"; }
-reset $AA; reset $AT
+  for sk in $($A dynamodb query --table-name aerobeat-social --key-condition-expression "pk = :p" --expression-attribute-values "{\":p\":{\"S\":\"ath#$1\"}}" --query 'Items[].sk.S' --output text); do
+    $A dynamodb delete-item --table-name aerobeat-social --key "{\"pk\":{\"S\":\"ath#$1\"},\"sk\":{\"S\":\"$sk\"}}"; done; }
+reset $AA; reset $AT; reset $AB
 
 ok "/me: age required before setup" "$(c $TA $B/v1/me >/dev/null; j "d['ageRequired']")" True
 ok "friends refused until age answered" "$(c $TA $B/v1/friends/me)" 403
@@ -44,6 +45,24 @@ ok "teen: age step" "$(c $TT -X PUT -d '{"month":6,"year":2011}' $B/v1/me/age >/
 ok "teen: search and score locked off" "$(j "d['profile']['searchable'] is False and d['profile']['share']['score'] is False and d['profile']['locks']==['searchable','share.score']")" True
 ok "teen: search can't be turned on" "$(c $TT -X PUT -d '{"searchable":true}' $B/v1/friends/me)" 400
 ok "teen: score can't be shared" "$(c $TT -X PUT -d '{"share":{"score":true}}' $B/v1/friends/me)" 400
+
+# Slice 3: the friend graph between A (adult), B (adult) and T (teen).
+c $TB -X PUT -d '{"month":5,"year":1992}' $B/v1/me/age >/dev/null; c $TB -X PUT -d '{"handle":"e2e_bravo"}' $B/v1/friends/me >/dev/null; HB=$(j "d['handle']")
+CA=$(c $TA $B/v1/friends/me >/dev/null; j "d['code']"); CT=$(c $TT $B/v1/friends/me >/dev/null; j "d['code']")
+ok "B requests A by code" "$(c $TB -X POST -d "{\"code\":\"$CA\"}" $B/v1/friends/requests >/dev/null; j "d")" "{'sent': True}"
+ok "A sees the request" "$(c $TA $B/v1/friends >/dev/null; j "[x['athleteId'] for x in d['incoming']]==['$AB']")" True
+ok "A accepts" "$(c $TA -X POST $B/v1/friends/requests/$AB/accept)" 200
+ok "both are friends" "$(c $TA $B/v1/friends >/dev/null; a=$(j "[x['athleteId'] for x in d['friends']]"); c $TB $B/v1/friends >/dev/null; echo "$a $(j "[x['athleteId'] for x in d['friends']]")")" "['$AB'] ['$AA']"
+ok "friend list shows handle only" "$(c $TA $B/v1/friends >/dev/null; j "sorted(d['friends'][0].keys())==['active','athleteId','handle','since'] and d['friends'][0]['handle']=='$HB'")" True
+ok "teen adds A by code" "$(c $TT -X POST -d "{\"code\":\"$CA\"}" $B/v1/friends/requests >/dev/null; j "d['sent']")" True
+ok "teen can't search handles" "$(c $TT -X POST -d "{\"handle\":\"$HB\"}" $B/v1/friends/requests)" 400
+ok "A can't find the teen by handle" "$(c $TA -X POST -d "{\"handle\":\"$(c $TT $B/v1/friends/me >/dev/null; j "d['handle']")\"}" $B/v1/friends/requests >/dev/null; c $TT $B/v1/friends >/dev/null; j "len(d['incoming'])")" 0
+ok "invite link created" "$(c $TA -X POST $B/v1/friends/invites >/dev/null; j "d['url'].startswith('https://www.aerobeat-workouts.com/f/')")" True
+ok "B blocks A: friendship gone" "$(c $TB -X POST $B/v1/friends/$AA/block >/dev/null; c $TA $B/v1/friends >/dev/null; j "[x['athleteId'] for x in d['friends']]")" "[]"
+ok "A's request to B answers sent" "$(c $TA -X POST -d "{\"handle\":\"$HB\"}" $B/v1/friends/requests >/dev/null; j "d")" "{'sent': True}"
+ok "B sees nothing from A" "$(c $TB $B/v1/friends >/dev/null; j "len(d['incoming'])==0 and d['blocked']==['$AA']")" True
+ok "unknown code answers sent" "$(c $TB -X DELETE $B/v1/friends/$AA/block >/dev/null; c $TB -X POST -d '{"code":"ZZZZ-ZZ"}' $B/v1/friends/requests >/dev/null; j "d")" "{'sent': True}"
+ok "report refused with bad reason" "$(c $TB -X POST -d "{\"athlete\":\"$AA\",\"reason\":\"spam\"}" $B/v1/reports)" 400
 
 # Under 13: a temporary Cognito user; the API must delete it and keep nothing.
 EK="e2e-kid-$$@aerobeat-workouts.com"; PK="E2e-$(head -c 9 /dev/urandom | base64 | tr -d '/+=')9a"
