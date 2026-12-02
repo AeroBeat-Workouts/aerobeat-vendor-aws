@@ -128,6 +128,17 @@ async function init() {
   };
   const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
   const graph = meta.social ? createFriendGraph({ social: meta.social, settings: meta.settings }) : undefined;
+  // Charted maps for the offline mirror; cached per Lambda instance for an hour.
+  let catalogCache = { at: 0, rows: /** @type {any[]} */ ([]) };
+  const catalogMaps = async () => {
+    if (Date.now() - catalogCache.at < 3_600_000) return catalogCache.rows;
+    const { DynamoDBClient } = await import("@aws-sdk/client-dynamodb");
+    const { DynamoDBDocumentClient, ScanCommand } = await import("@aws-sdk/lib-dynamodb");
+    const d = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+    /** @type {any[]} */ const rows = []; let start;
+    do { const r = await d.send(new ScanCommand({ TableName: "aerobeat-catalog", ProjectionExpression: "provider, mapId", ExclusiveStartKey: start })); rows.push(...(r.Items ?? [])); start = r.LastEvaluatedKey; } while (start);
+    catalogCache = { at: Date.now(), rows }; return rows;
+  };
   const playlists = createPlaylists({ store: meta.playlistStore, settings: meta.settings });
   // Notifications: providers are not wired yet (SES production access and the toll-free
   // number are pending), so messages queue and never send. Unsubscribe links are signed
@@ -138,7 +149,7 @@ async function init() {
   const friendActivity = meta.social ? createFriendActivity({ social: meta.social,
     score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
-  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
   const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };
