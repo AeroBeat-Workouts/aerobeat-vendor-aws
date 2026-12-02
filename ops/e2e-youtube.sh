@@ -16,10 +16,10 @@ for i in $(seq 1 30); do st=$(c -X POST -d "{\"provider\":\"youtube\",\"mapId\":
 echo "request: HTTP $st after $(( $(date +%s)-t0 ))s ($(j "d.get('state') or d.get('code')"))"
 JOB=$(j "d.get('jobId','')")
 if [ -n "$JOB" ]; then for i in $(seq 1 90); do s=$(curl -s $B/v1/requests/$JOB | python3 -c "import json,sys;print(json.load(sys.stdin)['state'])"); [ "$s" = done ] || [ "$s" = failed ] && break; sleep 20; done; echo "job: $s after $(( $(date +%s)-t0 ))s"; fi
-curl -s --compressed -o /tmp/yt-bundle.json -w "package %{http_code}\n" -H "authorization: Bearer $T" "$B/v1/maps/youtube/$V/package"
-python3 -c "import json;b=json.load(open('/tmp/yt-bundle.json'));am=b['audioManifest'];print('difficulties',[p['difficulty'] for p in b['packages']],'serverDelivered',am['source'].get('serverDelivered'))"
-curl -s -o /tmp/yt-audio.bin -w "audio (requester) %{http_code} %{size_download}B\n" -H "authorization: Bearer $T" "$B/v1/maps/youtube/$V/audio"
+curl -s --compressed -o /tmp/ytp/b-$V.json -w "package %{http_code}\n" -H "authorization: Bearer $T" "$B/v1/maps/youtube/$V/package"
+python3 -c "import json;b=json.load(open('/tmp/ytp/b-$V.json'));am=b['audioManifest'];print('difficulties',[p['difficulty'] for p in b['packages']],'serverDelivered',am['source'].get('serverDelivered'))"
+curl -s -o /tmp/ytp/a-$V.bin -w "audio (requester) %{http_code} %{size_download}B\n" -H "authorization: Bearer $T" "$B/v1/maps/youtube/$V/audio"
 python3 -c "
-import json,hashlib;b=json.load(open('/tmp/yt-bundle.json'));v=b['audioManifest']['verify'];h=hashlib.sha256(open('/tmp/yt-audio.bin','rb').read()).hexdigest()
+import json,hashlib;b=json.load(open('/tmp/ytp/b-$V.json'));v=b['audioManifest']['verify'];h=hashlib.sha256(open('/tmp/ytp/a-$V.bin','rb').read()).hexdigest()
 print('audio sha matches manifest' if v.get('kind')!='sha256' or v.get('sha256') in (h,None) or v.get('value')==h else f'MISMATCH {v} {h}')"
 curl -s -o /dev/null -w "audio (other athlete) %{http_code}\n" -H "authorization: Bearer $O" "$B/v1/maps/youtube/$V/audio"
