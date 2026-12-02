@@ -61,8 +61,8 @@ better song, a loose genre fit) goes in the approval note, not a send-back.
    days: at least 3 of 4 songs on theme. Generic "mix" titles accept any song that passes
    the other rules.
 4. **Workout curve:** use each song's Expert chart (or Hard if there is no Expert) and its
-   notes per second (NPS). The first song has the lowest or second-lowest NPS. No step
-   between neighbouring songs is more than 1.6 NPS. The hardest song is not last. No song
+   notes per second (NPS). The first song has the lowest or second-lowest NPS. No step up
+   between neighbouring songs is more than 1.6 NPS (a step down into a cool-down is fine). The hardest song is not last. No song
    is above 6.0 NPS.
 5. **Title:** generic. No trademark, and no exact film, game, show or brand title.
 6. **Repeats:** no artist (including a featured artist, remixer, or the same soundtrack's
