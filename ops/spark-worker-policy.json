@@ -4,7 +4,12 @@
     {
       "Sid": "ChartStorage",
       "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject", "s3:PutObjectTagging", "s3:DeleteObject"],
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:PutObjectTagging",
+        "s3:DeleteObject"
+      ],
       "Resource": "arn:aws:s3:::aerobeat-charts-843645575621/*"
     },
     {
@@ -16,7 +21,14 @@
     {
       "Sid": "QueueCatalogTakedowns",
       "Effect": "Allow",
-      "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:DescribeTable"],
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:Query",
+        "dynamodb:Scan",
+        "dynamodb:DescribeTable"
+      ],
       "Resource": [
         "arn:aws:dynamodb:us-east-1:843645575621:table/aerobeat-queue",
         "arn:aws:dynamodb:us-east-1:843645575621:table/aerobeat-queue/index/*",

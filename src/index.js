@@ -277,13 +277,19 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
 
     /** @param {{leaseMs?: number, now?: number}} [o] */
     async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity } = {}) {
-      const out = await doc.send(new ScanCommand({
-        TableName: table, ConsistentRead: true,
-        FilterExpression: "(#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)",
-        ExpressionAttributeNames: { "#s": "state" },
-        ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":now": now },
-      }));
-      const candidates = /** @type {any[]} */ (out.Items ?? [])
+      // Page through the whole table: one Scan page is at most 1 MB, and with a large
+      // backfill queued the athlete jobs can sit on later pages (found 2026-12-01).
+      /** @type {any[]} */ const items = []; let start;
+      do {
+        const out = await doc.send(new ScanCommand({
+          TableName: table, ConsistentRead: true, ExclusiveStartKey: start,
+          FilterExpression: "((#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)) AND priority >= :minp",
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":now": now, ":minp": Number.isFinite(minPriority) ? minPriority : -1e9 },
+        }));
+        items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
+      } while (start);
+      const candidates = items
         .filter((c) => (c.priority ?? 0) >= minPriority)
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
       for (const c of candidates) {
@@ -361,7 +367,9 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
     /** @param {string} id */
     async get(id) { return /** @type {any} */ (await get(id)); },
     async list() {
-      return /** @type {any[]} */ ((await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true }))).Items ?? []);
+      /** @type {any[]} */ const items = []; let start;
+      do { const out = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, ExclusiveStartKey: start })); items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey; } while (start);
+      return items;
     },
   };
 }
