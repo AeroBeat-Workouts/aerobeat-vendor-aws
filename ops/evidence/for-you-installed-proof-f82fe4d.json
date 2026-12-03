@@ -1,0 +1,929 @@
+{
+  "recordedAt": "2026-12-03T22:51:54.914671+00:00",
+  "service": "f82fe4d",
+  "vendor": "93ba85c",
+  "template": 61,
+  "lambdaCodeSha256": "zLqSSBDEh8XRb11JUebqkzdgqkIeqcYFhVQCMKQvrGE=",
+  "boundary": "Actual guest/Free/paid API; existing authorized fixtures; only six new private QA saves, all removed; no role/profile/activity/pick/generation/audio operations. Paid unlimited marker and one real save, not51/1001 production saves. Snapshot refresh checked, not changed private taste.",
+  "assertionCount": 109,
+  "result": {
+    "status": "PASS",
+    "assertions": [
+      {
+        "role": "free",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Free declares five saved playlists",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "paid declares unlimited saved playlists",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "recommendation HTTP200",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "recommendation is private/no-store",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "installed recommendation ready",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "three or four actual public BeatSaver refs",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "actual durations total fifteen to twenty-five minutes",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "actual recommendation meets NPS curve",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "ordered recommendation contains unique refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "recommendation HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "recommendation is private/no-store",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "installed recommendation ready",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "three or four actual public BeatSaver refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "actual durations total fifteen to twenty-five minutes",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "actual recommendation meets NPS curve",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "ordered recommendation contains unique refs",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "recommendation HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "recommendation is private/no-store",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "installed recommendation ready",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "three or four actual public BeatSaver refs",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "actual durations total fifteen to twenty-five minutes",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "actual recommendation meets NPS curve",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "ordered recommendation contains unique refs",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "known recommended BeatSaver chart package HTTP200",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "actual chart package parses as JSON object",
+        "pass": true
+      },
+      {
+        "role": "guest",
+        "assertion": "stored package SHA header present (not compared to decoded bytes)",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "known recommended BeatSaver chart package HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "actual chart package parses as JSON object",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "stored package SHA header present (not compared to decoded bytes)",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "guest and Free receive same stored chart package",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Save HTTP201",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Save returned fresh registered playlist ID",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "saved response is private ordered snapshot",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Save HTTP201",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Save returned fresh registered playlist ID",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "saved response is private ordered snapshot",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Save HTTP201",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Save returned fresh registered playlist ID",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "saved response is private ordered snapshot",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Save HTTP201",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Save returned fresh registered playlist ID",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "saved response is private ordered snapshot",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Save HTTP201",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Save returned fresh registered playlist ID",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "saved response is private ordered snapshot",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Save count increases only by registered new saves",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "recommendation HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "recommendation is private/no-store",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "installed recommendation ready",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "three or four actual public BeatSaver refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "actual durations total fifteen to twenty-five minutes",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "actual recommendation meets NPS curve",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "ordered recommendation contains unique refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Free reaches five total saves using only available owned slots",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "sixth total Free save denied HTTP429",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "Free cap denial is quota_exhausted",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "denied sixth total save adds no playlist",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "Free private saves absent from paid library",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private Save HTTP201",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "Save returned fresh registered playlist ID",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "saved response is private ordered snapshot",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "Save count increases only by registered new saves",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "recommendation HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "recommendation is private/no-store",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "installed recommendation ready",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "three or four actual public BeatSaver refs",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "actual durations total fifteen to twenty-five minutes",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "actual recommendation meets NPS curve",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "ordered recommendation contains unique refs",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private Saved read-back preserves exact ordered refs",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "cleanup target remains an own private QA save",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "delete exact registered QA playlist HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "cleanup target remains an own private QA save",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "delete exact registered QA playlist HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "cleanup target remains an own private QA save",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "delete exact registered QA playlist HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "cleanup target remains an own private QA save",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "delete exact registered QA playlist HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "cleanup target remains an own private QA save",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "delete exact registered QA playlist HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "preexisting private playlists unchanged after cleanup",
+        "pass": true
+      },
+      {
+        "role": "free",
+        "assertion": "playlist count restored to baseline",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "cleanup target remains an own private QA save",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "delete exact registered QA playlist HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "private library HTTP200",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "preexisting private playlists unchanged after cleanup",
+        "pass": true
+      },
+      {
+        "role": "paid",
+        "assertion": "playlist count restored to baseline",
+        "pass": true
+      }
+    ],
+    "http": [
+      {
+        "role": "free",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "guest",
+        "operation": "recommendation",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "recommendation",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "recommendation",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "guest",
+        "operation": "chart-package",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "chart-package",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "save",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "role": "free",
+        "operation": "save",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "role": "free",
+        "operation": "save",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "role": "free",
+        "operation": "save",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "role": "free",
+        "operation": "save",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "role": "free",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "recommendation",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "save",
+        "method": "POST",
+        "status": 429
+      },
+      {
+        "role": "free",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "save",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "role": "paid",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "recommendation",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "delete-owned-save",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "delete-owned-save",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "delete-owned-save",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "delete-owned-save",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "delete-owned-save",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "free",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "delete-owned-save",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "paid",
+        "operation": "private-library",
+        "method": "GET",
+        "status": 200
+      }
+    ],
+    "recommendations": [
+      {
+        "role": "guest",
+        "round": "initial",
+        "state": "ready",
+        "refs": [
+          {
+            "provider": "beatsaver",
+            "mapId": "100e6"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "1023"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10377"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10793"
+          }
+        ],
+        "count": 4
+      },
+      {
+        "role": "free",
+        "round": "initial",
+        "state": "ready",
+        "refs": [
+          {
+            "provider": "beatsaver",
+            "mapId": "100e6"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "1023"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10377"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10793"
+          }
+        ],
+        "count": 4
+      },
+      {
+        "role": "paid",
+        "round": "initial",
+        "state": "ready",
+        "refs": [
+          {
+            "provider": "beatsaver",
+            "mapId": "100e6"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "1023"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10377"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10793"
+          }
+        ],
+        "count": 4
+      },
+      {
+        "role": "free",
+        "round": "repeat",
+        "state": "ready",
+        "refs": [
+          {
+            "provider": "beatsaver",
+            "mapId": "100e6"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "1023"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10377"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10793"
+          }
+        ],
+        "count": 4
+      },
+      {
+        "role": "paid",
+        "round": "repeat",
+        "state": "ready",
+        "refs": [
+          {
+            "provider": "beatsaver",
+            "mapId": "100e6"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "1023"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10377"
+          },
+          {
+            "provider": "beatsaver",
+            "mapId": "10793"
+          }
+        ],
+        "count": 4
+      }
+    ],
+    "counts": [
+      {
+        "role": "free",
+        "baseline": 0,
+        "limit": 5,
+        "created": 5,
+        "total": 5,
+        "status": "checked"
+      },
+      {
+        "role": "paid",
+        "baseline": 0,
+        "limit": null,
+        "created": 1,
+        "total": 1,
+        "status": "checked"
+      }
+    ],
+    "cleanup": [
+      {
+        "role": "free",
+        "id": "ac47b7877c76",
+        "status": "ABSENT"
+      },
+      {
+        "role": "free",
+        "id": "78109b704c81",
+        "status": "ABSENT"
+      },
+      {
+        "role": "free",
+        "id": "e707c40029d4",
+        "status": "ABSENT"
+      },
+      {
+        "role": "free",
+        "id": "1a62da94838c",
+        "status": "ABSENT"
+      },
+      {
+        "role": "free",
+        "id": "6b756ec2e6d1",
+        "status": "ABSENT"
+      },
+      {
+        "role": "free",
+        "status": "ABSENT"
+      },
+      {
+        "role": "paid",
+        "id": "a810b7ecb767",
+        "status": "ABSENT"
+      }
+    ]
+  }
+}
