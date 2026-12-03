@@ -1,0 +1,1240 @@
+{
+  "recordedAt": "2026-12-03T21:17:03.815302+00:00",
+  "service": "a157c3d",
+  "vendor": "96172dc",
+  "template": 60,
+  "lambdaCodeSha256": "bhFYBDNmha58Hy0x+qGqE8mBTHIA9SaI5fP5kVH4354=",
+  "runner": "184c828",
+  "boundary": "Real deployed API and private SES event receiver; Pico matching-source dispatcher sends to SES success simulator. Not main Lambda sender invocation. Synthetic historical due date, not ten elapsed production days.",
+  "assertionCount": 143,
+  "deliveryCount": 4,
+  "cleanupRegisteredOperations": 77,
+  "cleanupNote": "Includes registered keys already absent; not a count of pre-existing rows.",
+  "result": {
+    "caseId": "dmca-2e5608a2c7fbc507c70cab49",
+    "assertions": [
+      {
+        "assertion": "fixed synthetic due-window run date",
+        "pass": true
+      },
+      {
+        "assertion": "installed project storage configuration",
+        "pass": true
+      },
+      {
+        "assertion": "installed cache identity pins present",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/admin/settings status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "generic email and SMS remain OFF",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/me status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "fresh account starts free",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/athletes/<owned>/tier status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "GET /v1/me status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "supported authoritative tier applied to own account",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/me status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "fresh account starts free",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/athletes/<owned>/tier status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "GET /v1/me status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "supported authoritative tier applied to own account",
+        "pass": true
+      },
+      {
+        "assertion": "fresh fixture has no Stripe customer; portal check cannot create paid resources",
+        "pass": true
+      },
+      {
+        "assertion": "fresh account reaches billing but has no subscription to manage",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/music/uploads status",
+        "pass": true,
+        "detail": {
+          "status": 201,
+          "expected": 201
+        }
+      },
+      {
+        "assertion": "real private audio presigned upload",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/8c472ce050963601d194b06f06ae739977fb7895ab109a4656fb7c7020ede6cb/audio?as=url status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "installed audio returns private URL",
+        "pass": true
+      },
+      {
+        "assertion": "original private audio SHA and bytes accessible",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/8c472ce050963601d194b06f06ae739977fb7895ab109a4656fb7c7020ede6cb/package status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "original installed package bytes and SHA header",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/music/uploads status",
+        "pass": true,
+        "detail": {
+          "status": 201,
+          "expected": 201
+        }
+      },
+      {
+        "assertion": "real private audio presigned upload",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/951c8f174fa54914d654cb70896c7c2ca86534b23450784532a624725075a5f5/audio?as=url status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "installed audio returns private URL",
+        "pass": true
+      },
+      {
+        "assertion": "original private audio SHA and bytes accessible",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/951c8f174fa54914d654cb70896c7c2ca86534b23450784532a624725075a5f5/package status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "original installed package bytes and SHA header",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/music/uploads status",
+        "pass": true,
+        "detail": {
+          "status": 201,
+          "expected": 201
+        }
+      },
+      {
+        "assertion": "real private audio presigned upload",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/76a1a25ae8612d7d25e336298eadd12317b731681d6b7adcc5d41b07fe95c9b2/audio?as=url status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "installed audio returns private URL",
+        "pass": true
+      },
+      {
+        "assertion": "original private audio SHA and bytes accessible",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/76a1a25ae8612d7d25e336298eadd12317b731681d6b7adcc5d41b07fe95c9b2/package status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "original installed package bytes and SHA header",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/dmca/notices status",
+        "pass": true,
+        "detail": {
+          "status": 201,
+          "expected": 201
+        }
+      },
+      {
+        "assertion": "public receipt pending-only with no contacts exposed",
+        "pass": true
+      },
+      {
+        "assertion": "historical fixture restricted to registered own notice",
+        "pass": true
+      },
+      {
+        "assertion": "owned fixture row exists before historical seed",
+        "pass": true
+      },
+      {
+        "assertion": "unauthorized protected review queue denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/review-queue status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "protected aged queue reports age urgency and human work",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/notices/n-20261203-339255 status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "suspicious public intake never automatically rejected",
+        "pass": true
+      },
+      {
+        "assertion": "unauthorized protected review decision denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/n-20261203-339255/reject status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "actual protected review recorded with authenticated reviewer",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/review-queue status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "reviewed notice exits pending queue",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "unauthorized content removal denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-0/plan status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "destructive preflight limited to owned audio/package and no calendars",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-0/action status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "action affected only owned uploader",
+        "pass": true
+      },
+      {
+        "assertion": "actual old presigned audio GET fails during quarantine",
+        "pass": true
+      },
+      {
+        "assertion": "removed audio API denied",
+        "pass": true,
+        "detail": {
+          "status": 410,
+          "expected": 410
+        }
+      },
+      {
+        "assertion": "removed package API denied",
+        "pass": true,
+        "detail": {
+          "status": 410,
+          "expected": 410
+        }
+      },
+      {
+        "assertion": "retained private audio has original SHA",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "unauthorized content removal denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-1/plan status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "destructive preflight limited to owned audio/package and no calendars",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-1/action status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "action affected only owned uploader",
+        "pass": true
+      },
+      {
+        "assertion": "actual old presigned audio GET fails during quarantine",
+        "pass": true
+      },
+      {
+        "assertion": "removed audio API denied",
+        "pass": true,
+        "detail": {
+          "status": 410,
+          "expected": 410
+        }
+      },
+      {
+        "assertion": "removed package API denied",
+        "pass": true,
+        "detail": {
+          "status": 410,
+          "expected": 410
+        }
+      },
+      {
+        "assertion": "retained private audio has original SHA",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "unauthorized content removal denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-2/plan status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "destructive preflight limited to owned audio/package and no calendars",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-2/action status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "action affected only owned uploader",
+        "pass": true
+      },
+      {
+        "assertion": "actual old presigned audio GET fails during quarantine",
+        "pass": true
+      },
+      {
+        "assertion": "removed audio API denied",
+        "pass": true,
+        "detail": {
+          "status": 410,
+          "expected": 410
+        }
+      },
+      {
+        "assertion": "removed package API denied",
+        "pass": true,
+        "detail": {
+          "status": 410,
+          "expected": 410
+        }
+      },
+      {
+        "assertion": "retained private audio has original SHA",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "three raw allegations are NOT three strikes",
+        "pass": true
+      },
+      {
+        "assertion": "unconfirmed allegations cannot terminate account",
+        "pass": true,
+        "detail": {
+          "status": 400,
+          "expected": 400
+        }
+      },
+      {
+        "assertion": "unauthorized strike review denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "confirmed strike review idempotent",
+        "pass": true
+      },
+      {
+        "assertion": "unauthorized strike review denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "confirmed strike review idempotent",
+        "pass": true
+      },
+      {
+        "assertion": "unauthorized strike review denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "confirmed strike review idempotent",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "three human confirmed strikes counted",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/me status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "threshold alone does not terminate before human account decision",
+        "pass": true
+      },
+      {
+        "assertion": "unauthorized termination denied",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/accounts/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "actual explicit human account termination",
+        "pass": true
+      },
+      {
+        "assertion": "reinstatement refused while three confirmed strikes remain",
+        "pass": true,
+        "detail": {
+          "status": 400,
+          "expected": 400
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/accounts/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "termination idempotent",
+        "pass": true
+      },
+      {
+        "assertion": "old bearer me denied after termination",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "billing access unchanged with same old bearer",
+        "pass": true
+      },
+      {
+        "assertion": "termination retains account and paid tier data",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-2/counter status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "actual API counter forwarding notification ID retained",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "disputed confirmed strike stops counting",
+        "pass": true
+      },
+      {
+        "assertion": "disputed material cannot be confirmed",
+        "pass": true,
+        "detail": {
+          "status": 400,
+          "expected": 400
+        }
+      },
+      {
+        "assertion": "early exact-owned put-back held",
+        "pass": true,
+        "detail": {
+          "status": 400,
+          "expected": 400
+        }
+      },
+      {
+        "assertion": "both API copyright notification kinds registered",
+        "pass": true
+      },
+      {
+        "assertion": "both copyright kinds have actual SES delivery via deployed receiver (Pico dispatcher)",
+        "pass": true
+      },
+      {
+        "assertion": "historical fixture restricted to registered own notice",
+        "pass": true
+      },
+      {
+        "assertion": "owned fixture row exists before historical seed",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-2/restore status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "exact-owned historical due notice restored by installed API",
+        "pass": true
+      },
+      {
+        "assertion": "put-back does NOT silently reinstate terminated account",
+        "pass": true,
+        "detail": {
+          "status": 403,
+          "expected": 403
+        }
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/strikes/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "put-back reverses strike and standing",
+        "pass": true
+      },
+      {
+        "assertion": "reversed strike cannot be reconfirmed",
+        "pass": true,
+        "detail": {
+          "status": 400,
+          "expected": 400
+        }
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/accounts/4cff74c2-c301-434c-959d-79541746b83f status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "GET /v1/me status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "explicit human reinstatement permits old bearer",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/76a1a25ae8612d7d25e336298eadd12317b731681d6b7adcc5d41b07fe95c9b2/audio?as=url status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "same original audio bytes return without reupload",
+        "pass": true
+      },
+      {
+        "assertion": "GET /v1/maps/upload/76a1a25ae8612d7d25e336298eadd12317b731681d6b7adcc5d41b07fe95c9b2/package status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "same original package bytes and SHA return",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-0/counter status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "GET /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-0 status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "historical fixture restricted to registered own notice",
+        "pass": true
+      },
+      {
+        "assertion": "owned fixture row exists before historical seed",
+        "pass": true
+      },
+      {
+        "assertion": "POST /v1/admin/dmca/notices/dmca-2e5608a2c7fbc507c70cab49-0/lawsuit status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "court-action exception holds even with historical due dates",
+        "pass": true,
+        "detail": {
+          "status": 400,
+          "expected": 400
+        }
+      },
+      {
+        "assertion": "court-action original private URL remains inaccessible",
+        "pass": true
+      },
+      {
+        "assertion": "court-action package remains inaccessible",
+        "pass": true,
+        "detail": {
+          "status": 410,
+          "expected": 410
+        }
+      },
+      {
+        "assertion": "GET /v1/admin/settings status",
+        "pass": true,
+        "detail": {
+          "status": 200,
+          "expected": 200
+        }
+      },
+      {
+        "assertion": "generic delivery flags untouched",
+        "pass": true
+      }
+    ],
+    "cleanup": [
+      {
+        "scope": "partial-identity-discovery-owner",
+        "completed": true
+      },
+      {
+        "scope": "partial-identity-discovery-reviewer",
+        "completed": true
+      },
+      {
+        "scope": "account-partition-discovery-owner",
+        "completed": true
+      },
+      {
+        "scope": "account-partition-discovery-reviewer",
+        "completed": true
+      },
+      {
+        "scope": "public-receipt-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-notification-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-notification-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-notification-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-notification-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-takedown-partition-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-takedown-partition-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-takedown-partition-discovery",
+        "completed": true
+      },
+      {
+        "scope": "owned-copyright-receipts",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-catalog",
+        "absent": true
+      },
+      {
+        "scope": "row-meta",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-catalog",
+        "absent": true
+      },
+      {
+        "scope": "row-meta",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-catalog",
+        "absent": true
+      },
+      {
+        "scope": "row-meta",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-athletes",
+        "absent": true
+      },
+      {
+        "scope": "row-athletes",
+        "absent": true
+      },
+      {
+        "scope": "row-usage",
+        "absent": true
+      },
+      {
+        "scope": "row-athletes",
+        "absent": true
+      },
+      {
+        "scope": "row-athletes",
+        "absent": true
+      },
+      {
+        "scope": "row-usage",
+        "absent": true
+      },
+      {
+        "scope": "row-social",
+        "absent": true
+      },
+      {
+        "scope": "row-takedowns",
+        "absent": true
+      },
+      {
+        "scope": "row-takedowns",
+        "absent": true
+      },
+      {
+        "scope": "row-takedowns",
+        "absent": true
+      },
+      {
+        "scope": "row-takedowns",
+        "absent": true
+      },
+      {
+        "scope": "row-takedowns",
+        "absent": true
+      },
+      {
+        "scope": "row-takedowns",
+        "absent": true
+      },
+      {
+        "scope": "identity-owner",
+        "absent": true
+      },
+      {
+        "scope": "identity-reviewer",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-blob",
+        "absent": true
+      },
+      {
+        "scope": "owned-partitions-owner",
+        "absent": true
+      },
+      {
+        "scope": "owned-partitions-reviewer",
+        "absent": true
+      },
+      {
+        "scope": "owned-content-partitions",
+        "absent": true
+      },
+      {
+        "scope": "owned-content-partitions",
+        "absent": true
+      },
+      {
+        "scope": "owned-content-partitions",
+        "absent": true
+      },
+      {
+        "scope": "owned-notification-queue",
+        "absent": true
+      },
+      {
+        "scope": "owned-notification-queue",
+        "absent": true
+      },
+      {
+        "scope": "owned-notification-queue",
+        "absent": true
+      },
+      {
+        "scope": "owned-notification-queue",
+        "absent": true
+      }
+    ],
+    "historicalFixture": "2026-11-16 receipt; Dec1-Dec7 window; NOT ten elapsed production days",
+    "deliveryCases": [
+      {
+        "notificationId": "f82bbf60-462d-4b06-955b-b62c53100edc",
+        "noticeId": "dmca-2e5608a2c7fbc507c70cab49-0",
+        "kind": "notice",
+        "status": "Delivery"
+      },
+      {
+        "notificationId": "2127ef90-8867-4b3e-94f9-d90f0d4669e8",
+        "noticeId": "dmca-2e5608a2c7fbc507c70cab49-1",
+        "kind": "notice",
+        "status": "Delivery"
+      },
+      {
+        "notificationId": "c77a9c7b-9d71-480f-ac3a-f470cb4cdcb6",
+        "noticeId": "dmca-2e5608a2c7fbc507c70cab49-2",
+        "kind": "notice",
+        "status": "Delivery"
+      },
+      {
+        "notificationId": "548b3435-b33c-4e65-b28e-6856b79b837a",
+        "noticeId": "dmca-2e5608a2c7fbc507c70cab49-2",
+        "kind": "counter_notice",
+        "status": "Delivery"
+      }
+    ],
+    "hashes": {
+      "audio": "76a1a25ae8612d7d25e336298eadd12317b731681d6b7adcc5d41b07fe95c9b2",
+      "package": "721546d36cb8f11553924f1b00382d94cfd2ec1853e53a237dbfc87b45b4e8ed"
+    },
+    "status": "PASS"
+  }
+}

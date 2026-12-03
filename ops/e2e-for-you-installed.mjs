@@ -19,7 +19,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { promisify, isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
@@ -34,7 +34,7 @@ const nonce = randomBytes(12).toString('hex');
 const tokens = new Map(), baselines = new Map(), intents = [];
 const result = { status: 'PENDING', assertions: [], http: [], recommendations: [], counts: [], cleanup: [] };
 let phase = 'authenticate', blocked = false;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const same = isDeepStrictEqual;
 function fail(kind) { const error = new Error(); error.name = kind; throw error; }
 function check(ok, role, assertion) {
   result.assertions.push({ role, assertion, pass: Boolean(ok) });
