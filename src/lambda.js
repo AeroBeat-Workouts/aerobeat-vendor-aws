@@ -147,20 +147,20 @@ async function init() {
   const friendActivity = meta.social ? createFriendActivity({ social: meta.social,
     score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
+  // Shared eligibility for private Save and public charts-only package reads.
+  // Catalog + cached provider metadata only; never fetch or generate on admission.
+  const isKnownPublicSong = async (ref) => {
+    if (ref.provider !== "beatsaver" || !(await catalogMaps()).some((row) => row.provider === "beatsaver" && String(row.mapId).toLowerCase() === ref.mapId)) return false;
+    const info = await meta.activity?.getSongInfo(`beatsaver:${ref.mapId}`);
+    return info?.available === true && info.nsfw !== true;
+  };
   // My Music: library files go browser <-> S3 through the same presigned URLs as captures.
   const music = meta.social ? createMusic({ social: meta.social, blobs: stores.blobs, files: captures, pipeline, picks: meta.picks, settings: meta.settings,
-    takedowns: stores.takedowns,
-    // Private Save may use already-known public BeatSaver songs without a pick.
-    // Read the existing catalog and metadata cache only; never probe a provider here.
-    isKnownPublicSong: async (ref) => {
-      if (ref.provider !== "beatsaver" || !(await catalogMaps()).some((row) => row.provider === "beatsaver" && String(row.mapId).toLowerCase() === ref.mapId)) return false;
-      const info = await meta.activity?.getSongInfo(`beatsaver:${ref.mapId}`);
-      return info?.available === true && info.nsfw !== true;
-    }, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
+    takedowns: stores.takedowns, isKnownPublicSong, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
-  const api = createApi({ dmca, music, pipeline, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
   const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };
