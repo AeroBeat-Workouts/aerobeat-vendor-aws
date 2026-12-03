@@ -24,6 +24,8 @@ const run = promisify(execFile);
 const env = process.env;
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 const idleMs = Number(env.IDLE_MINUTES ?? 10) * 60_000;
+// Presence matters: JOB_IDS="" must never fall back to the public queue.
+const jobIds = env.JOB_IDS === undefined ? undefined : env.JOB_IDS.split(",").map((id) => id.trim()).filter(Boolean);
 const log = (/** @type {string} */ m) => console.log(`${new Date().toISOString()} ${m}`);
 
 const stores = await createAwsStores({
@@ -58,13 +60,13 @@ const pipeline = createPipeline({
 log(`worker up; weights ${weights.slice(0, 12)}; idle limit ${idleMs / 60000} min`);
 let idleSince = Date.now();
 for (;;) {
-  const out = await pipeline.processNext({ leaseMs: 15 * 60_000, ...(env.MIN_PRIORITY ? { minPriority: Number(env.MIN_PRIORITY) } : {}) }).catch((e) => ({ jobId: "?", ok: false, code: String(e?.message ?? e) }));
+  const out = await pipeline.processNext({ leaseMs: 15 * 60_000, ...(env.MIN_PRIORITY ? { minPriority: Number(env.MIN_PRIORITY) } : {}), ...(jobIds !== undefined ? { jobIds } : {}) }).catch((e) => ({ jobId: "?", ok: false, code: String(e?.message ?? e) }));
   if (out) {
     log(out.ok ? `done ${out.jobId}` : `failed ${out.jobId} ${out.code}`);
     idleSince = Date.now();
     continue;
   }
-  if (Date.now() - idleSince > idleMs) break;
+  if (jobIds !== undefined || Date.now() - idleSince > idleMs) break;
   await new Promise((r) => setTimeout(r, 10_000));
 }
 log("idle; shutting down");
