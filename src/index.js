@@ -11,6 +11,7 @@
 // write on the exact leaseId. A worker whose lease was reissued gets `stale_lease`.
 
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand,
   ListObjectsV2Command, DeleteObjectCommand, CreateBucketCommand, HeadBucketCommand, PutBucketTaggingCommand,
@@ -18,7 +19,7 @@ import {
 import { DynamoDBClient, CreateTableCommand, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand,
-  UpdateCommand, ScanCommand,
+  UpdateCommand, ScanCommand, TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 
 /** Everything this package creates is tagged, so it can be found and removed. */
@@ -564,6 +565,53 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
         out.push(...(r.Items ?? [])); start = r.LastEvaluatedKey;
       } while (start);
       return out.map(({ pk: _pk, ...p }) => p);
+    },
+    /** Replace a validated future daily without overwriting content or concurrent review.
+     * @param {{candidate: any, original: any, scheduled: any, archived: any, date: string}} change */
+    async atomicReplace({ candidate, original, scheduled, archived, date }) {
+      const invalid = () => Object.assign(new Error("playlist revision changed; reload and review before retrying"), { code: "invalid_request" });
+      if (!candidate?.id || !original?.id || candidate.id === original.id ||
+          candidate.status !== "derrick_pending" || original.status !== "scheduled" ||
+          candidate.revises !== original.id || candidate.date !== date || original.date !== date ||
+          scheduled?.id !== candidate.id || scheduled.status !== "scheduled" || scheduled.date !== date ||
+          archived?.id !== original.id || archived.status !== "archived" || archived.date !== date || archived.replacedBy !== candidate.id) throw invalid();
+      // Compare every observed field, and absence of optional domain fields. An appended
+      // check/log or a draft edit after preflight must invalidate the approval snapshot.
+      const update = (before, after, archive) => {
+        if (!Array.isArray(before.log) || !Array.isArray(after.log) || after.log.length !== before.log.length + 1 ||
+            !isDeepStrictEqual(after.log.slice(0, -1), before.log)) throw invalid();
+        const names = { "#pk": "pk", "#status": "status", "#log": "log" };
+        const values = { ":status": after.status, ":append": after.log.slice(-1) };
+        const conditions = ["attribute_exists(#pk)"];
+        const fields = new Set([...Object.keys(before), "id", "status", "date", "revises", "replacedBy", "songs", "checks", "log", "title", "theme", "themeId", "celebration", "removed"]);
+        let n = 0;
+        for (const field of fields) {
+          if (field === "pk") continue;
+          const name = `#s${n}`, value = `:s${n++}`;
+          names[name] = field;
+          if (before[field] === undefined) conditions.push(`attribute_not_exists(${name})`);
+          else { conditions.push(`${name} = ${value}`); values[value] = before[field]; }
+        }
+        let expression = "SET #status = :status, #log = list_append(#log, :append)";
+        if (archive) { names["#replacedBy"] = "replacedBy"; values[":replacedBy"] = candidate.id; expression += ", #replacedBy = :replacedBy"; }
+        return { Update: { TableName: table, Key: { pk: `playlist#${before.id}` },
+          UpdateExpression: expression, ConditionExpression: conditions.join(" AND "),
+          ExpressionAttributeNames: names, ExpressionAttributeValues: values } };
+      };
+      const items = [update(candidate, scheduled, false), update(original, archived, true), {
+        Update: { TableName: table, Key: { pk: `daily#${date}` },
+          UpdateExpression: "SET #playlistId = :candidate",
+          ConditionExpression: "attribute_exists(#pk) AND #playlistId = :original",
+          ExpressionAttributeNames: { "#pk": "pk", "#playlistId": "playlistId" },
+          ExpressionAttributeValues: { ":original": original.id, ":candidate": candidate.id } },
+      }];
+      try { await doc.send(new TransactWriteCommand({ TransactItems: items })); }
+      catch (e) {
+        const error = /** @type {any} */ (e);
+        if (error?.name === "ConditionalCheckFailedException" ||
+            (error?.name === "TransactionCanceledException" && error.CancellationReasons?.some((r) => r.Code === "ConditionalCheckFailed"))) throw invalid();
+        throw e;
+      }
     },
     /** @param {string} date @param {string | null} id */
     async setDay(date, id) {
