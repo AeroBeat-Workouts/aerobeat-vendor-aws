@@ -23,9 +23,9 @@ No UI changes; screenshots and UI fidelity are not applicable. Work is isolated 
 - [in progress] Final backup activation: reviewed runtime installed onpico at ~/.local/lib/aerobeat-backup; systemd usertimer installed but DISABLED (is-enabled exit1 is expected). Coordinator approved enabling02:30America/New_York only after firstsuccessfultransfer+restorecheck. All children finished. SparkCPUwindow released08:52; no services/processes left running there. Remaining ownedlivejob: bash-815 only. No pipeline/legalfeature enablement.
 
 ## Exact resume point (08:53 ET)
-1. Collect baseline jobbash-815 when it completes; do not duplicate or stop the healthy export.
-2. Verify completed source snapshot counts/checksums and exercise actual restore routine in an isolated local destination; report that this is not AWS/PIT recovery proof.
-3. Retain cache, set its latest/pending symlinks to completed source snapshot so transfer wrapper resumes without another export.
+1. DONE08:57 baseline bash-815 exited0: snapshot /home/derrick/.dsh/state/aerobeat-server-backup/2026-12-03T13-39-10.214Z-eeb1e128-8bb0-4fba-b21b-5bdccbb3f03b.8788objects; rowscatalog4341/queue4440/takedowns20/usage8/athletes39/meta146/activity10/social151.79secret-bearingrows excluded. Live/non-PIT.
+2. DONE08:58 bash-848: actual restore routine restored8788objects+alltablecounts into ownedlocalfilesystem sinks; SHA/countvalidationpassed. Target /home/derrick/.dsh/state/aerobeat-restore-check-UWUush; this is NOT an AWS/PIT recovery test.
+3. DONE latest/pending cache symlinks target completedsource, so installed wrapper reuses it without another export. Temporaryvendor node_modules symlink removed; all sourceworkingtrees clean/pushed. No live jobs remain. Root contacted atreadyboundary08:58; no transfer before closure+Coordinatorclaim.
 4. Wait cookieRoot's actualApexcaseclosure notice; ask owningCoordinator for registeredAeroBeatclaim, then run installed wrapper. Only internal /home/derrick/aerobeat-backup is authorized; noUSB,>=100GBreserve.
 5. Verify receiver copy; enable supplied nightly timer perCoordinator, record nextfiretime and snapshotpath. Complete backup acceptance, closeBead when actually satisfied, commit/push finaldocs and report.
 6. API/client sharedfeature installed acceptance remains legal-held and separate from backup activation. Integration467 explicitly has NOT picked up these later commits; bsgenLead must queue/clear contract first.
