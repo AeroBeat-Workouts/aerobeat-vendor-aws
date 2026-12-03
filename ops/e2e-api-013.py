@@ -12,7 +12,7 @@ POOL = 'us-east-1_5vfqfRKzQ'
 CLIENT = '7nrgqs49odsj1g0lf8n9h0m5rr'
 BASE = 'https://api.aerobeat-workouts.com'
 os.environ.update(AWS_PROFILE='aerobeat', AWS_PAGER='')
-report = {'target': BASE, 'service': '39d501b', 'vendorCode': '734a6bc',
+report = {'target': BASE, 'service': 'f088ab9', 'vendorCode': 'be2fc95',
           'baseline': '86c2080', 'clientId': CLIENT, 'authFlow': 'USER_PASSWORD_AUTH',
           'startedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(),
           'checks': [], 'http': [], 'fixtures': [], 'cleanup': []}
@@ -239,7 +239,7 @@ if __name__ == '__main__':
         report['passed'] = sum(x['pass'] for x in report['checks'])
         report['failed'] = sum(not x['pass'] for x in report['checks'])
         report['success'] = not report.get('failure') and not report['failed'] and all(x['success'] for x in report['cleanup'])
-        dest = Path(__file__).parent / 'evidence' / 'api-013-installed-proof.json'
+        dest = Path(__file__).parent / 'evidence' / 'api-013-installed-proof-f088ab9.json'
         dest.parent.mkdir(exist_ok=True)
         dest.write_text(json.dumps(report, indent=2) + '\n')
         print('API-013:', report['passed'], 'passed;', report['failed'], 'failed; cleanup:',
