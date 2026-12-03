@@ -68,6 +68,27 @@ mechanical report; all existing checks and archive digest verification remain.
 The separate song-info probes retain their 4-second deadlines. GPU workers retain
 the provider default of 30 seconds and three attempts.
 
+## Playlist source NPS (isolated review)
+
+Lambda's existing song-info lookup now uses `src/song-info.js`. Alongside unchanged
+BPM/artist/duration/audio metadata, it returns `nps: number | null` and
+`npsDifficulty: "Expert" | "Hard" | null`. Selection uses the current BeatSaver
+`versions[0].diffs`: Standard Expert first, Standard Hard only if Expert is absent.
+An Expert with invalid/missing NPS stays missing, never silently falls back to Hard.
+Other characteristics, ExpertPlus, older versions and BPM are not substitutes.
+
+The service applies canonical curation rule 4: lowest/second-lowest opener, at most
+1.6 NPS upward absolute difference, at most 6.0 NPS per song, hardest not last.
+Celebration does not waive that curve. Missing NPS fails explicitly. Non-BeatSaver
+song-info remains unavailable; converted Flow/Boxing bundles do not declare source
+Standard NPS. Storage, presigning, senders, configuration and deployment are unchanged.
+
+Read-only live probe on 2026-12-03 returned 4b4 Expert 4.057, 80b Hard 4.087 and
+2eece Expert 0.893 NPS. Current upstream BPM was 228/169/132 (the reported failure
+used 170/169/132); either tempo order passes the NPS curve, with independent BPM
+spread retained. Full `npm test` passes locally; unavailable AWS emulators are skipped
+by the existing runner. No installed/deployed acceptance or public data change is claimed.
+
 ## Notification email
 
 `src/ses-email.js` supplies the service's SESv2 sender. It uses
