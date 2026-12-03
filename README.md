@@ -17,6 +17,15 @@ Transient YouTube audio lives under `transient-audio/`. In production, add an S3
 lifecycle rule that expires that prefix after 1 day, as a backstop to the service's
 own sweeper.
 
+## Bounded workers
+
+Set `JOB_IDS=id1,id2,id3` to restrict the existing GPU worker to those queue IDs.
+Whitespace and empty entries are ignored; an explicitly empty value allows no jobs.
+Claims still respect minimum priority and priority/age ordering, and filter IDs before
+any conditional lease. With this option the worker exits as soon as no allowed job
+is claimable (no idle grace period). Omit `JOB_IDS` for unchanged public-queue behavior.
+Use `NO_SHUTDOWN=1` on Sparks. The operator still owns the process deadline.
+
 ## Tests
 
 `npm test` runs the seam contract against both the service's local stores and these

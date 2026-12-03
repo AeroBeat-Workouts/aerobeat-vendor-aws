@@ -276,8 +276,10 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       return item;
     },
 
-    /** @param {{leaseMs?: number, now?: number}} [o] */
-    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity } = {}) {
+    /** @param {{leaseMs?: number, now?: number, minPriority?: number, jobIds?: string[]}} [o] */
+    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity, jobIds } = {}) {
+      const allowed = jobIds === undefined ? null : new Set(jobIds);
+      if (allowed?.size === 0) return null;
       // Page through the whole table: one Scan page is at most 1 MB, and with a large
       // backfill queued the athlete jobs can sit on later pages (found 2026-12-01).
       /** @type {any[]} */ const items = []; let start;
@@ -291,7 +293,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
       } while (start);
       const candidates = items
-        .filter((c) => (c.priority ?? 0) >= minPriority)
+        .filter((c) => (c.priority ?? 0) >= minPriority && (allowed === null || allowed.has(c.id)))
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
       for (const c of candidates) {
         const leaseId = randomUUID();
