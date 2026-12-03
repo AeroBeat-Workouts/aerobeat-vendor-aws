@@ -16,9 +16,10 @@ Capacity matters more than speed. No drive repair or real execution is authorize
 ## Contents and exclusions
 
 Each successful run creates a new complete logical snapshot. The previous snapshot
-is never changed or deleted. Unchanged objects can be hard-linked from an explicit
-previous snapshot; new/changed objects stream to hashed filenames. Original keys,
-ETag, size, SHA-256, content type/encoding, cache control and user metadata are recorded in
+is never changed or deleted. Unchanged finalized objects are hard-linked from
+matching previous snapshots or interrupted runs under the same root; new/changed
+objects stream to temporary files, then rename before indexing. Original keys,
+ETag, last-modified time, size, SHA-256 and content headers/metadata are recorded in
 `objects.jsonl`. Hashed filenames prevent S3 keys becoming local paths. DynamoDB
 records stream to one JSON Lines file per table. Raw DynamoDB values preserve
 large numbers and binary values without a lossy JavaScript-number conversion.
@@ -60,7 +61,7 @@ come from the normal infrastructure provisioning, not the exported data.
 Snapshots contain private application data. Directories are created mode 0700 and
 files 0600; keep the internal-disk destination access-controlled. This tool does not
 encrypt snapshots or manage retention. The first run needs a full copy. Later runs
-with `--previous` need room for changed/new object bytes and fresh table snapshots;
+reuse local cached objects and need room for changed/new bytes and fresh table snapshots;
 unchanged object files share storage through hard links. Retention/removal is a
 separate operator action. Treat all completed object files as immutable.
 
@@ -115,7 +116,7 @@ The parent-owned wrapper then copies only the completed snapshot via `rsync` ove
 SSH to `/home/derrick/aerobeat-backup/.partial-transfer-SNAPSHOT` on cookie. Retain
 interrupted transfers for resumption. After a successful checksum comparison,
 rename it to the final snapshot name on cookie. Retain at least the latest completed
-pico snapshot to pass as `--previous` on the next run. Remove older owned staging
+pico snapshot in the same root for automatic reuse on the next run. Remove older owned staging
 snapshots only under the chosen retention policy after successful publication. Do
 not copy `.aws`, environment files, home or repository directories. Cookie needs
 neither an AWS installation nor AWS keys.
@@ -140,23 +141,24 @@ before activation.
 
 ## Incremental object reuse
 
-Pass one successful previous snapshot explicitly; there is no automatic selection:
+No new flag is needed. Every backup scans matching completed snapshots and
+`.partial-*` runs under `--root` for reusable indexed objects, preferring newer
+runs. An optional `--previous` can also nominate a snapshot outside that root:
 
 ```sh
 AWS_PROFILE=aerobeat node ops/server-backup.mjs backup \
-  --root "$PICO_STAGING" --previous "$PREVIOUS_COMPLETED_SNAPSHOT" \
+  --root "$PICO_STAGING" --previous "$PREVIOUS_SNAPSHOT" \
   --bucket aerobeat-charts-843645575621 --prefix aerobeat- --region us-east-1
 ```
 
-The previous manifest must be completed and match the source bucket/table prefix.
-For each key in a fresh paginated S3 listing, matching ETag and size allow reuse.
-The prior local file must exist with the expected size. It is hard-linked into the
-new snapshot without an S3 GET or full rehash; its recorded SHA-256 remains checked
-by restore. ETag is an opaque change identifier, not an MD5 checksum. Missing or
-size-mismatched files, changed/new objects, old indexes without ETags, or files on
-a different filesystem are downloaded instead. Do not edit linked object files:
-that would mutate every snapshot sharing the inode. Metadata is reused with the
-matching object; this is not a metadata-only change mirror.
+Each cache candidate's manifest must match the source bucket/table prefix. For
+each key in a fresh paginated S3 listing, matching ETag, last-modified time and size
+allow reuse. The prior final file must exist with the expected size. It is
+hard-linked into the new snapshot without an S3 GET or full rehash; restore still
+checks its recorded SHA-256. ETag is an opaque change identifier, not an MD5 checksum.
+Missing/size-mismatched files, changed/new objects, older indexes without the
+required identity fields, or files on another filesystem are downloaded instead.
+Do not edit linked object files: that would mutate every snapshot sharing the inode.
 
 Every run freshly exports all eight DynamoDB tables, even when every object is
 reused. Old scan cursors/pages are never resumed. Keep the write-quiescent window
@@ -165,11 +167,16 @@ Each completed directory remains independently restorable; no shared object pool
 is needed. The new snapshot records only keys currently listed in S3. Removed keys
 remain in historical snapshots until retention/takedown policy removes them.
 
-Retain the last successful pico snapshot as the next `--previous`. An interrupted
-export can be retried against that snapshot without re-downloading its unchanged
-objects; new bytes found only in an incomplete export are **not** reused. There is
-no byte-range resumption of an interrupted object GET. Parent-owned
-`rsync --partial --link-dest` transfers can separately resume network copies and
+Keep the pico staging root between runs. Each run starts with an incomplete
+manifest identifying its source. An object downloads to a `.part` filename, then
+renames to its final name **before** a complete index row is appended. A retry can
+therefore reuse finalized indexed bytes from an interrupted run without linking
+an object still being written. Malformed partial index rows are skipped; unindexed
+files and `.part` downloads are never reused. Partial runs remain non-restorable.
+Fresh table scans always start from the beginning, never from partial table files.
+
+There is no byte-range resumption of an interrupted object GET. Parent-owned
+`rsync --partial --link-dest` transfers separately resume network copies and
 preserve shared storage on cookie. Neither transfer orchestration nor retention
 is implemented by this Node CLI.
 

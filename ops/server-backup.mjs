@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Application data only. Never inspect local credentials, process environment values,
 // Secrets Manager, Cognito, Lambda configuration, or machine configuration.
-import { mkdir, open, rename, stat, readFile, link } from 'node:fs/promises';
+import { mkdir, open, rename, stat, readFile, link, readdir } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
@@ -39,13 +39,23 @@ export function sanitizeItem(table, item) {
   return item;
 }
 
-async function* lines(file) {
+async function* lines(file, partial = false) {
   const input = createReadStream(file);
   const reader = createInterface({ input, crlfDelay: Infinity });
-  try { for await (const line of reader) if (line) yield parse(line); }
-  finally { reader.close(); input.destroy(); }
+  try {
+    for await (const line of reader) {
+      if (!line) continue;
+      let row;
+      try { row = parse(line); } catch (error) { if (partial) continue; throw error; }
+      yield row;
+    }
+  } finally { reader.close(); input.destroy(); }
 }
 async function jsonLine(handle, row) { await handle.writeFile(stringify(row) + '\n'); }
+async function jsonFile(file, row) {
+  const output = await open(file, 'wx', 0o600);
+  try { await jsonLine(output, row); } finally { await output.close(); }
+}
 
 // S3 single PUT is limited to 5 GiB. Use ranged file streams for larger objects;
 // no object is loaded into memory and a failed multipart upload is aborted.
@@ -66,38 +76,64 @@ export async function uploadObject(s3, input, file, size, singlePutLimit = 5 * 1
   }
 }
 const hashKey = (key) => createHash('sha256').update(key).digest('hex');
+const objectIdentity = (key, etag, lastModified, size) => JSON.stringify([key, etag, lastModified, size]);
+
+async function reusableObjects(root, previous, bucket, prefix) {
+  const directories = (await readdir(root, { withFileTypes: true }))
+    .filter(d => d.isDirectory() && /^(?:\.partial-)?\d{4}-/.test(d.name))
+    .map(d => d.name).sort((a, b) => b.replace(/^\.partial-/, '').localeCompare(a.replace(/^\.partial-/, '')))
+    .map(name => join(root, name));
+  if (previous) directories.unshift(resolve(previous));
+  const objects = new Map();
+  for (const directory of new Set(directories)) {
+    const explicit = previous && resolve(directory) === resolve(previous);
+    let manifest;
+    try { manifest = parse(await readFile(join(directory, 'manifest.json'), 'utf8')); }
+    catch (error) { if (explicit) throw error; continue; }
+    if (manifest.format !== 1 || manifest.bucket !== bucket || manifest.prefix !== prefix) {
+      if (explicit) throw new Error('Previous snapshot must match bucket and table prefix');
+      continue;
+    }
+    const partial = !manifest.completedAt;
+    if (partial && !basename(directory).startsWith('.partial-')) continue;
+    try {
+      for await (const object of lines(join(directory, 'objects.jsonl'), partial)) {
+        // A fully indexed object has a final hashed filename, never a .part file.
+        if (!object || typeof object.key !== 'string' || object.file !== hashKey(object.key) ||
+          typeof object.etag !== 'string' || !object.etag || typeof object.lastModified !== 'string' ||
+          typeof object.size !== 'number' || typeof object.sha256 !== 'string') continue;
+        const identity = objectIdentity(object.key, object.etag, object.lastModified, object.size);
+        if (!objects.has(identity)) objects.set(identity, { object, source: join(directory, 'objects', object.file) });
+      }
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  return objects;
+}
 
 export async function backup({ root = join(homedir(), 'aerobeat-backup'), bucket, prefix = 'aerobeat-', previous, s3, ddb }) {
   if (!isAbsolute(root) || !(await stat(root)).isDirectory()) throw new Error('Backup root must be an existing absolute directory on the Coordinator-verified internal disk');
-  const previousObjects = new Map();
-  if (previous) {
-    const prior = parse(await readFile(join(previous, 'manifest.json'), 'utf8'));
-    if (basename(resolve(previous)).startsWith('.partial-') || prior.format !== 1 || !prior.completedAt || prior.bucket !== bucket || prior.prefix !== prefix) {
-      throw new Error('Previous snapshot must be complete and match bucket and table prefix');
-    }
-    for await (const object of lines(join(previous, 'objects.jsonl'))) {
-      if (object.file !== hashKey(object.key)) throw new Error('Invalid previous object filename');
-      previousObjects.set(object.key, object);
-    }
-  }
+  const previousObjects = await reusableObjects(root, previous, bucket, prefix);
   const id = new Date().toISOString().replaceAll(':', '-') + '-' + randomUUID();
   const partial = join(root, `.partial-${id}`), destination = join(root, id);
   await mkdir(partial, { mode: 0o700 });
   await mkdir(join(partial, 'objects'), { mode: 0o700 });
   const manifest = { format: 1, bucket, prefix, tables: TABLES, startedAt: new Date().toISOString(), objects: 0, reusedObjects: 0, rows: {}, excludedRows: {} };
+  // Identify interrupted runs for reuse, but restore still requires completedAt.
+  await jsonFile(join(partial, 'manifest.json'), manifest);
   const objectIndex = await open(join(partial, 'objects.jsonl'), 'wx', 0o600);
   try {
     let token;
     do {
       const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }));
       for (const object of page.Contents ?? []) {
-        const prior = previousObjects.get(object.Key);
-        if (prior && typeof object.ETag === 'string' && prior.etag === object.ETag && prior.size === object.Size) {
-          const source = join(previous, 'objects', prior.file);
+        const lastModified = object.LastModified?.toISOString();
+        const cached = previousObjects.get(objectIdentity(object.Key, object.ETag, lastModified, object.Size));
+        if (cached) {
+          const { object: prior, source } = cached;
           try {
             const info = await stat(source);
             if (info.isFile() && info.size === prior.size) {
-              // Completed snapshots are immutable: never write into this shared inode.
+              // Indexed final objects are immutable, even inside interrupted runs.
               await link(source, join(partial, 'objects', prior.file));
               await jsonLine(objectIndex, prior);
               manifest.objects++; manifest.reusedObjects++;
@@ -111,9 +147,11 @@ export async function backup({ root = join(homedir(), 'aerobeat-backup'), bucket
         const result = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: object.Key, IfMatch: object.ETag }));
         const file = hashKey(object.Key), hash = createHash('sha256');
         let size = 0;
-        await pipeline(result.Body, new Transform({ transform(chunk, _encoding, cb) { hash.update(chunk); size += chunk.length; cb(null, chunk); } }), createWriteStream(join(partial, 'objects', file), { flags: 'wx', mode: 0o600 }));
+        const temporary = join(partial, 'objects', `${file}.part`);
+        await pipeline(result.Body, new Transform({ transform(chunk, _encoding, cb) { hash.update(chunk); size += chunk.length; cb(null, chunk); } }), createWriteStream(temporary, { flags: 'wx', mode: 0o600 }));
         if (size !== result.ContentLength) throw new Error('Object length changed during backup');
-        await jsonLine(objectIndex, { key: object.Key, etag: object.ETag, file, size, sha256: hash.digest('hex'), contentType: result.ContentType, contentEncoding: result.ContentEncoding, cacheControl: result.CacheControl, metadata: result.Metadata });
+        await rename(temporary, join(partial, 'objects', file));
+        await jsonLine(objectIndex, { key: object.Key, etag: object.ETag, lastModified, file, size, sha256: hash.digest('hex'), contentType: result.ContentType, contentEncoding: result.ContentEncoding, cacheControl: result.CacheControl, metadata: result.Metadata });
         manifest.objects++;
       }
       token = page.NextContinuationToken;
@@ -136,8 +174,8 @@ export async function backup({ root = join(homedir(), 'aerobeat-backup'), bucket
     } finally { await output.close(); }
   }
   manifest.completedAt = new Date().toISOString();
-  const output = await open(join(partial, 'manifest.json'), 'wx', 0o600);
-  try { await output.writeFile(stringify(manifest) + '\n'); } finally { await output.close(); }
+  await jsonFile(join(partial, 'manifest.json.part'), manifest);
+  await rename(join(partial, 'manifest.json.part'), join(partial, 'manifest.json'));
   await rename(partial, destination);
   return destination;
 }

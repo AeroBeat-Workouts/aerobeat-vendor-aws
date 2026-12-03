@@ -23,7 +23,7 @@ function stores() {
     calls.push(command);
     const i = command.input;
     switch (command.constructor.name) {
-      case 'ListObjectsV2Command': return i.ContinuationToken ? { Contents: [{ Key: '../audio.mp3', ETag: 'two', Size: 11 }] } : { Contents: [{ Key: 'charts/one.zip', ETag: 'one', Size: 11 }], IsTruncated: true, NextContinuationToken: 'next' };
+      case 'ListObjectsV2Command': return i.ContinuationToken ? { Contents: [{ Key: '../audio.mp3', ETag: 'two', Size: 11, LastModified: new Date('2026-12-01T00:00:00Z') }] } : { Contents: [{ Key: 'charts/one.zip', ETag: 'one', Size: 11, LastModified: new Date('2026-12-01T00:00:00Z') }], IsTruncated: true, NextContinuationToken: 'next' };
       case 'GetObjectCommand': {
         assert.ok(i.IfMatch);
         const body = Buffer.from(i.Key === 'charts/one.zip' ? 'chart bytes' : 'audio bytes');
@@ -93,8 +93,9 @@ test('previous snapshot reuses unchanged inodes without GETs; changed objects re
   const first = await backup({ root, bucket: 'source', ...stores() });
   const index = (await readFile(join(first, 'objects.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
   assert.equal(index[0].etag, 'one');
+  assert.equal(index[0].lastModified, '2026-12-01T00:00:00.000Z');
   const unchanged = stores();
-  const second = await backup({ root, bucket: 'source', previous: first, ...unchanged });
+  const second = await backup({ root, bucket: 'source', ...unchanged });
   assert.equal(unchanged.calls.filter(c => c.constructor.name === 'GetObjectCommand').length, 0);
   assert.equal(unchanged.calls.filter(c => c.constructor.name === 'ScanCommand').length, TABLES.length * 2);
   assert.equal(JSON.parse(await readFile(join(second, 'manifest.json'))).reusedObjects, 2);
@@ -123,8 +124,54 @@ test('previous snapshot reuses unchanged inodes without GETs; changed objects re
   assert.equal(await readFile(join(first, 'objects', chart.file), 'utf8'), 'chart bytes');
   assert.equal(await readFile(join(second, 'objects', chart.file), 'utf8'), 'chart bytes');
   assert.equal(await readFile(join(third, 'objects', chart.file), 'utf8'), 'CHART BYTES');
+  const metadataChanged = stores(), send = metadataChanged.s3.send;
+  metadataChanged.s3.send = async command => {
+    const response = await send(command);
+    if (command.constructor.name === 'ListObjectsV2Command') {
+      for (const object of response.Contents) if (object.Key === 'charts/one.zip') object.LastModified = new Date('2026-12-02T00:00:00Z');
+    }
+    return response;
+  };
+  await backup({ root, bucket: 'source', ...metadataChanged });
+  assert.equal(metadataChanged.calls.filter(c => c.constructor.name === 'GetObjectCommand').length, 1, 'LastModified change must not reuse same ETag+size');
   await assert.rejects(backup({ root, bucket: 'different', previous: first, ...stores() }), /match bucket/);
   await assert.rejects(backup({ root, bucket: 'source', prefix: 'different-', previous: first, ...stores() }), /match bucket/);
+});
+
+test('interrupted export reuses only finalized indexed objects, not a still-partial download, and refreshes tables', async (t) => {
+  const root = await scratch(t), interrupted = stores(), originalSend = interrupted.s3.send;
+  interrupted.s3.send = async command => {
+    if (command.constructor.name === 'GetObjectCommand' && command.input.Key === '../audio.mp3') {
+      return { ContentLength: 11, Body: Readable.from((async function* () {
+        yield Buffer.from('audio'); throw new Error('interrupted download');
+      })()) };
+    }
+    return originalSend(command);
+  };
+  await assert.rejects(backup({ root, bucket: 'source', ...interrupted }), /interrupted download/);
+  const partial = join(root, (await readdir(root)).find(f => f.startsWith('.partial-')));
+  assert.ok(!JSON.parse(await readFile(join(partial, 'manifest.json'))).completedAt);
+  const indexText = await readFile(join(partial, 'objects.jsonl'), 'utf8');
+  const indexed = indexText.trim().split('\n').map(JSON.parse);
+  assert.equal(indexed.length, 1); assert.equal(indexed[0].key, 'charts/one.zip');
+  const partialFile = (await readdir(join(partial, 'objects'))).find(f => f.endsWith('.part'));
+  assert.ok(partialFile, 'failed body stays under temporary name, never indexed');
+  // A process may stop halfway through its last index write; complete rows still work.
+  await writeFile(join(partial, 'objects.jsonl'), indexText + '{"key":');
+  const orphan = join(root, '.partial-2020-01-01-before-index');
+  await mkdir(orphan);
+  await writeFile(join(orphan, 'manifest.json'), JSON.stringify({ format: 1, bucket: 'source', prefix: 'aerobeat-' }));
+  const resumed = stores();
+  const complete = await backup({ root, bucket: 'source', ...resumed });
+  const gets = resumed.calls.filter(c => c.constructor.name === 'GetObjectCommand');
+  assert.deepEqual(gets.map(c => c.input.Key), ['../audio.mp3']);
+  assert.equal((await stat(join(partial, 'objects', indexed[0].file))).ino, (await stat(join(complete, 'objects', indexed[0].file))).ino);
+  assert.notEqual((await stat(join(partial, 'objects', partialFile))).ino, (await stat(join(complete, 'objects', partialFile.replace(/\.part$/, '')))).ino);
+  assert.equal(resumed.calls.filter(c => c.constructor.name === 'ScanCommand').length, TABLES.length * 2);
+  assert.equal(JSON.parse(await readFile(join(complete, 'manifest.json'))).reusedObjects, 1);
+  await restore({ snapshot: complete, bucket: 'recovery', prefix: 'recovery-', confirm: true, ...resumed });
+  assert.equal(resumed.objects.get('../audio.mp3').body.toString(), 'audio bytes');
+  await assert.rejects(restore({ snapshot: partial, bucket: 'recovery', prefix: 'recovery-', confirm: true, ...resumed }), /Partial snapshots/);
 });
 
 test('failed backup stays partial and cannot replace a previous complete snapshot', async (t) => {
