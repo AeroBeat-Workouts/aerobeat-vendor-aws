@@ -21,7 +21,7 @@ export function parseSesEvent(event) {
   if (event?.source !== "aws.ses" || !Object.hasOwn(DETAIL_TYPES, type) || event["detail-type"] !== DETAIL_TYPES[type]) return null;
   const tags = detail.mail?.tags;
   if (!singleTag(tags, "ses:configuration-set", "aerobeat-notifications") ||
-      !singleTag(tags, "ses:from-address", "notifications@aerobeat-workouts.com")) return null;
+      detail.mail?.source !== "notifications@aerobeat-workouts.com") return null;
   const notificationId = tags?.notificationId;
   const messageId = detail.mail?.messageId;
   if (!Array.isArray(notificationId) || notificationId.length !== 1 ||

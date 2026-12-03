@@ -79,7 +79,7 @@ else
 fi
 $AWS lambda tag-resource --resource "$FN_ARN" --tags project=aerobeat
 
-PATTERN='{"source":["aws.ses"],"detail-type":["Email Delivered","Email Bounced","Email Complaint Received"],"detail":{"mail":{"tags":{"ses:configuration-set":["aerobeat-notifications"],"ses:from-address":["notifications@aerobeat-workouts.com"]}}}}'
+PATTERN='{"source":["aws.ses"],"detail-type":["Email Delivered","Email Bounced","Email Complaint Received"],"detail":{"mail":{"source":["notifications@aerobeat-workouts.com"],"tags":{"ses:configuration-set":["aerobeat-notifications"]}}}}'
 RULE_ARN="$($AWS events put-rule --name "$NAME" --event-bus-name default --event-pattern "$PATTERN" \
   --state ENABLED --description 'AeroBeat notification delivery, bounce and complaint receipts' \
   --tags "$TAG" --query RuleArn --output text)"

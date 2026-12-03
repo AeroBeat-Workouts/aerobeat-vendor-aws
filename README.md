@@ -170,9 +170,11 @@ Sender acceptance is not proof of delivery. `ops/deploy-ses-events.sh` connects 
 existing `aerobeat-notifications` configuration set to the **default EventBridge
 bus** for Delivery, Bounce and Complaint events. Rule `aerobeat-ses-events` matches
 only `source=aws.ses`, detail types `Email Delivered`, `Email Bounced` and
-`Email Complaint Received`, and **both** mail tags:
-`ses:configuration-set=aerobeat-notifications` and
-`ses:from-address=notifications@aerobeat-workouts.com`.
+`Email Complaint Received`, the mail tag
+`ses:configuration-set=aerobeat-notifications`, and exact
+`detail.mail.source=notifications@aerobeat-workouts.com`. The source field is the
+sender in AWS's documented event envelope; no undocumented `ses:from-address`
+automatic tag is required.
 The handler validates those fields again and passes receipt identifiers to the
 service's `createNotify.recordEmailEvent`. It does not log raw SES messages.
 Delivery means recipient mail-server acceptance, not inbox arrival or reading.
