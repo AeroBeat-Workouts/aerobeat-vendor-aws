@@ -19,7 +19,12 @@ export async function fetchSongInfo(song) {
   const url = version?.downloadURL;
   const head = url ? await fetch(url, { headers: { range: "bytes=0-0" }, signal: AbortSignal.timeout(4000) }).catch(() => null) : null;
   await head?.body?.cancel().catch(() => {});
+  // Keep genuine upstream counts distinct from AeroBeat's 30-day unique athletes.
+  // Missing/invalid counts are omitted; a reported zero is still a real count.
+  const count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
     seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available: Boolean(head?.ok),
-    nps, npsDifficulty: selected?.difficulty ?? null };
+    nps, npsDifficulty: selected?.difficulty ?? null,
+    ...(count(d.stats?.plays) ? { beatSaverPlays: d.stats.plays } : {}),
+    ...(count(d.stats?.downloads) ? { beatSaverDownloads: d.stats.downloads } : {}) };
 }

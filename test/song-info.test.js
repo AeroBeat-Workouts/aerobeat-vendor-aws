@@ -4,14 +4,25 @@ import { suite, test } from "../scripts/run-tests.js";
 import { fetchSongInfo } from "../src/song-info.js";
 
 suite("playlist provider NPS");
+
+test("popularity is actual BeatSaver counts, with missing/invalid values omitted", async () => {
+  const { info } = await probe([diff("Expert", 4)], [], { stats: { plays: 0, downloads: 120 } });
+  assert.equal(info.beatSaverPlays, 0);
+  assert.equal(info.beatSaverDownloads, 120);
+  for (const stats of [undefined, {}, { plays: "10", downloads: -1 }, { plays: 1.2, downloads: null }]) {
+    const { info: missing } = await probe([diff("Expert", 4)], [], { stats });
+    assert.equal(Object.hasOwn(missing, "beatSaverPlays"), false);
+    assert.equal(Object.hasOwn(missing, "beatSaverDownloads"), false);
+  }
+});
 const diff = (difficulty, nps, characteristic = "Standard") => ({ difficulty, nps, characteristic });
 
-async function probe(diffs, older = [], { missingVersion = false, audioOk = true } = {}) {
+async function probe(diffs, older = [], { missingVersion = false, audioOk = true, stats = undefined } = {}) {
   const original = globalThis.fetch, calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push([String(url), options]);
     if (String(url).startsWith("https://api.beatsaver.com/")) return new Response(JSON.stringify({
-      metadata: { bpm: 170, songAuthorName: "Composer", songName: "Song", duration: 64 }, tags: ["electronic"],
+      metadata: { bpm: 170, songAuthorName: "Composer", songName: "Song", duration: 64 }, tags: ["electronic"], stats,
       versions: missingVersion ? [] : [{ diffs, downloadURL: "https://cdn.example/archive.zip" }, { diffs: older }],
     }));
     return new Response("a", { status: audioOk ? 206 : 404 });
