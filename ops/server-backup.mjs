@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Application data only. Never inspect local credentials, process environment values,
 // Secrets Manager, Cognito, Lambda configuration, or machine configuration.
-import { mkdir, open, rename, stat, readFile } from 'node:fs/promises';
+import { mkdir, open, rename, stat, readFile, link } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
@@ -67,25 +67,53 @@ export async function uploadObject(s3, input, file, size, singlePutLimit = 5 * 1
 }
 const hashKey = (key) => createHash('sha256').update(key).digest('hex');
 
-export async function backup({ root = join(homedir(), 'aerobeat-backup'), bucket, prefix = 'aerobeat-', s3, ddb }) {
+export async function backup({ root = join(homedir(), 'aerobeat-backup'), bucket, prefix = 'aerobeat-', previous, s3, ddb }) {
   if (!isAbsolute(root) || !(await stat(root)).isDirectory()) throw new Error('Backup root must be an existing absolute directory on the Coordinator-verified internal disk');
+  const previousObjects = new Map();
+  if (previous) {
+    const prior = parse(await readFile(join(previous, 'manifest.json'), 'utf8'));
+    if (basename(resolve(previous)).startsWith('.partial-') || prior.format !== 1 || !prior.completedAt || prior.bucket !== bucket || prior.prefix !== prefix) {
+      throw new Error('Previous snapshot must be complete and match bucket and table prefix');
+    }
+    for await (const object of lines(join(previous, 'objects.jsonl'))) {
+      if (object.file !== hashKey(object.key)) throw new Error('Invalid previous object filename');
+      previousObjects.set(object.key, object);
+    }
+  }
   const id = new Date().toISOString().replaceAll(':', '-') + '-' + randomUUID();
   const partial = join(root, `.partial-${id}`), destination = join(root, id);
   await mkdir(partial, { mode: 0o700 });
   await mkdir(join(partial, 'objects'), { mode: 0o700 });
-  const manifest = { format: 1, bucket, prefix, tables: TABLES, startedAt: new Date().toISOString(), objects: 0, rows: {}, excludedRows: {} };
+  const manifest = { format: 1, bucket, prefix, tables: TABLES, startedAt: new Date().toISOString(), objects: 0, reusedObjects: 0, rows: {}, excludedRows: {} };
   const objectIndex = await open(join(partial, 'objects.jsonl'), 'wx', 0o600);
   try {
     let token;
     do {
       const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }));
       for (const object of page.Contents ?? []) {
+        const prior = previousObjects.get(object.Key);
+        if (prior && typeof object.ETag === 'string' && prior.etag === object.ETag && prior.size === object.Size) {
+          const source = join(previous, 'objects', prior.file);
+          try {
+            const info = await stat(source);
+            if (info.isFile() && info.size === prior.size) {
+              // Completed snapshots are immutable: never write into this shared inode.
+              await link(source, join(partial, 'objects', prior.file));
+              await jsonLine(objectIndex, prior);
+              manifest.objects++; manifest.reusedObjects++;
+              continue;
+            }
+          } catch (error) {
+            // Missing prior bytes or a different filesystem simply require a GET.
+            if (!['ENOENT', 'EXDEV'].includes(error.code)) throw error;
+          }
+        }
         const result = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: object.Key, IfMatch: object.ETag }));
         const file = hashKey(object.Key), hash = createHash('sha256');
         let size = 0;
         await pipeline(result.Body, new Transform({ transform(chunk, _encoding, cb) { hash.update(chunk); size += chunk.length; cb(null, chunk); } }), createWriteStream(join(partial, 'objects', file), { flags: 'wx', mode: 0o600 }));
         if (size !== result.ContentLength) throw new Error('Object length changed during backup');
-        await jsonLine(objectIndex, { key: object.Key, file, size, sha256: hash.digest('hex'), contentType: result.ContentType, contentEncoding: result.ContentEncoding, cacheControl: result.CacheControl, metadata: result.Metadata });
+        await jsonLine(objectIndex, { key: object.Key, etag: object.ETag, file, size, sha256: hash.digest('hex'), contentType: result.ContentType, contentEncoding: result.ContentEncoding, cacheControl: result.CacheControl, metadata: result.Metadata });
         manifest.objects++;
       }
       token = page.NextContinuationToken;
@@ -146,14 +174,14 @@ export async function restore({ snapshot, bucket, prefix, confirm = false, s3, d
 export async function main(argv = process.argv.slice(2)) {
   const [command, ...flags] = argv;
   const options = {};
-  const allowed = new Set(command === 'backup' ? ['root', 'bucket', 'prefix', 'region'] : ['snapshot', 'bucket', 'prefix', 'region', 'confirm-restore']);
+  const allowed = new Set(command === 'backup' ? ['root', 'bucket', 'prefix', 'region', 'previous'] : ['snapshot', 'bucket', 'prefix', 'region', 'confirm-restore']);
   for (let i = 0; i < flags.length; i++) {
     const key = flags[i].slice(2);
     if (!flags[i].startsWith('--') || !allowed.has(key) || key in options) throw new Error('Unknown or duplicate option');
     if (key === 'confirm-restore') options[key] = true;
     else { const value = flags[++i]; if (!value || value.startsWith('--')) throw new Error('Missing option value'); options[key] = value; }
   }
-  if (!['backup', 'restore'].includes(command) || !options.bucket || (command === 'restore' && !options.snapshot)) throw new Error('Usage: server-backup.mjs backup --bucket BUCKET [--root ABSOLUTE_ROOT (default ~/aerobeat-backup)] [--prefix aerobeat-] [--region us-east-1]; restore --snapshot SNAPSHOT --bucket NEW_BUCKET --prefix NEW_PREFIX --confirm-restore');
+  if (!['backup', 'restore'].includes(command) || !options.bucket || (command === 'restore' && !options.snapshot)) throw new Error('Usage: server-backup.mjs backup --bucket BUCKET [--root ABSOLUTE_ROOT (default ~/aerobeat-backup)] [--prefix aerobeat-] [--region us-east-1] [--previous COMPLETED_SNAPSHOT]; restore --snapshot SNAPSHOT --bucket NEW_BUCKET --prefix NEW_PREFIX --confirm-restore');
   const region = options.region ?? 'us-east-1';
   const clients = { s3: new S3Client({ region }), ddb: new DynamoDBClient({ region }) };
   try {

@@ -15,9 +15,10 @@ Capacity matters more than speed. No drive repair or real execution is authorize
 
 ## Contents and exclusions
 
-Each successful run creates a new full snapshot. The previous snapshot is never
-changed or deleted. Objects stream to hashed filenames, with their original keys,
-size, SHA-256, content type/encoding, cache control and user metadata recorded in
+Each successful run creates a new complete logical snapshot. The previous snapshot
+is never changed or deleted. Unchanged objects can be hard-linked from an explicit
+previous snapshot; new/changed objects stream to hashed filenames. Original keys,
+ETag, size, SHA-256, content type/encoding, cache control and user metadata are recorded in
 `objects.jsonl`. Hashed filenames prevent S3 keys becoming local paths. DynamoDB
 records stream to one JSON Lines file per table. Raw DynamoDB values preserve
 large numbers and binary values without a lossy JavaScript-number conversion.
@@ -57,9 +58,11 @@ not environment or credential files). Database indexes/schema and TTL configurat
 come from the normal infrastructure provisioning, not the exported data.
 
 Snapshots contain private application data. Directories are created mode 0700 and
-files 0600; keep the internal-disk destination access-controlled. This tool does not encrypt
-snapshots or manage retention. Each full run needs room for another complete copy;
-it does not deduplicate snapshots. Retention/removal is a separate operator action.
+files 0600; keep the internal-disk destination access-controlled. This tool does not
+encrypt snapshots or manage retention. The first run needs a full copy. Later runs
+with `--previous` need room for changed/new object bytes and fresh table snapshots;
+unchanged object files share storage through hard links. Retention/removal is a
+separate operator action. Treat all completed object files as immutable.
 
 ## First live backup, only after internal-disk verification
 
@@ -111,9 +114,11 @@ AWS_PROFILE=aerobeat node ops/server-backup.mjs backup \
 The parent-owned wrapper then copies only the completed snapshot via `rsync` over
 SSH to `/home/derrick/aerobeat-backup/.partial-transfer-SNAPSHOT` on cookie. Retain
 interrupted transfers for resumption. After a successful checksum comparison,
-rename it to the final snapshot name on cookie. Remove only the owned pico staging
-copy after successful publication. Do not copy `.aws`, environment files, home or
-repository directories. Cookie needs neither an AWS installation nor AWS keys.
+rename it to the final snapshot name on cookie. Retain at least the latest completed
+pico snapshot to pass as `--previous` on the next run. Remove older owned staging
+snapshots only under the chosen retention policy after successful publication. Do
+not copy `.aws`, environment files, home or repository directories. Cookie needs
+neither an AWS installation nor AWS keys.
 
 The CLI's general default remains `~/aerobeat-backup` on whichever host executes
 it; the pico-to-cookie strategy therefore **must supply `--root` for pico staging**.
@@ -129,40 +134,44 @@ restore partial directories. No source records or source objects are modified.
 Failed partial directories can be removed later after investigating the failure.
 Errors intentionally do not print raw AWS responses, record bodies or credentials.
 
-No cron/systemd schedule is supplied or installed. Establish the maintenance,
-capacity and retention policy before scheduling. Current exports always redownload
-every object; safe reruns are **not** yet resumable incremental mirroring.
+No cron/systemd schedule is supplied or installed by this CLI. The parent owns the
+transfer wrapper and any later schedule. Establish capacity and retention policy
+before activation.
 
-## Proposed incremental mirror (pending parent review; not implemented)
+## Incremental object reuse
 
-Keep complete, self-contained snapshot directories and the existing restore format.
-For the smallest incremental change:
+Pass one successful previous snapshot explicitly; there is no automatic selection:
 
-1. Add the source ETag, last-modified time and size to each existing object-index
-   entry. On a fresh paginated listing, compare bucket/key/ETag/time/size with earlier completed downloads,
-   including fully recorded downloads from interrupted exports. ETag is a change
-   identifier, not an MD5 checksum; retain the existing SHA-256 verification.
-2. Hard-link an unchanged verified object into the new snapshot instead of fetching
-   it again. Download changed/new objects through a temporary file and record them
-   only after completion. Never mutate linked object files in place. An interrupted
-   run can therefore reuse finished objects on its next fresh listing.
-3. Always export all eight small DynamoDB tables afresh into the new snapshot. Do
-   not resume an old scan cursor or mix pages from different runs. Maintain the
-   existing write-quiescent window for cross-service consistency.
-4. Transfer using `rsync --partial --link-dest` against the previous completed
-   cookie snapshot, preserving unchanged objects as hard links on cookie's internal
-   filesystem too. Publish the receiving directory only after verified completion.
-5. Keep previous snapshots immutable. Deleted source keys disappear from the new
-   index but remain in historical snapshots until an explicit retention/takedown
-   policy removes them. A bounded retention policy is still needed as changed data
-   accumulates; never delete the last successful snapshot to make room for a run.
+```sh
+AWS_PROFILE=aerobeat node ops/server-backup.mjs backup \
+  --root "$PICO_STAGING" --previous "$PREVIOUS_COMPLETED_SNAPSHOT" \
+  --bucket aerobeat-charts-843645575621 --prefix aerobeat- --region us-east-1
+```
 
-This avoids a shared-cache restore dependency and a new change-tracking database.
-It still lists the bucket and scans DynamoDB each run, but transfers only changed
-object bytes. Persistent pico staging is needed to avoid re-downloading unchanged
-AWS objects; deleting all pico staging after each transfer would defeat that
-optimization. The parent must approve that storage tradeoff and implementation
-before these behaviors can be claimed.
+The previous manifest must be completed and match the source bucket/table prefix.
+For each key in a fresh paginated S3 listing, matching ETag and size allow reuse.
+The prior local file must exist with the expected size. It is hard-linked into the
+new snapshot without an S3 GET or full rehash; its recorded SHA-256 remains checked
+by restore. ETag is an opaque change identifier, not an MD5 checksum. Missing or
+size-mismatched files, changed/new objects, old indexes without ETags, or files on
+a different filesystem are downloaded instead. Do not edit linked object files:
+that would mutate every snapshot sharing the inode. Metadata is reused with the
+matching object; this is not a metadata-only change mirror.
+
+Every run freshly exports all eight DynamoDB tables, even when every object is
+reused. Old scan cursors/pages are never resumed. Keep the write-quiescent window
+for a coherent cross-service snapshot. `manifest.json` includes `reusedObjects`.
+Each completed directory remains independently restorable; no shared object pool
+is needed. The new snapshot records only keys currently listed in S3. Removed keys
+remain in historical snapshots until retention/takedown policy removes them.
+
+Retain the last successful pico snapshot as the next `--previous`. An interrupted
+export can be retried against that snapshot without re-downloading its unchanged
+objects; new bytes found only in an incomplete export are **not** reused. There is
+no byte-range resumption of an interrupted object GET. Parent-owned
+`rsync --partial --link-dest` transfers can separately resume network copies and
+preserve shared storage on cookie. Neither transfer orchestration nor retention
+is implemented by this Node CLI.
 
 ## Restore procedure (isolated recovery first)
 

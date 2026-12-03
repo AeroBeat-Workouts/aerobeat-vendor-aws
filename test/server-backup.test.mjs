@@ -23,7 +23,7 @@ function stores() {
     calls.push(command);
     const i = command.input;
     switch (command.constructor.name) {
-      case 'ListObjectsV2Command': return i.ContinuationToken ? { Contents: [{ Key: '../audio.mp3', ETag: 'two' }] } : { Contents: [{ Key: 'charts/one.zip', ETag: 'one' }], IsTruncated: true, NextContinuationToken: 'next' };
+      case 'ListObjectsV2Command': return i.ContinuationToken ? { Contents: [{ Key: '../audio.mp3', ETag: 'two', Size: 11 }] } : { Contents: [{ Key: 'charts/one.zip', ETag: 'one', Size: 11 }], IsTruncated: true, NextContinuationToken: 'next' };
       case 'GetObjectCommand': {
         assert.ok(i.IfMatch);
         const body = Buffer.from(i.Key === 'charts/one.zip' ? 'chart bytes' : 'audio bytes');
@@ -86,6 +86,45 @@ test('paginated backup excludes credentials; restores exact bytes/raw DynamoDB v
   const next = await backup({ root, bucket: 'source', ...stores() });
   assert.notEqual(snapshot, next); assert.equal((await readdir(root)).length, 2);
   assert.ok(fake.calls.every(c => !/Secret|Cognito|Delete/.test(c.constructor.name)));
+});
+
+test('previous snapshot reuses unchanged inodes without GETs; changed objects replace only new bytes and tables stay fresh', async (t) => {
+  const root = await scratch(t);
+  const first = await backup({ root, bucket: 'source', ...stores() });
+  const index = (await readFile(join(first, 'objects.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+  assert.equal(index[0].etag, 'one');
+  const unchanged = stores();
+  const second = await backup({ root, bucket: 'source', previous: first, ...unchanged });
+  assert.equal(unchanged.calls.filter(c => c.constructor.name === 'GetObjectCommand').length, 0);
+  assert.equal(unchanged.calls.filter(c => c.constructor.name === 'ScanCommand').length, TABLES.length * 2);
+  assert.equal(JSON.parse(await readFile(join(second, 'manifest.json'))).reusedObjects, 2);
+  for (const object of index) {
+    assert.equal((await stat(join(first, 'objects', object.file))).ino, (await stat(join(second, 'objects', object.file))).ino);
+  }
+  const changed = stores(), originalSend = changed.s3.send;
+  changed.s3.send = async command => {
+    if (command.constructor.name === 'GetObjectCommand' && command.input.Key === 'charts/one.zip') {
+      changed.calls.push(command); assert.equal(command.input.IfMatch, 'new-etag');
+      return { Body: Readable.from([Buffer.from('CHART BYTES')]), ContentLength: 11 };
+    }
+    const response = await originalSend(command);
+    if (command.constructor.name === 'ListObjectsV2Command') {
+      for (const object of response.Contents) if (object.Key === 'charts/one.zip') object.ETag = 'new-etag';
+    }
+    return response;
+  };
+  const third = await backup({ root, bucket: 'source', previous: second, ...changed });
+  assert.equal(changed.calls.filter(c => c.constructor.name === 'GetObjectCommand').length, 1);
+  assert.equal(changed.calls.filter(c => c.constructor.name === 'ScanCommand').length, TABLES.length * 2);
+  assert.equal(JSON.parse(await readFile(join(third, 'manifest.json'))).reusedObjects, 1);
+  const [chart, audio] = index;
+  assert.notEqual((await stat(join(second, 'objects', chart.file))).ino, (await stat(join(third, 'objects', chart.file))).ino);
+  assert.equal((await stat(join(second, 'objects', audio.file))).ino, (await stat(join(third, 'objects', audio.file))).ino);
+  assert.equal(await readFile(join(first, 'objects', chart.file), 'utf8'), 'chart bytes');
+  assert.equal(await readFile(join(second, 'objects', chart.file), 'utf8'), 'chart bytes');
+  assert.equal(await readFile(join(third, 'objects', chart.file), 'utf8'), 'CHART BYTES');
+  await assert.rejects(backup({ root, bucket: 'different', previous: first, ...stores() }), /match bucket/);
+  await assert.rejects(backup({ root, bucket: 'source', prefix: 'different-', previous: first, ...stores() }), /match bucket/);
 });
 
 test('failed backup stays partial and cannot replace a previous complete snapshot', async (t) => {
