@@ -5,11 +5,13 @@ DynamoDB tables to a local directory. It is separate from `beatsaver-mirror.mjs`
 which archives upstream BeatSaver releases and cannot restore the application.
 
 **Not activated:** no live backup, restore or schedule has been installed by this
-change. Derrick's destination is cookie's **internal hard drive**, at
-`~/aerobeat-backup`, outside `~/.dsh/projects`. Do not use T9 or any external SSD/USB
-drive. The owning Coordinator verifies the underlying mount and capacity and
-coordinates cookie access with chip before approving the first live run. Capacity
-matters more than speed. No drive repair or real execution is authorized here.
+change. Derrick's destination is cookie's **internal NVMe**, at
+`/home/derrick/aerobeat-backup`, outside `~/.dsh/projects`. Do not use T9 or any
+external SSD/USB drive. Chip's Coordinator approved this destination with at least
+100 GB free remaining. The reported internal capacity is 938 GiB total, 533 GiB
+used, 358 GiB free; verify current free space before each run. The owning
+Coordinator coordinates cookie access with chip and approves the first bulk run.
+Capacity matters more than speed. No drive repair or real execution is authorized here.
 
 ## Contents and exclusions
 
@@ -61,9 +63,12 @@ it does not deduplicate snapshots. Retention/removal is a separate operator acti
 
 ## First live backup, only after internal-disk verification
 
-Use Node 22+ and the repository's installed dependencies. Use the existing approved
-AWS profile; do not copy credentials into the backup root or command arguments.
-The profile needs `s3:ListBucket`, `s3:GetObject` for the application bucket and
+Use Node 22+ and the repository's installed dependencies on **pico**, which already
+has the approved `aerobeat` AWS profile. Cookie has no AWS CLI/profile deployment;
+do not copy credentials there. Run AWS source reads on pico, then transfer only
+the sanitized snapshot to cookie over SSH. The parent owns the transfer wrapper;
+it is not implemented by this CLI. Do not copy credentials into the backup root,
+SSH transfer or command arguments. The profile needs `s3:ListBucket`, `s3:GetObject` for the application bucket and
 `dynamodb:Scan` for the eight source tables, not secret/configuration permissions.
 Normal AWS transfer/read charges apply; do not launch unapproved bulk exports.
 
@@ -76,29 +81,44 @@ copy: a later database record could refer to a blob not present in that snapshot
 Record the maintenance window outside the private data, then resume writers after
 the command finishes or fails.
 
-On cookie, the Coordinator must verify that the home directory and proposed
-`~/aerobeat-backup` resolve to the internal hard drive, not a symlink/bind mount to
-T9 or another external disk. Check capacity before creating the backup directory.
-Do not place the backup inside `~/.dsh/projects` or `/mnt/dsh-volume`.
+On cookie, verify `/home/derrick/aerobeat-backup` resolves to the internal NVMe,
+not a symlink/bind mount to T9 or another external disk. Keep at least 100 GB free
+**after** the incoming copy. Do not place the backup inside `~/.dsh/projects` or
+`/mnt/dsh-volume`. Mount and capacity checks belong to the Coordinator:
 
 ```sh
-findmnt --target "$HOME"
+findmnt --target /home/derrick/aerobeat-backup
 lsblk -o NAME,TYPE,TRAN,SIZE,MOUNTPOINTS
-# Coordinator verifies the actual backing device is cookie's internal hard drive.
-df -h "$HOME"
-# Only after mount/capacity verification and authorization:
-mkdir -p "$HOME/aerobeat-backup"
-findmnt --target "$HOME/aerobeat-backup"
+df -h /home/derrick/aerobeat-backup
+```
+
+The source inventory reported approximately 1.7 GiB in 8,788 chart-bucket objects,
+1.5 GiB in 2,410 site-bucket objects, and 8.2 MiB across the eight DynamoDB tables.
+The current command covers the chart/application bucket plus those tables; the
+site bucket is not silently included by inventory. The parent decides whether
+static site artifacts need separate backup rather than redeployment from source.
+
+After authorization, run from this vendor repository **on pico**, using an existing
+pico-owned temporary staging directory selected by the parent:
+
+```sh
+# PICO_STAGING must be an existing absolute scratch directory, not cookie storage.
 AWS_PROFILE=aerobeat node ops/server-backup.mjs backup \
-  --root "$HOME/aerobeat-backup" \
+  --root "$PICO_STAGING" \
   --bucket aerobeat-charts-843645575621 --prefix aerobeat- --region us-east-1
 ```
 
-Run from this vendor repository on cookie. Omitting `--root` uses the same default,
-`~/aerobeat-backup`. The CLI requires that the directory already exists and never
-creates a missing root. It does not detect drive hardware or verify a mount for
-you; Coordinator verification remains required even with the default. `--root`
-remains configurable for a separately approved future destination such as a NAS,
+The parent-owned wrapper then copies only the completed snapshot via `rsync` over
+SSH to `/home/derrick/aerobeat-backup/.partial-transfer-SNAPSHOT` on cookie. Retain
+interrupted transfers for resumption. After a successful checksum comparison,
+rename it to the final snapshot name on cookie. Remove only the owned pico staging
+copy after successful publication. Do not copy `.aws`, environment files, home or
+repository directories. Cookie needs neither an AWS installation nor AWS keys.
+
+The CLI's general default remains `~/aerobeat-backup` on whichever host executes
+it; the pico-to-cookie strategy therefore **must supply `--root` for pico staging**.
+The directory must already exist. The CLI does not detect hardware or verify mounts.
+`--root` remains configurable for a separately approved future NAS destination,
 not permission to use an external SSD/USB drive now.
 
 Success prints the completed snapshot path and exits 0. Its `manifest.json` gives
@@ -110,8 +130,39 @@ Failed partial directories can be removed later after investigating the failure.
 Errors intentionally do not print raw AWS responses, record bodies or credentials.
 
 No cron/systemd schedule is supplied or installed. Establish the maintenance,
-capacity and retention policy before scheduling. A full scan every run is the
-small v1 tradeoff for avoiding an incremental-change database.
+capacity and retention policy before scheduling. Current exports always redownload
+every object; safe reruns are **not** yet resumable incremental mirroring.
+
+## Proposed incremental mirror (pending parent review; not implemented)
+
+Keep complete, self-contained snapshot directories and the existing restore format.
+For the smallest incremental change:
+
+1. Add the source ETag, last-modified time and size to each existing object-index
+   entry. On a fresh paginated listing, compare bucket/key/ETag/time/size with earlier completed downloads,
+   including fully recorded downloads from interrupted exports. ETag is a change
+   identifier, not an MD5 checksum; retain the existing SHA-256 verification.
+2. Hard-link an unchanged verified object into the new snapshot instead of fetching
+   it again. Download changed/new objects through a temporary file and record them
+   only after completion. Never mutate linked object files in place. An interrupted
+   run can therefore reuse finished objects on its next fresh listing.
+3. Always export all eight small DynamoDB tables afresh into the new snapshot. Do
+   not resume an old scan cursor or mix pages from different runs. Maintain the
+   existing write-quiescent window for cross-service consistency.
+4. Transfer using `rsync --partial --link-dest` against the previous completed
+   cookie snapshot, preserving unchanged objects as hard links on cookie's internal
+   filesystem too. Publish the receiving directory only after verified completion.
+5. Keep previous snapshots immutable. Deleted source keys disappear from the new
+   index but remain in historical snapshots until an explicit retention/takedown
+   policy removes them. A bounded retention policy is still needed as changed data
+   accumulates; never delete the last successful snapshot to make room for a run.
+
+This avoids a shared-cache restore dependency and a new change-tracking database.
+It still lists the bucket and scans DynamoDB each run, but transfers only changed
+object bytes. Persistent pico staging is needed to avoid re-downloading unchanged
+AWS objects; deleting all pico staging after each transfer would defeat that
+optimization. The parent must approve that storage tradeoff and implementation
+before these behaviors can be claimed.
 
 ## Restore procedure (isolated recovery first)
 
@@ -152,11 +203,14 @@ snapshot; recreate empty targets instead.
    location constraint. Configure lifecycle, CORS, project tagging and permissions
    from the reviewed deployment definitions for the recovery names. Do not run the
    production deploy script blindly: it targets production and installs schedules.
-3. Import data using a profile authorized only for the recovery resources:
+3. Run the restore on an authorized AWS-equipped machine such as pico, using a
+   profile authorized only for recovery resources. If necessary, copy only the
+   selected sanitized snapshot back from cookie into owned local staging; never
+   move credentials to cookie. Set `RESTORE_SNAPSHOT` to that local snapshot path:
 
    ```sh
    AWS_PROFILE=aerobeat node ops/server-backup.mjs restore \
-     --snapshot "$HOME/aerobeat-backup/COMPLETED-SNAPSHOT" \
+     --snapshot "$RESTORE_SNAPSHOT" \
      --bucket YOUR-UNIQUE-RECOVERY-BUCKET --prefix recovery-aerobeat- \
      --region us-east-1 --confirm-restore
    ```
