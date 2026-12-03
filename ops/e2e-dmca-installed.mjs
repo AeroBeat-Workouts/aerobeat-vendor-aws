@@ -23,7 +23,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { promisify, isDeepStrictEqual } from 'node:util';
 
 const args = process.argv.slice(2);
 if (!args.includes('--run-owned') || args.includes('--help')) {
@@ -264,7 +264,7 @@ async function run() {
     await call(owner.token, 'POST', S(owner.aid), { noticeId: id, decision: 'confirmed', reason }, 403, 'unauthorized strike review denied');
     const first = await call(op, 'POST', S(owner.aid), { noticeId: id, decision: 'confirmed', reason });
     const repeat = await call(op, 'POST', S(owner.aid), { noticeId: id, decision: 'confirmed', reason });
-    check(JSON.stringify(first) === JSON.stringify(repeat), 'confirmed strike review idempotent');
+    check(isDeepStrictEqual(first, repeat), 'confirmed strike review idempotent');
   }
   check((await call(op, 'GET', S(owner.aid))).strikes === 3, 'three human confirmed strikes counted');
   check((await call(owner.token, 'GET', '/v1/me')).athleteId === owner.aid, 'threshold alone does not terminate before human account decision');
@@ -272,7 +272,7 @@ async function run() {
   const terminated = await call(op, 'POST', A(owner.aid), { decision: 'terminate', reason });
   check(terminated.terminated && terminated.by === reviewer.aid, 'actual explicit human account termination');
   await call(op, 'POST', A(owner.aid), { decision: 'reinstate', reason }, 400, 'reinstatement refused while three confirmed strikes remain');
-  check(JSON.stringify(await call(op, 'POST', A(owner.aid), { decision: 'terminate', reason })) === JSON.stringify(terminated), 'termination idempotent');
+  check(isDeepStrictEqual(await call(op, 'POST', A(owner.aid), { decision: 'terminate', reason }), terminated), 'termination idempotent');
   await call(owner.token, 'GET', '/v1/me', undefined, 403, 'old bearer me denied after termination');
   const billingAfter = await api(owner.token, 'POST', '/v1/billing/portal', {}, null);
   check(billingAfter.status === billingBefore.status && billingAfter.data?.code === billingBefore.data?.code && billingAfter.status !== 403, 'billing access unchanged with same old bearer');
