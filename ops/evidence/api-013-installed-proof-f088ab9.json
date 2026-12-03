@@ -1,0 +1,564 @@
+{
+  "target": "https://api.aerobeat-workouts.com",
+  "service": "f088ab9",
+  "vendorCode": "be2fc95",
+  "baseline": "86c2080",
+  "clientId": "7nrgqs49odsj1g0lf8n9h0m5rr",
+  "authFlow": "USER_PASSWORD_AUTH",
+  "startedAt": "2026-12-03T15:17:26.341538+00:00",
+  "checks": [
+    {
+      "label": "secret confirms sanctioned disposable dev client",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "free starts real free with birthday null",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "paid starts real free with birthday null",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/admin/athletes/<owned-paid>/tier HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "authoritative server paid tier, same dev JWT",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "separate authoritative server free tier",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "self GET returns only birthday month/day",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 400",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 400",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 400",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 400",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 400",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 400",
+      "pass": true
+    },
+    {
+      "label": "invalid Gregorian/null/type inputs leave stored profile unchanged",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "omitted day same month retains birthday",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "omitted day changed month clears birthday",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "teen birthday correction keeps search/score locks",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/friends/me HTTP 400",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/notify/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "teen notification locks without sending messages",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "submitted birth years absent from owned social records",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 201",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/rating HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "Automatic seeds actual adaptive record",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 201",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/rating HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "Fixed preserves complete stored adaptive record and R/sigma/sections/blend view",
+      "pass": true
+    },
+    {
+      "label": "Fixed activity retained exactly once",
+      "pass": true
+    },
+    {
+      "label": "Fixed keeps ordinary exercise/count/score fields without adaptive evidence",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 403",
+      "pass": true
+    },
+    {
+      "label": "free or body-spoof refusal precedes activity/rating writes",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 403",
+      "pass": true
+    },
+    {
+      "label": "free or body-spoof refusal precedes activity/rating writes",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/admin/athletes/<owned-paid>/tier HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "owned paid fixture authoritatively downgraded with same JWT",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 403",
+      "pass": true
+    },
+    {
+      "label": "downgraded Fixed refusal preserves existing activity and rating before writes",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 201",
+      "pass": true
+    },
+    {
+      "label": "free Automatic/legacy/omitted difficulty remains compatible",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 201",
+      "pass": true
+    },
+    {
+      "label": "free Automatic/legacy/omitted difficulty remains compatible",
+      "pass": true
+    },
+    {
+      "label": "POST /v1/activity HTTP 201",
+      "pass": true
+    },
+    {
+      "label": "free Automatic/legacy/omitted difficulty remains compatible",
+      "pass": true
+    },
+    {
+      "label": "GET /v1/me HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "self birthday isolated from other owned fixture edits",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "under13 invokes existing account removal: free",
+      "pass": true
+    },
+    {
+      "label": "account/identity/email row absent after removal",
+      "pass": true
+    },
+    {
+      "label": "account/identity/email row absent after removal",
+      "pass": true
+    },
+    {
+      "label": "account/identity/email row absent after removal",
+      "pass": true
+    },
+    {
+      "label": "owned activity/rating/social rows absent after scoped cleanup: free",
+      "pass": true
+    },
+    {
+      "label": "owned Cognito user absence verified: free",
+      "pass": true
+    },
+    {
+      "label": "PUT /v1/me/age HTTP 200",
+      "pass": true
+    },
+    {
+      "label": "under13 invokes existing account removal: paid",
+      "pass": true
+    },
+    {
+      "label": "account/identity/email row absent after removal",
+      "pass": true
+    },
+    {
+      "label": "account/identity/email row absent after removal",
+      "pass": true
+    },
+    {
+      "label": "account/identity/email row absent after removal",
+      "pass": true
+    },
+    {
+      "label": "owned activity/rating/social rows absent after scoped cleanup: paid",
+      "pass": true
+    },
+    {
+      "label": "owned Cognito user absence verified: paid",
+      "pass": true
+    }
+  ],
+  "http": [
+    {
+      "fixture": "free",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "admin",
+      "method": "POST",
+      "path": "/v1/admin/athletes/<owned-paid>/tier",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "free",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "free",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 400
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 400
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 400
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 400
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 400
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 400
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/friends/me",
+      "status": 400
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/notify/me",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 201
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/rating",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 201
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/rating",
+      "status": 200
+    },
+    {
+      "fixture": "free",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 403
+    },
+    {
+      "fixture": "free",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 403
+    },
+    {
+      "fixture": "admin",
+      "method": "POST",
+      "path": "/v1/admin/athletes/<owned-paid>/tier",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 403
+    },
+    {
+      "fixture": "free",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 201
+    },
+    {
+      "fixture": "free",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 201
+    },
+    {
+      "fixture": "free",
+      "method": "POST",
+      "path": "/v1/activity",
+      "status": 201
+    },
+    {
+      "fixture": "free",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200
+    },
+    {
+      "fixture": "free",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    },
+    {
+      "fixture": "paid",
+      "method": "PUT",
+      "path": "/v1/me/age",
+      "status": 200
+    }
+  ],
+  "fixtures": [
+    {
+      "role": "free",
+      "athleteId": "d5ea5803-4435-4a9c-b227-10a5005b6847",
+      "initialTier": "free"
+    },
+    {
+      "role": "paid",
+      "athleteId": "c1bf07dd-d143-45e3-85a0-56266778e86a",
+      "initialTier": "free"
+    }
+  ],
+  "cleanup": [
+    {
+      "role": "free",
+      "athleteId": "d5ea5803-4435-4a9c-b227-10a5005b6847",
+      "removedRows": {
+        "aerobeat-activity": 3,
+        "aerobeat-social": 1,
+        "aerobeat-meta": 1
+      },
+      "success": true
+    },
+    {
+      "role": "paid",
+      "athleteId": "c1bf07dd-d143-45e3-85a0-56266778e86a",
+      "removedRows": {
+        "aerobeat-activity": 2,
+        "aerobeat-social": 3,
+        "aerobeat-meta": 1
+      },
+      "success": true
+    }
+  ],
+  "passed": 73,
+  "failed": 0,
+  "success": true
+}
