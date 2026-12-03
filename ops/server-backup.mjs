@@ -9,6 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { join, resolve, isAbsolute, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { homedir } from 'node:os';
 import { S3Client, ListObjectsV2Command, GetObjectCommand, PutObjectCommand, CreateMultipartUploadCommand, UploadPartCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand } from '@aws-sdk/client-s3';
 import { DynamoDBClient, ScanCommand, PutItemCommand } from '@aws-sdk/client-dynamodb';
 
@@ -66,8 +67,8 @@ export async function uploadObject(s3, input, file, size, singlePutLimit = 5 * 1
 }
 const hashKey = (key) => createHash('sha256').update(key).digest('hex');
 
-export async function backup({ root, bucket, prefix = 'aerobeat-', s3, ddb }) {
-  if (!isAbsolute(root) || !(await stat(root)).isDirectory()) throw new Error('Backup root must be an existing absolute directory on the recovered drive');
+export async function backup({ root = join(homedir(), 'aerobeat-backup'), bucket, prefix = 'aerobeat-', s3, ddb }) {
+  if (!isAbsolute(root) || !(await stat(root)).isDirectory()) throw new Error('Backup root must be an existing absolute directory on the Coordinator-verified internal disk');
   const id = new Date().toISOString().replaceAll(':', '-') + '-' + randomUUID();
   const partial = join(root, `.partial-${id}`), destination = join(root, id);
   await mkdir(partial, { mode: 0o700 });
@@ -152,7 +153,7 @@ export async function main(argv = process.argv.slice(2)) {
     if (key === 'confirm-restore') options[key] = true;
     else { const value = flags[++i]; if (!value || value.startsWith('--')) throw new Error('Missing option value'); options[key] = value; }
   }
-  if (!['backup', 'restore'].includes(command) || !options.bucket || (command === 'backup' ? !options.root : !options.snapshot)) throw new Error('Usage: server-backup.mjs backup --root ABSOLUTE_ROOT --bucket BUCKET [--prefix aerobeat-] [--region us-east-1]; restore --snapshot SNAPSHOT --bucket NEW_BUCKET --prefix NEW_PREFIX --confirm-restore');
+  if (!['backup', 'restore'].includes(command) || !options.bucket || (command === 'restore' && !options.snapshot)) throw new Error('Usage: server-backup.mjs backup --bucket BUCKET [--root ABSOLUTE_ROOT (default ~/aerobeat-backup)] [--prefix aerobeat-] [--region us-east-1]; restore --snapshot SNAPSHOT --bucket NEW_BUCKET --prefix NEW_PREFIX --confirm-restore');
   const region = options.region ?? 'us-east-1';
   const clients = { s3: new S3Client({ region }), ddb: new DynamoDBClient({ region }) };
   try {

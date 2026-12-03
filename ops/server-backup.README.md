@@ -5,9 +5,11 @@ DynamoDB tables to a local directory. It is separate from `beatsaver-mirror.mjs`
 which archives upstream BeatSaver releases and cannot restore the application.
 
 **Not activated:** no live backup, restore or schedule has been installed by this
-change. Cookie's T9 drive was read-only when this was written. Wait for the owning
-Coordinator to confirm drive recovery and approve the first live run. Do not write
-to the underlying filesystem as a substitute for a missing mount.
+change. Derrick's destination is cookie's **internal hard drive**, at
+`~/aerobeat-backup`, outside `~/.dsh/projects`. Do not use T9 or any external SSD/USB
+drive. The owning Coordinator verifies the underlying mount and capacity and
+coordinates cookie access with chip before approving the first live run. Capacity
+matters more than speed. No drive repair or real execution is authorized here.
 
 ## Contents and exclusions
 
@@ -53,11 +55,11 @@ not environment or credential files). Database indexes/schema and TTL configurat
 come from the normal infrastructure provisioning, not the exported data.
 
 Snapshots contain private application data. Directories are created mode 0700 and
-files 0600; use a trusted access-controlled drive/NAS. This tool does not encrypt
+files 0600; keep the internal-disk destination access-controlled. This tool does not encrypt
 snapshots or manage retention. Each full run needs room for another complete copy;
 it does not deduplicate snapshots. Retention/removal is a separate operator action.
 
-## First live backup, only after drive recovery
+## First live backup, only after internal-disk verification
 
 Use Node 22+ and the repository's installed dependencies. Use the existing approved
 AWS profile; do not copy credentials into the backup root or command arguments.
@@ -74,25 +76,30 @@ copy: a later database record could refer to a blob not present in that snapshot
 Record the maintenance window outside the private data, then resume writers after
 the command finishes or fails.
 
-On cookie, confirm the expected recovered T9 mount is present and writable, and
-check free space before creating the backup directory. For the standard work-volume
-mount, the proposed root and command are:
+On cookie, the Coordinator must verify that the home directory and proposed
+`~/aerobeat-backup` resolve to the internal hard drive, not a symlink/bind mount to
+T9 or another external disk. Check capacity before creating the backup directory.
+Do not place the backup inside `~/.dsh/projects` or `/mnt/dsh-volume`.
 
 ```sh
-findmnt --target /mnt/dsh-volume
-# Inspect that this is the recovered external drive, not the root filesystem.
-df -h /mnt/dsh-volume
-mkdir -p /mnt/dsh-volume/backups/aerobeat-server
+findmnt --target "$HOME"
+lsblk -o NAME,TYPE,TRAN,SIZE,MOUNTPOINTS
+# Coordinator verifies the actual backing device is cookie's internal hard drive.
+df -h "$HOME"
+# Only after mount/capacity verification and authorization:
+mkdir -p "$HOME/aerobeat-backup"
+findmnt --target "$HOME/aerobeat-backup"
 AWS_PROFILE=aerobeat node ops/server-backup.mjs backup \
-  --root /mnt/dsh-volume/backups/aerobeat-server \
+  --root "$HOME/aerobeat-backup" \
   --bucket aerobeat-charts-843645575621 --prefix aerobeat- --region us-east-1
 ```
 
-Run from this vendor repository. The exact mount/root must be confirmed by the
-Coordinator; the command is not authorization to repair or remount a drive. A NAS
-migration changes only `--root` to its existing mounted directory. The CLI requires
-an existing absolute root and never creates a missing root, reducing accidental
-fallback writes when a destination is absent. Mount verification is still required.
+Run from this vendor repository on cookie. Omitting `--root` uses the same default,
+`~/aerobeat-backup`. The CLI requires that the directory already exists and never
+creates a missing root. It does not detect drive hardware or verify a mount for
+you; Coordinator verification remains required even with the default. `--root`
+remains configurable for a separately approved future destination such as a NAS,
+not permission to use an external SSD/USB drive now.
 
 Success prints the completed snapshot path and exits 0. Its `manifest.json` gives
 start/end time, object count, per-table exported counts and excluded-row counts.
@@ -149,7 +156,7 @@ snapshot; recreate empty targets instead.
 
    ```sh
    AWS_PROFILE=aerobeat node ops/server-backup.mjs restore \
-     --snapshot /mnt/dsh-volume/backups/aerobeat-server/COMPLETED-SNAPSHOT \
+     --snapshot "$HOME/aerobeat-backup/COMPLETED-SNAPSHOT" \
      --bucket YOUR-UNIQUE-RECOVERY-BUCKET --prefix recovery-aerobeat- \
      --region us-east-1 --confirm-restore
    ```

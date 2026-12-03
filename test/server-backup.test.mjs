@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -53,6 +53,20 @@ async function scratch(t) {
   const root = await mkdtemp(join(tmpdir(), 'aerobeat-backup-'));
   t.after(() => rm(root, { recursive: true, force: true })); return root;
 }
+
+test('default root is existing ~/aerobeat-backup, never the project/work-volume path', async (t) => {
+  const home = await scratch(t), previousHome = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    await assert.rejects(backup({ bucket: 'source', ...stores() }), /ENOENT/);
+    const root = join(home, 'aerobeat-backup'); await mkdir(root);
+    const snapshot = await backup({ bucket: 'source', ...stores() });
+    assert.ok(snapshot.startsWith(root + '/'));
+    assert.ok(!(await readdir(home)).includes('.dsh'));
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+  }
+});
 
 test('paginated backup excludes credentials; restores exact bytes/raw DynamoDB values and reruns safely', async (t) => {
   const root = await scratch(t), fake = stores();
