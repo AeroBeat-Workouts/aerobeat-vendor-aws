@@ -13,7 +13,7 @@ under the AeroBeat Coordinator, with scripts for the mechanical work. Plan:
 | `node ops/curation/themes.mjs [days]` | Upcoming US holidays (Nager.Date), observances, and film/game/album/book release dates from Wikidata (CC0, free for commercial use, no key). Takes about a minute. |
 | `AWS_PROFILE=aerobeat node ops/curation/watchdog.mjs` | Buffer days and stuck playlists. Exit 0 ok, 1 warn, 2 alert, 3 emergency. |
 | `POST /v1/admin/playlists` | Save a draft `{id, title, theme, songs:[{provider,mapId}]}`. |
-| `POST /v1/admin/playlists/:id/check` | Mechanical checks (charts, audio, explicit, repeats, length, artists, BPM order). Stored on the playlist. |
+| `POST /v1/admin/playlists/:id/check` | Mechanical checks (charts, audio, explicit, repeats, length, artists, BPM spread, NPS curve). Stored on the playlist. |
 | `POST /v1/admin/playlists/:id/status` | `{to, reason?, evidence?, date?}`. |
 | `GET /v1/admin/calendar`, `GET /v1/admin/playlists` | Buffer and all playlists with their logs. |
 

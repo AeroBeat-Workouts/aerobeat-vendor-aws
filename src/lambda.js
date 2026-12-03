@@ -12,6 +12,7 @@
 // CONVERTER_VERSION, CONVERTER_PROFILE.
 
 import { gzipSync } from "node:zlib";
+import { fetchSongInfo } from "./song-info.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher } from "./launcher.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
@@ -95,22 +96,8 @@ async function init() {
     countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued" && (i.priority ?? 0) >= 1).length,
   }) : null;
   const meta = /** @type {any} */ (stores);
-  // Song metadata for taste matching (BeatSaver tags, BPM, song author); cached by the API.
-  /** @param {string} song */
-  const fetchSongInfo = async (song) => {
-    const [provider, id] = song.split(":");
-    if (provider !== "beatsaver") return null;
-    const r = await fetch(`https://api.beatsaver.com/maps/id/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(4000) });
-    if (!r.ok) return null;
-    const d = /** @type {any} */ (await r.json());
-    // Audio is available when the map's current version archive is still downloadable.
-    const url = d.versions?.[0]?.downloadURL;
-    // The CDN answers HEAD with 404; a one-byte ranged GET is the reliable probe.
-    const head = url ? await fetch(url, { headers: { range: "bytes=0-0" }, signal: AbortSignal.timeout(4000) }).catch(() => null) : null;
-    await head?.body?.cancel().catch(() => {});
-    return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
-      seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available: Boolean(head?.ok) };
-  };
+  // Provider song metadata (including selected Standard Expert/Hard NPS) is
+  // supplied by fetchSongInfo below; playlist checks use a fresh lookup.
   // Capture files go straight between the game and S3 through short-lived presigned URLs.
   const { S3Client, PutObjectCommand, GetObjectCommand } = await import("@aws-sdk/client-s3");
   const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
