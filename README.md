@@ -113,7 +113,9 @@ the 14 AWS-emulator contract cases are skipped when the emulators are unavailabl
 These checks do not prove a live DynamoDB transaction. The existing deploy policy
 already grants `dynamodb:UpdateItem` on
 project tables, which covers these transactional updates; no IAM expansion or
-new table is needed. Validation uses a local matching Lambda build, never a deploy.
+new table is needed. The existing `ops/deploy.sh` esbuild invocation and
+`node --check dist/lambda/index.mjs` pass against the matching local service and
+real sibling providers. This is a local build, not installed acceptance.
 Production mutation, account actions and notice delivery are outside this change.
 
 ## Notification email
