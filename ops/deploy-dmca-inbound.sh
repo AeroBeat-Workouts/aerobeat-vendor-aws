@@ -48,7 +48,7 @@ exists() {
 check_active() {
   $AWS ses describe-active-receipt-rule-set --output json | node -e '
     let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{
-      const r=JSON.parse(s), name=process.argv[1], active=r.Metadata?.Name;
+      const r=JSON.parse(s.trim()||"{}"), name=process.argv[1], active=r.Metadata?.Name;
       if(active && active!==name){console.error("Foreign active SES rule set: owner review required; no activation override.");process.exit(1);}
       const rules=r.Rules??[];
       if(!Array.isArray(rules))process.exit(1);
