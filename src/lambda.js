@@ -57,8 +57,10 @@ async function init() {
     ? JSON.parse((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.STRIPE_SECRET_ARN }))).SecretString ?? "{}")
     : null;
   const unavailable = async () => { throw Object.assign(new Error("generation runs on GPU workers"), { code: "compute_unavailable" }); };
+  const sharedSongAudio = env.SHARED_SONG_AUDIO === "true";
   const pipeline = createPipeline({
     ...stores,
+    sharedSongAudio,
     compute: { run: unavailable, capacity: async () => ({ available: false, devices: 0 }), weightsHash: async () => String(env.STABLE_WEIGHTS) },
     providers: {
       // Allow transient recovery at 8s per attempt, but share a 20s deadline
@@ -148,7 +150,7 @@ async function init() {
     score: async (a) => { const r = await meta.ratings.get(a); return r ? ratingView(r).score : null; },
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
   // My Music: library files go browser <-> S3 through the same presigned URLs as captures.
-  const music = meta.social ? createMusic({ social: meta.social, blobs: stores.blobs, files: captures, pipeline, picks: meta.picks, settings: meta.settings,
+  const music = meta.social ? createMusic({ sharedSongAudio, social: meta.social, blobs: stores.blobs, files: captures, pipeline, picks: meta.picks, settings: meta.settings,
     takedowns: stores.takedowns, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,

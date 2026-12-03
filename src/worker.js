@@ -47,6 +47,7 @@ if (env.CONVERTER_VERSION && converterVersion !== env.CONVERTER_VERSION) log(`co
 
 const pipeline = createPipeline({
   ...stores,
+  sharedSongAudio: env.SHARED_SONG_AUDIO === "true",
   compute,
   providers: { beatsaver: createBeatSaverProvider(), youtube: createRelayYouTubeProvider({ blobs: stores.blobs }), upload: createLibraryUploadProvider({ blobs: stores.blobs }) },
   gate: createAeroBeatGate({ vendorRepoPath: String(env.VENDOR_REPO) }),
