@@ -38,6 +38,8 @@ for (const type of Object.keys(detailTypes)) {
 
 test("deployment rule uses documented mail.source and configuration-set, not guessed sender tag", async () => {
   const deploy = await readFile(new URL("../ops/deploy-ses-events.sh", import.meta.url), "utf8");
+  // First-install SES responses can omit EventDestinations; coalesce before filtering.
+  assert.ok(deploy.includes("length((EventDestinations || \\`[]\\`)[?Name=='$DESTINATION'])"));
   const pattern = JSON.parse(deploy.match(/^PATTERN='([^']+)'$/m)[1]);
   assert.deepEqual(pattern, {
     source: ["aws.ses"], "detail-type": Object.values(detailTypes),

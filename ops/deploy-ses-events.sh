@@ -99,7 +99,7 @@ const r=JSON.parse(s); if(r.FailedEntryCount!==0) { console.error("EventBridge t
 $AWS sesv2 get-configuration-set --configuration-set-name "$CONFIG" >/dev/null
 DEST="{\"Enabled\":true,\"MatchingEventTypes\":[\"DELIVERY\",\"BOUNCE\",\"COMPLAINT\"],\"EventBridgeDestination\":{\"EventBusArn\":\"$BUS_ARN\"}}"
 DEST_EXISTS="$($AWS sesv2 get-configuration-set-event-destinations --configuration-set-name "$CONFIG" \
-  --query "length(EventDestinations[?Name=='$DESTINATION'])" --output text)"
+  --query "length((EventDestinations || \`[]\`)[?Name=='$DESTINATION'])" --output text)"
 case "$DEST_EXISTS" in
   0) $AWS sesv2 create-configuration-set-event-destination --configuration-set-name "$CONFIG" \
        --event-destination-name "$DESTINATION" --event-destination "$DEST" ;;
