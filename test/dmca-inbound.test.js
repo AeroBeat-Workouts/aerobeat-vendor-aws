@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { suite, test } from "../scripts/run-tests.js";
 import { GetSuppressedDestinationCommand, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { createDmcaInboundQuery } from "../ops/query-dmca-inbound.mjs";
+import { createDmcaInboundQuery, createDmcaWatchQuery } from "../ops/query-dmca-inbound.mjs";
 import { readFile } from "node:fs/promises";
 import { createDmcaInbound, createGoogleSetupRelay, incomingMetadata, INBOUND_ADDRESS, GOOGLE_SETUP_SENDER, SETUP_RECIPIENT } from "../src/dmca-inbound.js";
 const at = "2026-12-03T20:00:00.000Z";
@@ -159,6 +159,44 @@ test("watchdog query is bounded Query-only with a safe projection and opaque pag
     await assert.rejects(query(invalid));
   }
   assert.equal(commands.length, 2, "invalid requests cannot reach any store");
+});
+
+test("unified watch queries only received web-notice metadata and inbound ID/time", async () => {
+  const commands = [], metadata = incomingMetadata(ses());
+  const webKey = { pk: "dmca", sk: "notice#n-synthetic" };
+  const query = createDmcaWatchQuery({ doc: { async send(command) {
+    commands.push(command); assert.ok(command instanceof QueryCommand);
+    if (command.input.ExpressionAttributeValues[":pk"] === "dmca-inbound") return { Items: [{ d: metadata }] };
+    return { Items: [
+      { d: { id: "n-synthetic", status: "received", receivedAt: at, claimant: { contact: "PRIVATE_SYNTHETIC_CONTACT" }, work: original } },
+      { d: { id: "n-reviewed", status: "restored", receivedAt: at } },
+    ], LastEvaluatedKey: webKey };
+  } } });
+  const result = await query({ limit: 2 });
+  assert.deepEqual(result.inbound, { items: [metadata], nextCursor: null });
+  assert.deepEqual(result.webQueue.items, [{ id: "n-synthetic", status: "received", receivedAt: at }]);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE|claimant|VERIFICATION|work/);
+  const web = commands[1].input;
+  assert.equal(web.TableName, "aerobeat-social");
+  assert.equal(web.KeyConditionExpression, "#pk = :pk AND begins_with(#sk, :prefix)");
+  assert.equal(web.FilterExpression, "#d.#status = :received");
+  assert.deepEqual(web.ExpressionAttributeValues, { ":pk": "dmca", ":prefix": "notice#", ":received": "received" });
+  assert.equal(web.ProjectionExpression, "#d.#id, #d.#status, #d.#at", "provider receives only metadata projection");
+  await query({ webCursor: result.webQueue.nextCursor, limit: 2 });
+  assert.deepEqual(commands[3].input.ExclusiveStartKey, webKey);
+  await assert.rejects(query({ webCursor: Buffer.from(JSON.stringify({ pk: "dmca", sk: "swap#2026-12-03" })).toString("base64url") }));
+  assert.equal(commands.length, 4, "foreign key rejected before either query");
+});
+
+test("filtered empty web page preserves pagination; unfiltered statuses are never output", async () => {
+  const key = { pk: "dmca", sk: "notice#n-filtered" };
+  const query = createDmcaWatchQuery({ doc: { async send(command) {
+    return command.input.ExpressionAttributeValues[":pk"] === "dmca" ? { Items: [], LastEvaluatedKey: key } : {};
+  } } });
+  const result = await query();
+  assert.deepEqual(result.inbound, { items: [], nextCursor: null });
+  assert.deepEqual(result.webQueue.items, []);
+  assert.ok(result.webQueue.nextCursor, "Dynamo filter applies after evaluated page limit; empty is not end");
 });
 
 test("deployment keeps root MX untouched and metadata Lambda before setup-only SNS body action", async () => {

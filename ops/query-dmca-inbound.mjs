@@ -14,10 +14,15 @@ const safeKey = key => key && typeof key === 'object' && !Array.isArray(key)
   && typeof key.sk === 'string' && canonicalTime(key.sk.slice(0, 24))
   && key.sk[24] === '#' && ID.test(key.sk.slice(25));
 
-function decodeCursor(cursor) {
+const NOTICE_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
+const safeWebKey = key => key && typeof key === 'object' && !Array.isArray(key)
+  && Object.keys(key).sort().join(',') === 'pk,sk' && key.pk === 'dmca'
+  && typeof key.sk === 'string' && key.sk.startsWith('notice#') && NOTICE_ID.test(key.sk.slice(7));
+
+function decodeCursor(cursor, validate = safeKey) {
   if (typeof cursor !== 'string' || cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw new Error('Invalid cursor');
   const key = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-  if (!safeKey(key) || Buffer.from(JSON.stringify(key)).toString('base64url') !== cursor) throw new Error('Invalid cursor');
+  if (!validate(key) || Buffer.from(JSON.stringify(key)).toString('base64url') !== cursor) throw new Error('Invalid cursor');
   return key;
 }
 
@@ -65,10 +70,45 @@ export function createDmcaInboundQuery({ doc }) {
   };
 }
 
+/** One CLI, two metadata-only queues. No state files, writes or admin token.
+ * id is the existing project notice d.id, not claimant identity. */
+export function createDmcaWatchQuery({ doc }) {
+  const inboundQuery = createDmcaInboundQuery({ doc });
+  return async ({ since, limit = 50, cursor, webCursor } = {}) => {
+    const key = webCursor === undefined ? undefined : decodeCursor(webCursor, safeWebKey);
+    const inbound = await inboundQuery({ since, limit, cursor });
+    const result = await doc.send(new QueryCommand({
+      TableName: 'aerobeat-social',
+      KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :prefix)',
+      FilterExpression: '#d.#status = :received',
+      ExpressionAttributeNames: { '#pk': 'pk', '#sk': 'sk', '#d': 'd', '#id': 'id', '#status': 'status', '#at': 'receivedAt' },
+      ExpressionAttributeValues: { ':pk': 'dmca', ':prefix': 'notice#', ':received': 'received' },
+      // Project nested fields at the provider: never retrieve claimant/work/body data.
+      ProjectionExpression: '#d.#id, #d.#status, #d.#at',
+      ConsistentRead: true, Limit: limit, ScanIndexForward: true,
+      ...(key ? { ExclusiveStartKey: key } : {}),
+    }));
+    if (result.Items !== undefined && !Array.isArray(result.Items)) throw new Error('Invalid response');
+    const rows = result.Items ?? [];
+    if (rows.length > limit) throw new Error('Invalid response');
+    const items = rows.filter(row => row?.d?.status === 'received').map(({ d }) => {
+      if (typeof d.id !== 'string' || !NOTICE_ID.test(d.id) || !canonicalTime(d.receivedAt)) throw new Error('Invalid metadata');
+      return { id: d.id, status: 'received', receivedAt: d.receivedAt };
+    });
+    let nextCursor = null;
+    if (result.LastEvaluatedKey && Object.keys(result.LastEvaluatedKey).length) {
+      if (!safeWebKey(result.LastEvaluatedKey)) throw new Error('Invalid response cursor');
+      const { pk, sk } = result.LastEvaluatedKey;
+      nextCursor = Buffer.from(JSON.stringify({ pk, sk })).toString('base64url');
+    }
+    return { inbound, webQueue: { items, nextCursor } };
+  };
+}
+
 async function main(args) {
   const options = {};
   for (let i = 0; i < args.length; i += 2) {
-    const name = new Map([['--since', 'since'], ['--limit', 'limit'], ['--cursor', 'cursor']]).get(args[i]);
+    const name = new Map([['--since', 'since'], ['--limit', 'limit'], ['--cursor', 'cursor'], ['--web-cursor', 'webCursor']]).get(args[i]);
     if (!name || options[name] !== undefined || args[i + 1] === undefined) throw new Error('Invalid arguments');
     options[name] = args[i + 1];
   }
@@ -79,7 +119,7 @@ async function main(args) {
   const { DynamoDBClient } = await import('@aws-sdk/client-dynamodb');
   const { DynamoDBDocumentClient } = await import('@aws-sdk/lib-dynamodb');
   const doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'us-east-1' }));
-  const result = await createDmcaInboundQuery({ doc })(options);
+  const result = await createDmcaWatchQuery({ doc })(options);
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 

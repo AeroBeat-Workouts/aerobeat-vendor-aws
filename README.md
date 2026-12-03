@@ -335,17 +335,30 @@ script alone is not a running watcher or a new mailbox/service framework.
 
 ### Read-only watchdog seam
 
-`ops/query-dmca-inbound.mjs` performs exactly one bounded, consistent DynamoDB
-Query and prints only `{items:[{incomingId,receivedAt}],nextCursor}`. No Scan,
-writes, legal actions, sender/header/body data or shared admin mutation token.
-Use `--limit`1–100 (default50), optional timezone-qualified `--since`, then the
-opaque `--cursor` to drain subsequent pages until `nextCursor:null`. A cursor is
-only page continuation, not a subscription for future mail. For the small inbox's
-reliable 15-minute poll, start each poll without a cursor, drain all pages and
-compare `incomingId` against the watcher’s known IDs. That also finds delayed
-receipts; do not advance a timestamp-only watermark and silently miss old retries.
-Parent/Coordinator own scheduling and ID deduplication; this source starts no
-timer or agent.
+`ops/query-dmca-inbound.mjs` is the single CLI for both queues. Each call makes
+two bounded, consistent DynamoDB Queries and prints:
+
+```json
+{"inbound":{"items":[{"incomingId":"<64hex>","receivedAt":"<ISO UTC>"}],"nextCursor":null},"webQueue":{"items":[{"id":"<project notice ID>","status":"received","receivedAt":"<ISO UTC>"}],"nextCursor":null}}
+```
+
+Web rows come only from `dmca` keys beginning `notice#`, filtered to
+`status=received`. `id` is the existing project notice ID (`d.id`), not claimant
+identity. The provider projection requests only `d.id`, `d.status`, `d.receivedAt`:
+claimant contacts, work descriptions and bodies are never retrieved. Inbound
+rows remain only opaque ID/time. No Scan, writes, legal actions or admin token.
+
+`--limit` is 1–100 per queue (default 50). `--since` restricts only inbound time.
+Continue inbound pages with `--cursor`; continue web pages with `--web-cursor`.
+Drain each independently until its cursor is null; an empty filtered web page
+can still have a next cursor. Each call reads both queues, so ignore repeats from
+an already-drained queue while paging the other. Cursors are page continuation,
+not subscriptions. Every 15-minute poll starts fresh and drains both queues;
+compare namespaced IDs (`inbound:<incomingId>` / `web:<id>`) against known IDs.
+This also finds delayed receipts instead of losing them behind a timestamp-only
+watermark. The parent persists only seen IDs across restarts; no `--state` file
+feature is added here. Parent/Coordinator own the timer, ID deduplication and
+phone relay; this source starts no timer or agent.
 
 ```sh
 AWS_PROFILE=aerobeat-inbox-readonly node ops/query-dmca-inbound.mjs --since 2026-12-03T20:00:00.000Z --limit 50
@@ -353,9 +366,9 @@ AWS_PROFILE=aerobeat-inbox-readonly node ops/query-dmca-inbound.mjs --since 2026
 
 The watchdog identity needs only `dynamodb:Query` on
 `arn:aws:dynamodb:us-east-1:<account>:table/aerobeat-social`, restricted with
-`ForAllValues:StringEquals:{"dynamodb:LeadingKeys":["dmca-inbound"]}`. It needs
-no SES, SNS, mailbox, other-partition, Scan or mutation access. Output and cursor
-contain only safe hashed IDs/timestamps. A source-only test cannot establish a
+`ForAllValues:StringEquals:{"dynamodb:LeadingKeys":["dmca-inbound","dmca"]}`. It needs
+no SES, SNS, mailbox, other-partition, Scan or mutation access. Output contains
+only project IDs/status/timestamps and safe pagination keys. A source-only test cannot establish a
 working Gmail filter, DNS, SES receipt rule or staffed response process.
 
 ## Copyright-notice rehearsal
