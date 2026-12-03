@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { stageContext } from './build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const modelPath = process.env.AEROBEAT_RECORDING_MODEL_PATH ?? resolve(here, '../../../.form-recording-host/dist-integration/assets/mediapipe/pose_landmarker_lite.task');
+const modelPath = process.env.WORKOUT_POSE_MODEL ?? resolve(here, '../../../.form-recording-host/dist-integration/assets/mediapipe/pose_landmarker_lite.task');
 const directory = await mkdtemp(join(tmpdir(), 'aerobeat-image-staging-test-'));
 const serviceDir = join(directory, 'service');
 const vendorDir = join(directory, 'vendor');

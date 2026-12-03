@@ -24,8 +24,8 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     HOME=/tmp MPLCONFIGDIR=/tmp/matplotlib \
     OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 \
-    AEROBEAT_RECORDING_PYTHON=/opt/venv/bin/python \
-    AEROBEAT_RECORDING_MODEL_PATH=/opt/aerobeat/models/pose_landmarker_lite.task
+    WORKOUT_POSE_PYTHON=/opt/venv/bin/python \
+    WORKOUT_POSE_MODEL=/opt/aerobeat/models/pose_landmarker_lite.task
 WORKDIR /app/aerobeat-vendor-aws
 USER 10001:10001
 ENTRYPOINT ["node", "/app/aerobeat-vendor-aws/src/recording-worker.js"]

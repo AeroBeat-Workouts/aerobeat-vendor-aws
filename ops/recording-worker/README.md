@@ -34,7 +34,7 @@ It never copies whole repositories, root `node_modules`, root package file-depen
 
 The model must have SHA-256 `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a` (actual existing asset5,777,746bytes). Both staging and image build check it; nothing downloads a replacement. The official Google Pose Landmarker Lite float16/1 model card declares Apache2.0: https://developers.google.com/static/ml-kit/images/vision/pose-detection/pose_model_card.pdf .
 
-The image uses UID/GID10001, `/tmp` for scratch, `HOME=/tmp` and `MPLCONFIGDIR=/tmp/matplotlib`. Defaults exposed for application composition are `AEROBEAT_RECORDING_PYTHON=/opt/venv/bin/python` and `AEROBEAT_RECORDING_MODEL_PATH=/opt/aerobeat/models/pose_landmarker_lite.task`. These are paths, not credentials. Application storage/environment flags remain owned by the entrypoint author.
+The image uses UID/GID10001, `/tmp` for scratch, `HOME=/tmp` and `MPLCONFIGDIR=/tmp/matplotlib`. Defaults exposed for application composition are `WORKOUT_POSE_PYTHON=/opt/venv/bin/python` and `WORKOUT_POSE_MODEL=/opt/aerobeat/models/pose_landmarker_lite.task`. These are paths, not credentials. Application storage/environment flags remain owned by the entrypoint author.
 
 ## Application entrypoint and storage handoff
 
@@ -44,9 +44,17 @@ Image layout is `/app/aerobeat-vendor-aws` and `/app/aerobeat-bsgen-service`. Th
 node /app/aerobeat-vendor-aws/src/recording-worker.js
 ```
 
-The parent owns that CLI and `createWorkoutRecordingProcessor({store,media,analyzer})` from `/app/aerobeat-bsgen-service/src/domain/workout-recording-processor.js`. The processor's assigned input is `process({athleteId,sessionId,deviceId})`. These identifiers must resolve the athlete-owned finalized recording through injected metadata/media stores; a job must not substitute arbitrary browser poses or user-provided object paths for that recording. Parent wires processing outside the HTTP finalization request.
+The parent owns that CLI and `createWorkoutRecordingProcessor({store,media,analyzer,withLocalVideo,now})` from `/app/aerobeat-bsgen-service/src/domain/workout-recording-processor.js`. The processor is now present in the parent integration source. Its finalization input is `process({athleteId,sessionId,deviceId})`; `withLocalVideo(key, async path => result)` downloads the authoritative private media into temporary local storage, calls the analyzer and removes the file afterward. The processor also passes the recording's `maxBytes` bound to that adapter. Job identifiers resolve the athlete-owned finalized recording through injected stores; no movement data or object key comes from the manifest. Processing remains outside HTTP finalization.
 
-**The CLI argument/stdin manifest syntax and actual AWS storage environment names are not yet supplied.** This package does not invent them, provide a fake worker, configure tables/buckets/credentials, create infrastructure or claim a recording job ran. Until the real entrypoint and processor arrive, the build prints `applicationSourcesPresent:false`; that image supports the independent CPU smoke only. Running its default entrypoint will fail because the application file is absent. After the parent provides the real CLI/store/media contract, rebuild from the integrated source roots and test one actual job separately. Merely seeing both source files does not prove a job works.
+Parent's assigned CLI contract is `--manifest /private/job.json`, or the same JSON on standard input:
+
+```json
+{"schemaVersion":1,"athleteId":"<athlete>","sessionId":"<session>","deviceId":"<device>"}
+```
+
+Required runtime storage configuration is `BUCKET`; the image supplies default `WORKOUT_POSE_PYTHON` and `WORKOUT_POSE_MODEL` paths above. `WORKOUT_RECORDING_STATE_PREFIX` is optional, with its default owned by the storage adapter/CLI. Do not bake a bucket, credentials, private job manifest or media into the image. Parent's final vendor source root will be `.backend2-vendor-integrated`, with `src/recording-worker.js` and `src/workout-recording-storage.js` supplied there.
+
+**The CLI/bootstrap and storage integration are not yet tested here.** This package does not provide a fake worker, configure buckets/credentials, create infrastructure or claim a recording job ran. While the entrypoint remains absent the build reports `applicationSourcesPresent:false`; that image supports only the independent CPU smoke, and its default command fails for the missing application file. Rebuild from the final integrated service/vendor roots and test one real job separately once the parent supplies those files. Merely seeing both source files does not prove a job works.
 
 ## Checks and evidence boundaries
 
@@ -62,7 +70,9 @@ Passing this check proves a containerized CPU **negative-video boundary**, not p
 
 ## Local build results
 
-Actual local Docker29.1.3 build and offline/nonroot/read-only smoke passed on linux/amd64. Image `aerobeat-recording-worker:review-7vlh3`, ID `sha256:dd81b73e6d079d63debc38fccf8136e54328e009cc1f4a081290419d6345db4f`. Docker image listing reports1.56GB local size, below5GiB. Its separate image-inspect Size field reports401,221,745bytes; use the larger listing value for the artifact budget. Other architectures are not tested. Initial source used the committed analysis service worktree at1e2fc9649ae4df2a4bdb30825227c48bd6c944a3 because the parent integration service did not yet contain the analyzer/processor. Application entrypoint/processor were absent and explicitly reported; this is a smoke-capable runtime image, not a completed recording job.
+Latest interface-aligned build: `aerobeat-recording-worker:review-7vlh3` now points to `sha256:fd2d5d95abdd1e1ad566c967507408b531711708d9f33b60a70edce1c960a7c4` (linux/amd64,1.56GB local listing). It uses the actual `.backend2-integration` service working tree (HEAD50fed314939bf7fa9408da8106989c4bcc79b459 plus the parent's uncommitted recording changes), including the real processor and its import closure. The processor export imports successfully inside the offline/read-only container; no job is invoked. The image exposes the assigned `WORKOUT_POSE_PYTHON`/`WORKOUT_POSE_MODEL` defaults, and actual CPU MP4 CLI+Node smoke passed again with10 decoded/5 inferred frames, honest no-pose/null results, no truncation. Entrypoint/storage bootstrap remains pending, so `applicationSourcesPresent:false` is still correct. The following initial-build record is historical.
+
+Initial local Docker29.1.3 build and offline/nonroot/read-only smoke passed on linux/amd64. Image `aerobeat-recording-worker:review-7vlh3`, ID `sha256:dd81b73e6d079d63debc38fccf8136e54328e009cc1f4a081290419d6345db4f`. Docker image listing reports1.56GB local size, below5GiB. Its separate image-inspect Size field reports401,221,745bytes; use the larger listing value for the artifact budget. Other architectures are not tested. Initial source used the committed analysis service worktree at1e2fc9649ae4df2a4bdb30825227c48bd6c944a3 because the parent integration service did not yet contain the analyzer/processor. Application entrypoint/processor were absent and explicitly reported; this is a smoke-capable runtime image, not a completed recording job.
 
 Actual versions: Python3.12.16, Node22.23.5, MediaPipe0.10.32, OpenCV4.12.0, NumPy2.2.6, ffmpeg/ffprobe5.1.9. The silent generated MP4 passed ffprobe checks; actual Python CLI and Node wrapper each decoded10 frames/inferred5 at0–0.8s, returned honest no-pose/null results with no truncation. Direct loop times0.071s/0.062s exclude cold initialization and are not workout throughput. No container remained running.
 

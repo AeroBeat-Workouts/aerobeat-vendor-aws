@@ -52,7 +52,7 @@ def main():
                 "mediapipe": mp.__version__, "numpy": np.__version__,
                 "ffmpeg": run(["ffmpeg", "-version"]).splitlines()[0],
                 "ffprobe": run(["ffprobe", "-version"]).splitlines()[0]}
-    model = Path(os.environ.get("AEROBEAT_RECORDING_MODEL_PATH", "/opt/aerobeat/models/pose_landmarker_lite.task"))
+    model = Path(os.environ.get("WORKOUT_POSE_MODEL", "/opt/aerobeat/models/pose_landmarker_lite.task"))
     require(hashlib.sha256(model.read_bytes()).hexdigest() == MODEL_SHA256, "model SHA256 mismatch")
     with tempfile.TemporaryDirectory(prefix="aerobeat-recording-smoke-") as directory:
         video = Path(directory) / "silent-blank.mp4"
