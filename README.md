@@ -89,6 +89,33 @@ used 170/169/132); either tempo order passes the NPS curve, with independent BPM
 spread retained. Full `npm test` passes locally; unavailable AWS emulators are skipped
 by the existing runner. No installed/deployed acceptance or public data change is claimed.
 
+## Controlled playlist replacement (isolated review)
+
+`createDynamoMetaStores().playlistStore.atomicReplace({candidate, original,
+scheduled, archived, date})` accepts the service's preflight snapshots and their
+new status/audit copies. The service validates the future same-date association,
+the candidate's own reviews and Derrick approval before calling it.
+
+The adapter sends one native DynamoDB transaction updating the two existing
+`playlist#…` rows and `daily#<date>`. It schedules the candidate, archives the
+original with `replacedBy`, appends both audit entries and repoints the calendar.
+It does not replace whole rows. Songs, checks and unrelated attributes remain
+untouched. Conditions compare the preflight snapshots (including absent optional
+review fields), require the original's scheduled date and the candidate's
+Derrick-pending association/date, and require the calendar still point to the original.
+A concurrent edit or missing row rejects the entire operation with no sequential
+fallback. Conditional conflicts return `invalid_request`; other AWS errors propagate.
+
+`node scripts/run-tests.js all playlist-revisions.test.js` tests the actual AWS
+command with a mocked document client and the real SDK serializer with a mocked
+HTTP handler. All 21 focused cases and all 51 `npm test` cases pass locally;
+the 14 AWS-emulator contract cases are skipped when the emulators are unavailable.
+These checks do not prove a live DynamoDB transaction. The existing deploy policy
+already grants `dynamodb:UpdateItem` on
+project tables, which covers these transactional updates; no IAM expansion or
+new table is needed. Validation uses a local matching Lambda build, never a deploy.
+Production mutation, account actions and notice delivery are outside this change.
+
 ## Notification email
 
 `src/ses-email.js` supplies the service's SESv2 sender. It uses
