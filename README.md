@@ -149,6 +149,22 @@ and cleans its owned rows. Mailbox arrival/appearance still needs inbox review.
 `{messageId: string}` for SES acceptance, never a delivered status. The service
 creates a protected `social.get/put("notifydelivery", notificationId)` receipt
 before sending; events cannot create a receipt for an unknown notification.
+`transactional({...message, copyright: {noticeId, kind: "notice" | "counter_notice"}})`
+returns `notificationId`. The base receipt stores that copyright reference, not
+contacts or message bodies.
+
+`recordEmailEvent({notificationId, messageId, type: "Delivery" | "Bounce" | "Complaint", at})`
+returns `{recorded: boolean}`. Events are durable separate rows in `notifydelivery`
+with keys `notificationId#Type#messageId`; the base receipt stays at
+`notificationId`. `emailDelivery(notificationId)` aggregates those rows. An event
+can safely arrive before send acceptance is recorded. A send response's message ID
+alone is never interpreted as a Delivery event.
+
+Copyright email requires **both** `notify.dmca.email.enabled=true` and
+`notify.dmca.email.deliveryEventsReady=true`, plus the existing
+`notify.postalAddress` requirement. Only an authorized operator may enable these
+after the receiver is deployed. The global social-email and SMS flags remain
+unchanged; neither narrow flag enables those channels.
 
 Sender acceptance is not proof of delivery. `ops/deploy-ses-events.sh` connects the
 existing `aerobeat-notifications` configuration set to the **default EventBridge
