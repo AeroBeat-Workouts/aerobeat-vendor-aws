@@ -17,6 +17,20 @@ Transient YouTube audio lives under `transient-audio/`. In production, add an S3
 lifecycle rule that expires that prefix after 1 day, as a backstop to the service's
 own sweeper.
 
+## Account achievements (source integration, not deployment)
+
+The social adapter supplies `putIfAbsent(pk, sk, data)`: a native conditional
+DynamoDB put that returns false only for an existing item, preserving its original
+server date. Lambda composes `createAchievements` against this store. Durable
+completion rows use an athlete-specific achievements partition, separate from
+Friends data, and contain only the completion date (the stable run ID is hashed
+into the item key). Free/Pro awards and UTC windows live in the service domain;
+current paid/admin equipment permission remains distinct from earned ownership.
+See the service README and `.plans/2026-12-03-achievements-api.md` for the API body
+and integration responsibilities. `test/achievement-store.test.js` checks SDK
+command construction and failure handling without real AWS. Deployment and live
+Dynamo acceptance remain with the bsgen Lead; no new infrastructure is required.
+
 ## Tests
 
 `npm test` runs the seam contract against both the service's local stores and these

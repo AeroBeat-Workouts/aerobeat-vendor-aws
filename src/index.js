@@ -664,6 +664,11 @@ export function createDynamoSocialStore({ table, doc }) {
     // removes them eventually, and reads ignore expired ones meanwhile).
     /** @param {string} pk @param {string} sk @param {any} d @param {number} [exp] */
     async put(pk, sk, d, exp) { await doc.send(new PutCommand({ TableName: table, Item: { pk, sk, d, ...(exp ? { exp } : {}) } })); },
+    /** Atomic first-write-wins insert for retry-stable account completions. */
+    async putIfAbsent(pk, sk, d) {
+      try { await doc.send(new PutCommand({ TableName: table, Item: { pk, sk, d }, ConditionExpression: "attribute_not_exists(pk)" })); return true; }
+      catch (e) { if (/** @type {any} */ (e).name === "ConditionalCheckFailedException") return false; throw e; }
+    },
     /** @param {string} pk @param {string} sk */
     async get(pk, sk) { const i = (await doc.send(new GetCommand({ TableName: table, Key: { pk, sk }, ConsistentRead: true }))).Item; return i && (!i.exp || i.exp * 1000 > Date.now()) ? i.d : null; },
     /** @param {string} pk @param {string} sk */
