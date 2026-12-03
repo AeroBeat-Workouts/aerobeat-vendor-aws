@@ -40,6 +40,12 @@ const checkpoint = new URL(`../.tmp/dmca-owned-${nonce}.json`, import.meta.url);
 const state = { nonce, accounts: [], songs: [], notices: [], deliveries: [], rows: [], blobs: [], cleanup: [] };
 const result = { caseId: `dmca-${nonce}`, assertions: [], cleanup: [], historicalFixture: '2026-11-16 receipt; Dec1-Dec7 window; NOT ten elapsed production days' };
 let doc, s3, cognito, secret, sdk, bucket, admin, helper, owner, reviewer;
+let phase = 'initialization';
+function safeErrorClass(error) {
+  const allowed = ['Error', 'TypeError', 'AssertionError', 'AbortError', 'TimeoutError', 'ConditionalCheckFailedException',
+    'ValidationException', 'AccessDeniedException', 'ResourceNotFoundException', 'CredentialsProviderError', 'NoSuchKey', 'NotFound', 'UserNotFoundException'];
+  return allowed.includes(error?.name) ? error.name : 'OtherError';
+}
 const hash = b => createHash('sha256').update(b).digest('hex');
 const reason = 'SYNTHETIC OWNED DMCA acceptance; no real claim';
 const email = role => `success+dmca${nonce}${role}@simulator.amazonses.com`;
@@ -55,10 +61,11 @@ async function save() {
 function check(ok, label, detail) {
   result.assertions.push({ assertion: label, pass: Boolean(ok), ...(detail === undefined ? {} : { detail }) });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`);
-  if (!ok) throw new Error('AssertionFailed');
+  if (!ok) { const error = new Error('AssertionFailed'); error.name = 'AssertionError'; throw error; }
 }
 async function api(token, method, path, body, expected = 200, label) {
   label ??= `${method} ${path.replace(/\/athletes\/[^/]+/, '/athletes/<owned>')} status`;
+  phase = label;
   const r = await fetch(BASE + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(35000) });
   const bytes = Buffer.from(await r.arrayBuffer());
@@ -74,6 +81,7 @@ async function trackRow(table, key) {
   }
 }
 async function putNew(table, key, item) {
+  phase = `fixture-${table}-row-bootstrap`;
   await trackRow(table, key);
   await doc.send(new sdk.PutCommand({ TableName: T(table), Item: { ...item, ...key },
     ConditionExpression: 'attribute_not_exists(#k)', ExpressionAttributeNames: { '#k': Object.keys(key)[0] } }));
@@ -92,19 +100,21 @@ async function ownedNotificationRows(partitionName, filter, values, names = {}) 
   do {
     const page = await doc.send(new sdk.QueryCommand({ TableName: T('social'), ConsistentRead: true,
       KeyConditionExpression: 'pk = :pk', FilterExpression: filter,
-      ExpressionAttributeNames: { '#sk': 'sk', '#nid': 'notificationId', '#copy': 'copyright', ...names },
+      ExpressionAttributeNames: { '#sk': 'sk', '#d': 'd', '#nid': 'notificationId', '#copy': 'copyright', ...names },
       ExpressionAttributeValues: { ':pk': partitionName, ...values },
-      ProjectionExpression: '#sk, #nid, #copy', ExclusiveStartKey: start }));
-    rows.push(...(page.Items ?? [])); start = page.LastEvaluatedKey;
+      ProjectionExpression: '#sk, #d.#nid, #d.#copy', ExclusiveStartKey: start }));
+    rows.push(...(page.Items ?? []).map(row => ({ sk: row.sk, ...row.d }))); start = page.LastEvaluatedKey;
   } while (start);
   return rows; // DynamoDB projects only IDs, never bodies/contacts, and filters to owned IDs.
 }
 async function trackBlob(key) { if (!state.blobs.includes(key)) { state.blobs.push(key); await save(); } }
 async function putBlob(key, bytes) {
+  phase = 'fixture-private-blob-bootstrap';
   await trackBlob(key);
   await s3.send(new sdk.PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, IfNoneMatch: '*', Tagging: 'project=aerobeat' }));
 }
 async function rawGet(url) {
+  phase = 'private-presigned-GET'; // Never copy the URL into diagnostics.
   const r = await fetch(url, { signal: AbortSignal.timeout(35000) });
   const bytes = Buffer.from(await r.arrayBuffer());
   return { status: r.status, bytes };
@@ -158,8 +168,11 @@ async function newSong(index, config, identity) {
   await putNew('catalog', { chartKey }, { ...ref, mapRef: `upload#${sha}`, intermediateKey, converterFingerprint: converterFp,
     inputDigest: sha, recipe, packageBlobKey: packageKey, packageSha256: f.packageSha256, stars: recipe.stars, createdAt: new Date().toISOString() });
   await putNew('meta', { pk: `pick#${owner.aid}#upload:${sha}` }, { at: Date.now(), via: 'owned-fixture' });
+  phase = 'fixture-ready-row-update';
+  // createDynamoSocialStore.put stores domain data in d; catalog/meta picks are flat.
   await doc.send(new sdk.UpdateCommand({ TableName: T('social'), Key: { pk: `ath#${owner.aid}`, sk: `music#${sha}` },
-    UpdateExpression: 'SET #s = :r', ConditionExpression: 'objectKey = :k', ExpressionAttributeNames: { '#s': 'state' }, ExpressionAttributeValues: { ':r': 'ready', ':k': objectKey } }));
+    UpdateExpression: 'SET #d.#s = :r', ConditionExpression: '#d.#key = :k',
+    ExpressionAttributeNames: { '#d': 'd', '#s': 'state', '#key': 'objectKey' }, ExpressionAttributeValues: { ':r': 'ready', ':k': objectKey } }));
   const audio = await call(owner.token, 'GET', `/v1/maps/upload/${sha}/audio?as=url`);
   const oldUrl = audio.url; check(typeof oldUrl === 'string', 'installed audio returns private URL');
   const original = await rawGet(oldUrl); check(original.status === 200 && hash(original.bytes) === sha, 'original private audio SHA and bytes accessible');
@@ -170,11 +183,13 @@ async function newSong(index, config, identity) {
 async function historical(id, changes) {
   check(state.notices.includes(id), 'historical fixture restricted to registered own notice');
   const key = { pk: 'dmca', sk: `notice#${id}` };
-  const n = await get('social', key); check(n?.id === id, 'owned fixture row exists before historical seed');
-  const next = changes(n);
-  // Optimistic equality on status prevents overwriting a concurrent operator action.
-  await doc.send(new sdk.PutCommand({ TableName: T('social'), Item: next, ConditionExpression: '#s = :s',
-    ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':s': n.status } }));
+  phase = 'historical-owned-notice-seed';
+  const row = await get('social', key), n = row?.d;
+  check(n?.id === id, 'owned fixture row exists before historical seed');
+  const next = { ...row, d: changes(n) }; // Preserve pk/sk/exp and every wrapper attribute.
+  // The status condition must use the same serialized domain path as the service.
+  await doc.send(new sdk.PutCommand({ TableName: T('social'), Item: next, ConditionExpression: '#d.#s = :s',
+    ExpressionAttributeNames: { '#d': 'd', '#s': 'status' }, ExpressionAttributeValues: { ':s': n.status } }));
 }
 async function run() {
   // The time condition is checked before any off-machine operations or fixture creation.
@@ -275,6 +290,7 @@ async function run() {
   // these real owned queue entries through Pico source library -> SES -> deployed
   // event receiver. This is NOT proof the main Lambda itself sent the messages.
   check(state.deliveries.some(i => i.kind === 'notice') && state.deliveries.some(i => i.kind === 'counter_notice'), 'both API copyright notification kinds registered');
+  phase = 'copyright-provider-delivery';
   const delivery = await helper.deliverCopyrightAndAwait({ items: state.deliveries, timeoutMs: 180000 });
   check(delivery.items.length === state.deliveries.length && state.deliveries.every(item => delivery.items.some(d =>
     d.notificationId === item.notificationId && d.noticeId === item.noticeId && d.kind === item.kind && Number.isFinite(Date.parse(d.deliveredAt)))),
@@ -313,7 +329,7 @@ async function cleanup() {
   async function attempt(label, fn) {
     const field = label.includes('discovery') ? 'completed' : 'absent';
     try { await fn(); result.cleanup.push({ scope: label, [field]: true }); }
-    catch { result.cleanup.push({ scope: label, [field]: false }); }
+    catch (error) { result.cleanup.push({ scope: label, [field]: false, errorClass: safeErrorClass(error) }); }
   }
   // Recover partial setup, including an API /me response lost after creation.
   for (const f of state.accounts) await attempt(`partial-identity-discovery-${f.role}`, async () => {
@@ -328,7 +344,7 @@ async function cleanup() {
   });
   // Discover only exact owned partitions and persist their keys before deleting.
   for (const f of state.accounts) if (f.aid) await attempt(`account-partition-discovery-${f.role}`, async () => {
-    for (const row of await ownedNotificationRows('notifyq', '#a = :a', { ':a': f.aid }, { '#a': 'athleteId' }))
+    for (const row of await ownedNotificationRows('notifyq', '#d.#a = :a', { ':a': f.aid }, { '#a': 'athleteId' }))
       await trackRow('social', { pk: 'notifyq', sk: row.sk });
     for (const row of await partition('social', 'pk', `ath#${f.aid}`)) await trackRow('social', { pk: row.pk, sk: row.sk });
     for (const row of await partition('activity', 'athleteId', f.aid)) await trackRow('activity', { athleteId: row.athleteId, sk: row.sk });
@@ -343,8 +359,8 @@ async function cleanup() {
     let start;
     do {
       const page = await doc.send(new sdk.QueryCommand({ TableName: T('social'), ConsistentRead: true,
-        KeyConditionExpression: 'pk = :pk', FilterExpression: '#w = :w', ProjectionExpression: 'sk',
-        ExpressionAttributeNames: { '#w': 'work' }, ExpressionAttributeValues: { ':pk': 'dmca', ':w': `SYNTHETIC OWNED DMCA ${nonce}` }, ExclusiveStartKey: start }));
+        KeyConditionExpression: 'pk = :pk', FilterExpression: '#d.#w = :w', ProjectionExpression: 'sk',
+        ExpressionAttributeNames: { '#d': 'd', '#w': 'work' }, ExpressionAttributeValues: { ':pk': 'dmca', ':w': `SYNTHETIC OWNED DMCA ${nonce}` }, ExclusiveStartKey: start }));
       for (const row of page.Items ?? []) {
         const id = row.sk.slice('notice#'.length);
         if (!state.notices.includes(id)) state.notices.push(id);
@@ -354,7 +370,7 @@ async function cleanup() {
     } while (start);
   });
   for (const id of state.notices) await attempt('owned-notification-discovery', async () => {
-    const filter = '#copy.#notice = :id', values = { ':id': id }, names = { '#notice': 'noticeId' };
+    const filter = '#d.#copy.#notice = :id', values = { ':id': id }, names = { '#notice': 'noticeId' };
     for (const row of await ownedNotificationRows('notifyq', filter, values, names))
       await trackRow('social', { pk: 'notifyq', sk: row.sk });
     for (const row of await ownedNotificationRows('notifydelivery', filter, values, names)) {
@@ -388,18 +404,21 @@ async function cleanup() {
   });
   for (const f of state.accounts) if (f.aid) await attempt(`owned-partitions-${f.role}`, async () => {
     if ((await partition('social', 'pk', `ath#${f.aid}`)).length || (await partition('activity', 'athleteId', f.aid)).length
-      || (await ownedNotificationRows('notifyq', '#a = :a', { ':a': f.aid }, { '#a': 'athleteId' })).length) throw new Error('StillPresent');
+      || (await ownedNotificationRows('notifyq', '#d.#a = :a', { ':a': f.aid }, { '#a': 'athleteId' })).length) throw new Error('StillPresent');
   });
   for (const f of state.songs) await attempt('owned-content-partitions', async () => {
     if ((await partition('social', 'pk', `music#${f.sha}`)).length || (await partition('takedowns', 'mapRef', `upload#${f.sha}`)).length) throw new Error('StillPresent');
   });
   for (const id of state.notices) await attempt('owned-notification-queue', async () => {
-    if ((await ownedNotificationRows('notifyq', '#copy.#notice = :id', { ':id': id }, { '#notice': 'noticeId' })).length) throw new Error('StillPresent');
+    if ((await ownedNotificationRows('notifyq', '#d.#copy.#notice = :id', { ':id': id }, { '#notice': 'noticeId' })).length) throw new Error('StillPresent');
   });
   state.cleanup = result.cleanup; await save();
 }
 try { await run(); result.status = 'PASS'; }
-catch { result.status = 'FAIL'; console.log('FAIL runner stopped; raw exception intentionally redacted'); }
+catch (error) {
+  result.status = 'FAIL'; result.failure = { phase, errorClass: safeErrorClass(error) };
+  console.log(`FAIL runner phase=${phase} errorClass=${result.failure.errorClass}; private exception withheld`);
+}
 finally {
   try { await cleanup(); } catch { result.cleanup.push({ scope: 'cleanup-runner', absent: false }); }
   if (result.cleanup.some(r => r.absent === false || r.completed === false)) result.status = 'FAIL';
