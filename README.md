@@ -308,7 +308,7 @@ while DNS propagates; source deployment is not receiving-readiness proof.
 
 Derrick's steps, once bsgen verifies receiving readiness and enables setup:
 
-1. Sign into the **existing designated copyright Gmail mailbox**, not a new account.
+1. Sign into **aerobeat.workouts@gmail.com** (existing free Gmail; no new mailbox).
    Open Settings → See all settings → Forwarding and POP/IMAP → Add a forwarding
    address. Enter `notices@dmca-inbound.aerobeat-workouts.com` and request the
    confirmation email. Do not change the published registered-agent address.
@@ -317,13 +317,21 @@ Derrick's steps, once bsgen verifies receiving readiness and enables setup:
    manually only if it matches this request. Never send the code/link to an agent
    or paste it into logs/chat. Nothing in this code confirms the request for you.
 3. Tell bsgen/Lead only that confirmation succeeded so they switch setup **off**.
-   In Gmail, enable only the intended copyright-notice forwarding filter/workflow,
-   retaining the Gmail original for Derrick's review. Do not enable all-mail
-   forwarding or invent a new filter without choosing its scope deliberately.
+   In AeroBeat Gmail, open the search-options icon. In **Has the words**, enter
+   `DMCA OR copyright OR "[AeroBeat-DMCA]"`. Choose **Create filter**, select
+   **Forward it to** the confirmed SES alias, then **Create filter**. Keep Gmail
+   originals; do not select delete/archive or enable all-mail forwarding. The
+   Gambit Gmail account is only the fixed setup-relay recipient, not a new service.
 4. bsgen sends the approved owned forwarded fixture and verifies an opaque
    ID/time appears while no body is stored or relayed with setup off. Parent owns
    the human follow-up: target two business days, reviewer Derrick, no staffed24x7
    claim. Actual forwarding selection and installed delivery remain manual gaps.
+
+The parent owns adding `[AeroBeat-DMCA]` to existing outbound copyright subjects.
+The public form still has only its in-page receipt; this adds no acknowledgement
+email. The protected review queue remains the reliable review path. Parent and
+Coordinator must install the actual 15-minute read-only queue watch; this query
+script alone is not a running watcher or a new mailbox/service framework.
 
 ### Read-only watchdog seam
 
@@ -331,8 +339,13 @@ Derrick's steps, once bsgen verifies receiving readiness and enables setup:
 Query and prints only `{items:[{incomingId,receivedAt}],nextCursor}`. No Scan,
 writes, legal actions, sender/header/body data or shared admin mutation token.
 Use `--limit`1–100 (default50), optional timezone-qualified `--since`, then the
-opaque `--cursor` to drain subsequent pages. Parent/Coordinator own scheduling
-every15minutes and safe cursor/deduplication; this source starts no timer or agent.
+opaque `--cursor` to drain subsequent pages until `nextCursor:null`. A cursor is
+only page continuation, not a subscription for future mail. For the small inbox's
+reliable 15-minute poll, start each poll without a cursor, drain all pages and
+compare `incomingId` against the watcher’s known IDs. That also finds delayed
+receipts; do not advance a timestamp-only watermark and silently miss old retries.
+Parent/Coordinator own scheduling and ID deduplication; this source starts no
+timer or agent.
 
 ```sh
 AWS_PROFILE=aerobeat-inbox-readonly node ops/query-dmca-inbound.mjs --since 2026-12-03T20:00:00.000Z --limit 50

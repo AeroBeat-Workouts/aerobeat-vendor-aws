@@ -1,6 +1,6 @@
 # Private copyright inbox metadata and one-time forwarding setup
 
-Status: approved bounded product C implementation. Parent Lead session-8f8f563e-547b-49b1-ab48-49ff357f5109 owns ledger and installed acceptance. Parent Beads aerobeat-web-assembly-kk1j and aerobeat-web-assembly-fk1x; API lifecycle plan ../aerobeat-bsgen-service/.plans/2026-12-03-dmca-compliance-gaps.md. Coordinator session-43415b9f-d800-4133-977e-393b093a76a8 relayed Derrick's A+C approval and one-time setup exception.
+Status: approved bounded product C implementation. Parent Lead session-8f8f563e-547b-49b1-ab48-49ff357f5109 owns ledger and installed acceptance. Parent Beads aerobeat-web-assembly-kk1j and aerobeat-web-assembly-fk1x; bounded inbox/watch setup Bead aerobeat-web-assembly-cp6i is claimed by the parent Lead; API lifecycle plan ../aerobeat-bsgen-service/.plans/2026-12-03-dmca-compliance-gaps.md. Coordinator session-43415b9f-d800-4133-977e-393b093a76a8 relayed Derrick's A+C approval and one-time setup exception.
 
 ## Decision and next checks
 Implement only notices@dmca-inbound.aerobeat-workouts.com, in us-east-1. Never change root MX, the registered agent address, public legal decisions or global email/SMS flags. bsgen owns all credentialed DNS/SES deployment and owned forwarded tests. This lane performs offline source/build tests only.
@@ -13,6 +13,10 @@ One setup-only exception: explicit DMCA_INBOUND_SETUP_RELAY=on plus exact forwar
 1. Implement src/dmca-inbound.js and focused test with injected clients. Retain no input beyond the two metadata fields; negative setup/topic/recipient/authentication tests.
 2. Ordinary worker owns only ops/deploy-dmca-inbound.sh and a read-only ops/query-dmca-inbound.mjs. Source provisions only project resources/subdomain DNS records; no existing SES delivery script edits. Protect existing receipt rules and root MX. Document activation conflicts rather than replacing foreign active rule sets.
 3. Lead owns relevant README section, integration review, actual offline bundle/shell/tests, explicit commits and push. Parent/Coordinator own15-minute metadata-only watchdog and Derrick escalation, not a continuous agent here. Reviewer Derrick; operating target two business days, not staffed24x7.
+
+## Approved simple Gmail handoff
+
+Derrick uses only existing free Gmail accounts: aerobeat.workouts@gmail.com receives copyright mail; gambitgamesllc@gmail.com receives only the narrow Google setup relay. No new mailbox, paid mail service or account is required. In the AeroBeat Gmail account, add/confirm the SES alias, then create a filter with Has the words `DMCA OR copyright OR "[AeroBeat-DMCA]"`, forwarding matches to the alias while keeping originals. Do not turn on all-mail forwarding. Parent owns adding the stable tag to existing outbound copyright subjects. The public form has only its existing in-page receipt; this assignment adds no outbound acknowledgement. The protected review queue is the reliable operating path; parent/Coordinator must actually schedule its15-minute read-only watch, not merely hand off this script.
 
 ## Watchdog contract
 Bounded one-shot Query on social pk=dmca-inbound with optional receivedAt cursor, limit and safe projection. Output only incomingId and receivedAt. Read-only IAM dynamodb:Query on aerobeat-social with LeadingKeys=['dmca-inbound']; no shared admin mutation token, writes, SES sending, Scan or legal actions. Parent schedules every15minutes and retains its own safe cursor/deduplication.
