@@ -4,12 +4,17 @@
 DynamoDB tables to a local directory. It is separate from `beatsaver-mirror.mjs`,
 which archives upstream BeatSaver releases and cannot restore the application.
 
-**Activation status (2026-12-03 08:58 ET):** the first source export completed on
-pico: 8,788 objects and all eight tables. The real restore routine restored every
-object and exported row into isolated local filesystem destinations and validated
-object SHA-256/counts. This is not an AWS restore or point-in-time recovery test.
-Cookie transfer and nightly activation still await the current Apex case's actual
-closure. No AWS restore or production cutover has been performed. Derrick's destination is cookie's **internal NVMe**, at
+**Active (2026-12-03):** the first backup is on cookie's internal NVMe at
+`/home/derrick/aerobeat-backup/latest`: 8,788 objects and 9,155 rows across eight
+tables, about 1.8 GiB. All receiver files match the source by checksum. The real
+restore routine restored the snapshot into isolated local filesystem destinations
+and validated object SHA-256/counts. This is not an AWS restore or point-in-time
+recovery test. No production cutover was performed.
+
+The pico user timer is enabled for **02:30 America/New_York**; the next run at
+activation was December 4, 2026, 02:30 EST. User services persist after logout
+(`Linger=yes`). Cookie had 356 GiB free after the first copy. The first transfer
+used the Coordinator's registered AeroBeat claim after Apex finished normally. Derrick's destination is cookie's **internal NVMe**, at
 `/home/derrick/aerobeat-backup`, outside `~/.dsh/projects`. Do not use T9 or any
 external SSD/USB drive. Chip's Coordinator approved this destination with at least
 100 GB free remaining. The reported internal capacity is 938 GiB total, 533 GiB
