@@ -17,6 +17,14 @@ Transient YouTube audio lives under `transient-audio/`. In production, add an S3
 lifecycle rule that expires that prefix after 1 day, as a backstop to the service's
 own sweeper.
 
+## Shared audio legal hold (source integration only)
+
+Lambda and the GPU worker pass `SHARED_SONG_AUDIO === "true"` to the matching
+service. Lambda uses the same boolean for My Music. Absent, empty, `false`, `TRUE`,
+`1` and every other value keep it OFF. This source integration changes no deployed
+environment or public audio behavior. Enabling public shared audio still requires
+Derrick's legal clearance. Client integration is separately owned.
+
 ## Bounded workers
 
 Set `JOB_IDS=id1,id2,id3` to restrict the existing GPU worker to those queue IDs.
@@ -25,6 +33,18 @@ Claims still respect minimum priority and priority/age ordering, and filter IDs 
 any conditional lease. With this option the worker exits as soon as no allowed job
 is claimable (no idle grace period). Omit `JOB_IDS` for unchanged public-queue behavior.
 Use `NO_SHUTDOWN=1` on Sparks. The operator still owns the process deadline.
+The adapter still scans all pages; this is pre-lease selection, not targeted reads
+or a reservation across workers. Conditional lease loss tries only remaining allowed
+jobs, and existing fencing is unchanged.
+
+Held matching-pair source validation (2026-12-03): full vendor56/56 and focused job
+adapter5/5 passed with mocked clients;14 unavailable AWS-emulator cases are not
+passes. Actual matching service Lambda esbuild (Node22/ESM/deploy banner) and
+`node --check dist/lambda/index.mjs` passed,5,602,735 bytes. Service checks313/313
+plus music10/10 and retained HTTP57/social132/revision20 passed. This is SOURCE/
+LOCAL only, not installed acceptance, worker-run proof or legal clearance.
+Integration record: matching service `.plans/2026-12-03-held-source-integration.md`.
+No deployment, public data changes, worker starts or flag changes were performed.
 
 ## Tests
 
