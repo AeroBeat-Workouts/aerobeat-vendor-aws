@@ -1,6 +1,6 @@
 {
   "name": "@aerobeat/vendor-aws",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "description": "AWS implementations of the aerobeat-bsgen-service vendor seams (S3, DynamoDB).",
   "directories": {
@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "node scripts/run-tests.js",
-    "test:ses": "node scripts/run-tests.js all ses-email.test.js"
+    "test:ses": "node scripts/run-tests.js all ses-email.test.js",
+    "test:server-backup": "node --test test/server-backup.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1181.0",

@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly AeroBeat application-data backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 America/New_York
+Persistent=true
+Unit=aerobeat-server-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -4,14 +4,15 @@
 DynamoDB tables to a local directory. It is separate from `beatsaver-mirror.mjs`,
 which archives upstream BeatSaver releases and cannot restore the application.
 
-**Not activated:** no live backup, restore or schedule has been installed by this
-change. Derrick's destination is cookie's **internal NVMe**, at
+**Activation status:** the first source export is running on pico; cookie transfer
+and nightly activation still await the current Apex case's actual closure. No AWS
+restore or production cutover has been performed. Derrick's destination is cookie's **internal NVMe**, at
 `/home/derrick/aerobeat-backup`, outside `~/.dsh/projects`. Do not use T9 or any
 external SSD/USB drive. Chip's Coordinator approved this destination with at least
 100 GB free remaining. The reported internal capacity is 938 GiB total, 533 GiB
 used, 358 GiB free; verify current free space before each run. The owning
 Coordinator coordinates cookie access with chip and approves the first bulk run.
-Capacity matters more than speed. No drive repair or real execution is authorized here.
+Capacity matters more than speed. No drive repair is part of this work.
 
 ## Contents and exclusions
 
@@ -76,7 +77,11 @@ SSH transfer or command arguments. The profile needs `s3:ListBucket`, `s3:GetObj
 `dynamodb:Scan` for the eight source tables, not secret/configuration permissions.
 Normal AWS transfer/read charges apply; do not launch unapproved bulk exports.
 
-For a coherent recovery point, first arrange a write-quiescent maintenance window:
+**Current operation is live and best-effort.** The API owner confirms there is no
+guaranteed quiet writer window; do not stop production or change settings for this
+backup. Nightly scans do not become atomic merely because traffic appears idle.
+A guaranteed coherent recovery point would require a separately approved
+write-quiescent maintenance window:
 pause API mutations/uploads, GPU/backfill workers and nightly writers, and drain
 in-flight writes. **This command does not pause production for you.** Strongly
 consistent scans are used, but neither the scans nor the cross-service copy are a
@@ -135,9 +140,36 @@ restore partial directories. No source records or source objects are modified.
 Failed partial directories can be removed later after investigating the failure.
 Errors intentionally do not print raw AWS responses, record bodies or credentials.
 
-No cron/systemd schedule is supplied or installed by this CLI. The parent owns the
-transfer wrapper and any later schedule. Establish capacity and retention policy
-before activation.
+## Pico-to-cookie wrapper and nightly timer
+
+`ops/server-backup-cookie.sh` uses the existing pico AWS profile and copies only the
+sanitized completed snapshot. It checks cookie's internal NVMe and leaves at least
+110 GiB free before transfer (100 GiB reserve plus incoming-data allowance).
+Transfers are capped at 10 MiB/s and run at idle I/O priority. A failed transfer
+resumes the same pending snapshot; successful snapshots are never overwritten.
+Both hosts retain hard-linked snapshots. Retention is operator-managed; the wrapper
+stops when the reserve would be breached rather than deleting history.
+
+Install reviewed scripts on pico in `~/.local/lib/aerobeat-backup/` and link its
+`node_modules` to the existing installed vendor dependencies. Do not copy AWS
+credentials or repository/home trees. Install the supplied `ops/systemd/` service
+and timer in `~/.config/systemd/user/`. After the coordinated first transfer:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now aerobeat-server-backup.timer
+systemctl --user list-timers aerobeat-server-backup.timer
+journalctl --user -u aerobeat-server-backup.service
+```
+
+The timer runs at **02:30 America/New_York**, including daylight-saving changes.
+Before an overlapping heavy Apex batch, coordinate with cookie Root and stop the
+timer; re-enable afterward. Do not interrupt an active healthy Apex case to run a
+backup. To stop future runs without deleting snapshots:
+`systemctl --user disable --now aerobeat-server-backup.timer`.
+
+A future NAS changes only the reviewed transfer destination/mount check, not the
+snapshot or restore format. No NAS is configured by this change.
 
 ## Incremental object reuse
 

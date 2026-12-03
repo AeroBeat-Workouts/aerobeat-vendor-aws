@@ -1,0 +1,12 @@
+[Unit]
+Description=AeroBeat application-data backup to cookie internal disk
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/.local/lib/aerobeat-backup/server-backup-cookie.sh
+Environment=AWS_PROFILE=aerobeat
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Nice=15
+IOSchedulingClass=idle
+UMask=0077
+TimeoutStartSec=infinity

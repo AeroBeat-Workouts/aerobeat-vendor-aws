@@ -17,6 +17,14 @@ Transient YouTube audio lives under `transient-audio/`. In production, add an S3
 lifecycle rule that expires that prefix after 1 day, as a backstop to the service's
 own sweeper.
 
+## Server-data backup
+
+`ops/server-backup.mjs` exports application objects and all eight DynamoDB tables,
+excluding credentials and secret-bearing records. `ops/server-backup.README.md`
+describes restore and operating limits. The destination is cookie's **internal**
+`/home/derrick/aerobeat-backup`, never the USB/Apex drives. The existing BeatSaver
+mirror is a separate upstream archive, not a backup of our application data.
+
 ## Tests
 
 `npm test` runs the seam contract against both the service's local stores and these
@@ -165,5 +173,5 @@ terminated itself after ~10 idle minutes.
 - **Post-deploy guard:** `ops/guard-scheduled-packages.mjs` fails the deploy if any song in an approved/scheduled playlist stops serving.
 - **Bucket:** lifecycle (transient audio 1 day, captures 90 days, abort uploads) and CORS for capture uploads are set by `deploy.sh`.
 - **Live E2E scripts:** `ops/e2e-playlists.sh`, `e2e-curation.sh`, `e2e-roles.sh`, `e2e-rating-capture.sh` (dev accounts from Secrets Manager `aerobeat-dev-accounts`).
-- **My Music:** `ops/e2e-music.sh [youtubeVideoId]` is the live E2E (34 checks). It makes a throwaway paid athlete and free friend, uploads a synthesized track, adds a YouTube link through the relay, shares a playlist, checks the limits, and cleans up (`KEEP=1` keeps the data). Library audio is stored per athlete at `library-audio/<athlete>/<sha256>.<ext>`: private (served only by short-lived presigned URL) and deliberately outside every lifecycle rule, so it never expires. `upload-meta/<sha256>.json` tells the generator where one copy of the file is.
+- **My Music:** `ops/e2e-music.sh [youtubeVideoId]` is the live E2E (34 checks). It makes a throwaway paid athlete and free friend, uploads a synthesized track, adds a YouTube link through the relay, shares a playlist, checks the limits, and cleans up (`KEEP=1` keeps the data). Shared-song storage defaults OFF until Derrick's legal clearance (`SHARED_SONG_AUDIO` must be exactly `true` in both API and workers; no deploy configuration enables it). OFF preserves per-athlete library originals and upstream BeatSaver playback. With the switch ON, validated library audio is shared at `song-audio/<sha256>`; browser PUTs use isolated `library-staging/` objects before hash/type verification. Old `library-audio/<athlete>/…` copies migrate on authorized access. BeatSaver originals use one `song-audio/beatsaver/<mapId>/<inputDigest>` object per map version, independent of chart recipe. Shared audio remains private, outside lifecycle expiry, and is delivered through authorized short-lived S3 URLs. `upload-meta/<sha256>.json` points the generator to the shared file. A central takedown deletes shared audio and blocks future deliveries.
 - **Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs`; backfill is priority 0 and never runs on AWS. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.
