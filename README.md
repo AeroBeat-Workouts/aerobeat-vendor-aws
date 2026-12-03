@@ -230,6 +230,121 @@ It neither sends email nor enables product delivery. Installed acceptance still
 requires an approved copyright message, an actual SES event and its durable
 notification receipt; a queued row or SES send response is insufficient.
 
+## Private copyright inbox metadata (approved inbound C)
+
+The new receiving address is **notices@dmca-inbound.aerobeat-workouts.com** in
+us-east-1. This does not replace the registered agent's address or change root MX.
+The existing Gmail mailbox remains the place where Derrick reads original mail.
+The project receives only an arrival signal for human follow-up: no automatic
+legal review, confirmation, rejection, removal or deadline decision.
+
+`src/dmca-inbound.js` is a private SES receipt Lambda. SES invokes it synchronously
+before any body action. It hashes the SES-assigned ID and writes exactly
+`{incomingId, receivedAt}` into `aerobeat-social`, partition `dmca-inbound`, sort key
+`receivedAt#incomingId`. It stores no sender, recipient, subject, headers, body,
+attachment or raw-mail archive. Ordinary mail returns `STOP_RULE_SET`, including
+large mail: it never depends on SNS's 150 KB body limit. No event/body logger,
+public HTTP endpoint, mailbox credentials, OAuth or S3 mail action is provisioned.
+
+### One-time Gmail forwarding confirmation exception
+
+`DMCA_INBOUND_SETUP_RELAY` defaults to `off`. Only while explicitly `on`, and only
+for exact `forwarding-noreply@google.com` to the exact owned inbound address with
+SES SPF, DKIM, spam and virus verdicts all PASS, may the first Lambda continue to
+the private SNS body action. The same Lambda receives Base64 MIME from that exact
+SNS topic and rechecks sender, recipient, authentication and the live flag. It
+relays the unchanged original as an `original.eml` attachment **only** to
+`gambitgamesllc@gmail.com`, using the existing
+`notifications@aerobeat-workouts.com` sender, `aerobeat-notifications` configuration
+set and suppression check. The existing simple-body sender cannot attach an EML,
+so this one-purpose raw-MIME sender retains those exact identity/recipient bounds;
+it is not a general notification or forwarding feature.
+
+Body handling is in memory only. No verification code is extracted, stored,
+printed, pasted into chat or confirmed automatically. No project archive or dead
+letter queue is created. SES/SNS/Lambda can transiently retry setup delivery;
+turning the flag off also blocks queued SNS messages from being relayed. Only the
+approved owned recipient mailbox receives the original setup email. A Google
+message over 150 KB cannot use this setup route; normal legal mail remains
+metadata-only regardless of size. Actual Google authentication/envelope shape,
+attachment usability and manual Gmail confirmation still require the owner test.
+
+Offline checks (no credentials, AWS operations or emails):
+
+```sh
+node scripts/run-tests.js all dmca-inbound.test.js
+bash -n ops/deploy-dmca-inbound.sh
+bash ops/deploy-dmca-inbound.sh --build-only
+node --check ops/query-dmca-inbound.mjs
+```
+
+### Operator deployment and Derrick's manual setup
+
+**bsgen only, with approved credentialed deployment:**
+
+```sh
+# Provision only the receiving subdomain MX and SES verification TXT, never root MX.
+AWS_PROFILE=aerobeat DMCA_INBOUND_SETUP_RELAY=off bash ops/deploy-dmca-inbound.sh --provision-dns
+# Enable the narrow setup exception only immediately before Derrick requests confirmation.
+AWS_PROFILE=aerobeat DMCA_INBOUND_SETUP_RELAY=on bash ops/deploy-dmca-inbound.sh
+# Immediately after Derrick confirms, close the exception.
+AWS_PROFILE=aerobeat DMCA_INBOUND_SETUP_RELAY=off bash ops/deploy-dmca-inbound.sh
+```
+
+The deployment creates project-named private Lambda/role/log group/SNS topic and
+SES receipt rule set/rule `aerobeat-dmca-inbound`. The first rule actions are
+RequestResponse Lambda, Base64 SNS, then Stop Rule Set. SES and SNS invocation
+permissions are limited to this account and exact rule/topic ARN. The SNS policy
+permits only the SES receipt rule. The Lambda role can PutItem only in the
+`dmca-inbound` partition and send only with the existing project identity/config
+and exact owned recipient, plus suppression lookup and its own logs. It cannot
+read the inbox, alter accounts or legal records, or use a shared admin token.
+An existing foreign active SES receipt rule set or conflicting project rule order
+stops deployment for owner review; the script never overrides it. DNS changes
+are limited to subdomain MX `10 inbound-smtp.us-east-1.amazonaws.com` and
+`_amazonses.dmca-inbound.aerobeat-workouts.com` verification TXT. Conflicting
+records are not overwritten. Receiving-identity verification can remain pending
+while DNS propagates; source deployment is not receiving-readiness proof.
+
+Derrick's steps, once bsgen verifies receiving readiness and enables setup:
+
+1. Sign into the **existing designated copyright Gmail mailbox**, not a new account.
+   Open Settings → See all settings → Forwarding and POP/IMAP → Add a forwarding
+   address. Enter `notices@dmca-inbound.aerobeat-workouts.com` and request the
+   confirmation email. Do not change the published registered-agent address.
+2. In the approved Gambit inbox, open the AeroBeat setup email and its
+   `original.eml` attachment. Review Google's original confirmation and confirm
+   manually only if it matches this request. Never send the code/link to an agent
+   or paste it into logs/chat. Nothing in this code confirms the request for you.
+3. Tell bsgen/Lead only that confirmation succeeded so they switch setup **off**.
+   In Gmail, enable only the intended copyright-notice forwarding filter/workflow,
+   retaining the Gmail original for Derrick's review. Do not enable all-mail
+   forwarding or invent a new filter without choosing its scope deliberately.
+4. bsgen sends the approved owned forwarded fixture and verifies an opaque
+   ID/time appears while no body is stored or relayed with setup off. Parent owns
+   the human follow-up: target two business days, reviewer Derrick, no staffed24x7
+   claim. Actual forwarding selection and installed delivery remain manual gaps.
+
+### Read-only watchdog seam
+
+`ops/query-dmca-inbound.mjs` performs exactly one bounded, consistent DynamoDB
+Query and prints only `{items:[{incomingId,receivedAt}],nextCursor}`. No Scan,
+writes, legal actions, sender/header/body data or shared admin mutation token.
+Use `--limit`1–100 (default50), optional timezone-qualified `--since`, then the
+opaque `--cursor` to drain subsequent pages. Parent/Coordinator own scheduling
+every15minutes and safe cursor/deduplication; this source starts no timer or agent.
+
+```sh
+AWS_PROFILE=aerobeat-inbox-readonly node ops/query-dmca-inbound.mjs --since 2026-12-03T20:00:00.000Z --limit 50
+```
+
+The watchdog identity needs only `dynamodb:Query` on
+`arn:aws:dynamodb:us-east-1:<account>:table/aerobeat-social`, restricted with
+`ForAllValues:StringEquals:{"dynamodb:LeadingKeys":["dmca-inbound"]}`. It needs
+no SES, SNS, mailbox, other-partition, Scan or mutation access. Output and cursor
+contain only safe hashed IDs/timestamps. A source-only test cannot establish a
+working Gmail filter, DNS, SES receipt rule or staffed response process.
+
 ## Copyright-notice rehearsal
 
 The API wires the service's DMCA notice handler to the social store, takedowns,
