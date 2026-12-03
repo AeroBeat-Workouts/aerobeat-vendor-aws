@@ -371,6 +371,41 @@ no SES, SNS, mailbox, other-partition, Scan or mutation access. Output contains
 only project IDs/status/timestamps and safe pagination keys. A source-only test cannot establish a
 working Gmail filter, DNS, SES receipt rule or staffed response process.
 
+### Coordinator's 15-minute poll and acknowledgment
+
+`ops/poll-dmca-watchdog.mjs` drains both metadata feeds and compares them with a
+private local ID-only state file. It prints `checkedAt`, `newWebNotices` (ID/time),
+`newIncomingMail` (opaque ID/time) and counts. It does not send alerts or advance
+state during a poll: a failed phone/Coordinator handoff must not lose an alert.
+The Coordinator owns the native15-minute timer and phone relay. Do not arm it
+until bsgen verifies the Query-only profile; `aerobeat-inbox-readonly` below is a
+profile to configure/verify, not a claim that credentials already exist.
+
+From this repo, with the approved read-only profile:
+
+```sh
+mkdir -p .tmp
+AWS_PROFILE=aerobeat-inbox-readonly node ops/poll-dmca-watchdog.mjs --state .tmp/dmca-watchdog-state.json > .tmp/dmca-watchdog-poll.json
+```
+
+If both new arrays are empty, do not alert. Otherwise the Coordinator asks Derrick
+to review the new notices/mail, using the native phone tool and its normal budget.
+After successful routing (or explicit human review of the identified items),
+acknowledge exactly that saved snapshot:
+
+```sh
+node ops/poll-dmca-watchdog.mjs --state .tmp/dmca-watchdog-state.json --ack .tmp/dmca-watchdog-poll.json
+```
+
+Only acknowledgment writes local seen IDs, atomically; no AWS records, email or
+settings are changed. Do not acknowledge on query/alert failure. Do not run
+concurrent owners or overwrite a snapshot before acknowledgment. State contains
+only web/inbound ID arrays, no body, sender, contact or credential; it stays out of
+Git in `.tmp`. Restart with the same state. First poll reports existing received
+items too; never silently baseline unresolved real notices. Owned synthetic test
+items may be acknowledged only when their operator confirms they are test data.
+This command and source tests alone are not a running watcher or Gmail coverage.
+
 ## Copyright-notice rehearsal
 
 The API wires the service's DMCA notice handler to the social store, takedowns,
