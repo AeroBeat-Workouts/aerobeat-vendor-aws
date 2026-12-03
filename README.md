@@ -141,6 +141,75 @@ the deployed signed unsubscribe endpoint. It overrides delivery only in that
 instance, never changes global flags or reads another athlete's queued messages,
 and cleans its owned rows. Mailbox arrival/appearance still needs inbox review.
 
+### Delivery events (private receiver)
+
+`send(to, subject, text, unsubscribeUrl, html, tracking?)` accepts an optional sixth
+`{notificationId: string}` argument. Only tracked sends include SES
+`EmailTags: [{Name: "notificationId", Value: notificationId}]`. It returns
+`{messageId: string}` for SES acceptance, never a delivered status. The service
+creates a protected `social.get/put("notifydelivery", notificationId)` receipt
+before sending; events cannot create a receipt for an unknown notification.
+
+Sender acceptance is not proof of delivery. `ops/deploy-ses-events.sh` connects the
+existing `aerobeat-notifications` configuration set to the **default EventBridge
+bus** for Delivery, Bounce and Complaint events. Rule `aerobeat-ses-events` matches
+only `source=aws.ses`, detail types `Email Delivered`, `Email Bounced` and
+`Email Complaint Received`, and **both** mail tags:
+`ses:configuration-set=aerobeat-notifications` and
+`ses:from-address=notifications@aerobeat-workouts.com`.
+The handler validates those fields again and passes receipt identifiers to the
+service's `createNotify.recordEmailEvent`. It does not log raw SES messages.
+Delivery means recipient mail-server acceptance, not inbox arrival or reading.
+
+Resources in us-east-1:
+
+| Resource | Purpose / permissions |
+|---|---|
+| SES destination `aerobeat-notification-events` | Enabled Delivery/Bounce/Complaint events on the existing configuration set; default EventBridge bus |
+| EventBridge rule `aerobeat-ses-events` | Restricted event pattern above; dedicated Lambda target |
+| Lambda `aerobeat-ses-events` | Private Node 22 arm64 receiver, 256 MB, 30 seconds; `src/ses-events.js` bundled as `index.mjs`, handler `index.handler`; no function URL or API route is provisioned |
+| IAM role/policy `aerobeat-ses-events` | Existing `aerobeat-agent-admin` boundary; only DynamoDB GetItem/PutItem on `aerobeat-social` and log stream/write on its own log group; no SES send, HTTP invocation, table creation, athlete or settings access |
+| Log group `/aws/lambda/aerobeat-ses-events` | 14-day retention |
+
+The rule, Lambda, role, configuration set and log group carry `project=aerobeat`.
+SES destinations inherit their configuration set's ownership (no separate tag API).
+Lambda invocation permission is restricted to `events.amazonaws.com`, this account
+and this rule ARN. Constructing athlete/settings adapters does not read those
+tables; event recording only needs the social table. Reruns update the named
+resources; unexpected AWS errors and partial target failures stop the deployment.
+Other SES destinations, the domain default configuration set and global delivery
+flags remain unchanged.
+
+Offline checks from this repository (dependencies and matching sibling service
+source must already be present; these commands do not use AWS or credentials):
+
+```sh
+bash -n ops/deploy.sh ops/deploy-ses-events.sh
+node scripts/run-tests.js all ses-email.test.js
+node scripts/run-tests.js all ses-events.test.js
+bash ops/deploy-ses-events.sh --build-only
+node --check dist/ses-events/index.mjs
+```
+
+The build produces `dist/ses-events/index.mjs` and `dist/ses-events.zip` using the
+local esbuild binary, without downloading packages. Source tests/builds are not
+installed delivery evidence.
+
+**Operator only, with separate deployment approval** (not part of offline tests):
+
+```sh
+# Existing configuration set and aerobeat-social table must already exist.
+AWS_PROFILE=aerobeat bash ops/deploy-ses-events.sh
+# Full API deployment also calls the receiver deploy after provisioning SES/tables.
+AWS_PROFILE=aerobeat bash ops/deploy.sh
+```
+
+Deploy requires the operator's permission to manage these named IAM, Lambda,
+CloudWatch Logs, EventBridge and SES resources and pass the bounded execution role.
+It neither sends email nor enables product delivery. Installed acceptance still
+requires an approved copyright message, an actual SES event and its durable
+notification receipt; a queued row or SES send response is insufficient.
+
 ## Copyright-notice rehearsal
 
 The API wires the service's DMCA notice handler to the social store, takedowns,

@@ -27,7 +27,7 @@ suite("SES email");
 
 test("checks suppression before sending default-from UTF-8 text", async () => {
   const { email, commands } = fixture();
-  assert.equal(await email.send(to, subject, text), undefined);
+  assert.deepEqual(await email.send(to, subject, text), { messageId: "synthetic-message" });
   assert.equal(commands.length, 2);
   assert.ok(commands[0] instanceof GetSuppressedDestinationCommand);
   assert.deepEqual(commands[0].input, { EmailAddress: to });
@@ -116,6 +116,20 @@ for (const name of ["TooManyRequestsException", "AccessDeniedException", "Servic
     assert.ok(commands[0] instanceof GetSuppressedDestinationCommand);
   });
 }
+
+test("tracking tags correlate acceptance without changing unsubscribe headers or HTML", async () => {
+  const { email, commands } = fixture();
+  const result = await email.send(to, subject, text, unsubscribeUrl, "<p>Update</p>", { notificationId: "synthetic-notification" });
+  assert.deepEqual(result, { messageId: "synthetic-message" });
+  assert.deepEqual(commands[1].input.EmailTags, [{ Name: "notificationId", Value: "synthetic-notification" }]);
+  assert.equal(commands[1].input.Content.Simple.Headers.length, 2);
+  assert.equal(commands[1].input.Content.Simple.Body.Html.Data, "<p>Update</p>");
+});
+
+test("missing SES acceptance ID cannot be reported as accepted", async () => {
+  const email = createSesEmail({ client: { async send() { return {}; } } });
+  await assert.rejects(() => email.send(to, subject, text), /SES acceptance missing message ID/);
+});
 
 test("send failures propagate to leave retry handling to the caller", async () => {
   const failure = new Error("Send failed");

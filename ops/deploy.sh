@@ -79,6 +79,9 @@ fi
 $AWS sesv2 put-configuration-set-suppression-options --configuration-set-name aerobeat-notifications \
   --suppressed-reasons BOUNCE COMPLAINT
 
+say "private SES notification event receiver"
+AWS="$AWS" bash ops/deploy-ses-events.sh
+
 say "role aerobeat-api"
 TRUST='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
 if ! $AWS iam get-role --role-name aerobeat-api >/dev/null 2>&1; then

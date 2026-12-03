@@ -7,8 +7,8 @@ import { SESv2Client, GetSuppressedDestinationCommand, SendEmailCommand } from "
  */
 export function createSesEmail({ client = new SESv2Client({}), from = "notifications@aerobeat-workouts.com" } = {}) {
   return {
-    /** @param {string} to @param {string} subject @param {string} text @param {string} [unsubscribeUrl] @param {string} [html] */
-    async send(to, subject, text, unsubscribeUrl = "", html) {
+    /** @param {string} to @param {string} subject @param {string} text @param {string} [unsubscribeUrl] @param {string} [html] @param {{notificationId: string}} [tracking] */
+    async send(to, subject, text, unsubscribeUrl = "", html, tracking) {
       let suppression;
       try {
         suppression = await client.send(new GetSuppressedDestinationCommand({ EmailAddress: to }));
@@ -19,10 +19,11 @@ export function createSesEmail({ client = new SESv2Client({}), from = "notificat
       if (["BOUNCE", "COMPLAINT"].includes(suppression?.SuppressedDestination?.Reason)) {
         throw Object.assign(new Error("Email delivery is suppressed"), { code: "email_suppressed" });
       }
-      await client.send(new SendEmailCommand({
+      const result = await client.send(new SendEmailCommand({
         FromEmailAddress: from,
         // Do not inherit a console-wizard default outside the project's SES authorization scope.
         ConfigurationSetName: "aerobeat-notifications",
+        ...(tracking ? { EmailTags: [{ Name: "notificationId", Value: tracking.notificationId }] } : {}),
         Destination: { ToAddresses: [to] },
         Content: {
           Simple: {
@@ -38,6 +39,8 @@ export function createSesEmail({ client = new SESv2Client({}), from = "notificat
           },
         },
       }));
+      if (!result.MessageId) throw new Error("SES acceptance missing message ID");
+      return { messageId: result.MessageId };
     },
   };
 }
