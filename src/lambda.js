@@ -149,7 +149,14 @@ async function init() {
     playlistTitle: async (id) => (await meta.playlistStore.get(id))?.title ?? null }) : undefined;
   // My Music: library files go browser <-> S3 through the same presigned URLs as captures.
   const music = meta.social ? createMusic({ social: meta.social, blobs: stores.blobs, files: captures, pipeline, picks: meta.picks, settings: meta.settings,
-    takedowns: stores.takedowns, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
+    takedowns: stores.takedowns,
+    // Private Save may use already-known public BeatSaver songs without a pick.
+    // Read the existing catalog and metadata cache only; never probe a provider here.
+    isKnownPublicSong: async (ref) => {
+      if (ref.provider !== "beatsaver" || !(await catalogMaps()).some((row) => row.provider === "beatsaver" && String(row.mapId).toLowerCase() === ref.mapId)) return false;
+      const info = await meta.activity?.getSongInfo(`beatsaver:${ref.mapId}`);
+      return info?.available === true && info.nsfw !== true;
+    }, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
