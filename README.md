@@ -308,20 +308,23 @@ while DNS propagates; source deployment is not receiving-readiness proof.
 
 Derrick's steps, once bsgen verifies receiving readiness and enables setup:
 
-1. Sign into **aerobeat.workouts@gmail.com** (existing free Gmail; no new mailbox).
-   Open Settings → See all settings → Forwarding and POP/IMAP → Add a forwarding
-   address. Enter `notices@dmca-inbound.aerobeat-workouts.com` and request the
-   confirmation email. Do not change the published registered-agent address.
-2. In the approved Gambit inbox, open the AeroBeat setup email and its
-   `original.eml` attachment. Review Google's original confirmation and confirm
-   manually only if it matches this request. Never send the code/link to an agent
-   or paste it into logs/chat. Nothing in this code confirms the request for you.
+1. Sign into **gambitgamesllc@gmail.com**, the currently published registered-agent
+   mailbox (existing free Gmail; no new mailbox). Open Settings → See all settings
+   → Forwarding and POP/IMAP → Add a forwarding address. Enter
+   `notices@dmca-inbound.aerobeat-workouts.com` and request confirmation. Do not
+   change the published registered-agent address. Repeat for the existing
+   AeroBeat Gmail only if Derrick also wants its copyright mail forwarded.
+2. In the Gambit inbox, open the AeroBeat setup email and its `original.eml`
+   attachment. Review Google's original confirmation and confirm manually only
+   if it matches this request. Never send the code/link to an agent or paste it
+   into logs/chat. Nothing in this code confirms the request for you.
 3. Tell bsgen/Lead only that confirmation succeeded so they switch setup **off**.
-   In AeroBeat Gmail, open the search-options icon. In **Has the words**, enter
-   `DMCA OR copyright OR "[AeroBeat-DMCA]"`. Choose **Create filter**, select
-   **Forward it to** the confirmed SES alias, then **Create filter**. Keep Gmail
-   originals; do not select delete/archive or enable all-mail forwarding. The
-   Gambit Gmail account is only the fixed setup-relay recipient, not a new service.
+   In the mailbox just configured, open the search-options icon. In **Has the
+   words**, enter `DMCA OR copyright OR "[AeroBeat-DMCA]"`. Choose **Create filter**,
+   select **Forward it to** the confirmed SES alias, then **Create filter**. Keep
+   Gmail originals; do not select delete/archive, all-mail forwarding, or apply
+   the filter to existing conversations. Keyword filtering is best-effort: Derrick
+   still checks the original mailbox and spam folder for notices.
 4. bsgen sends the approved owned forwarded fixture and verifies an opaque
    ID/time appears while no body is stored or relayed with setup off. Parent owns
    the human follow-up: target two business days, reviewer Derrick, no staffed24x7

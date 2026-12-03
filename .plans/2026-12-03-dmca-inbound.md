@@ -16,7 +16,20 @@ One setup-only exception: explicit DMCA_INBOUND_SETUP_RELAY=on plus exact forwar
 
 ## Approved simple Gmail handoff
 
-Derrick uses only existing free Gmail accounts: aerobeat.workouts@gmail.com receives copyright mail; gambitgamesllc@gmail.com receives only the narrow Google setup relay. No new mailbox, paid mail service or account is required. In the AeroBeat Gmail account, add/confirm the SES alias, then create a filter with Has the words `DMCA OR copyright OR "[AeroBeat-DMCA]"`, forwarding matches to the alias while keeping originals. Do not turn on all-mail forwarding. Parent owns adding the stable tag to existing outbound copyright subjects. The public form has only its existing in-page receipt; this assignment adds no outbound acknowledgement. The protected review queue is the reliable operating path; parent/Coordinator must actually schedule its15-minute read-only watch, not merely hand off this script.
+The published registered-agent mailbox is gambitgamesllc@gmail.com. Configure
+its copyright filter first; it is not merely a setup-relay destination. Derrick
+may also configure the existing aerobeat.workouts@gmail.com if intended. These
+are existing free accounts; no new mailbox or paid service is required.
+
+Add and manually confirm the SES alias, then create a filter with Has the words
+`DMCA OR copyright OR "[AeroBeat-DMCA]"`, forwarding new matches while keeping
+Gmail originals. No all-mail forwarding, deletion/archive or applying to existing
+conversations. Keyword matching is best-effort; Derrick still checks original
+mail and spam. Parent has tagged existing outbound legal subjects. The public
+form has its on-page receipt only, not an email acknowledgment. The queue is the
+reliable path; Coordinator owns the actual15-minute timer and phone relay.
+Parent's poll/dedupe wrapper is vendor275222b, normal105/105 plus actual local
+CLI acknowledgment check; it does not itself establish installed mail coverage.
 
 ## Watchdog contract
 Approved cp6i extension: the same CLI makes two bounded Query calls on social partitions dmca-inbound and dmca, not duplicate tools. Output {inbound:{items:[{incomingId,receivedAt}],nextCursor},webQueue:{items:[{id,status:'received',receivedAt}],nextCursor}}. Web id is existing project notice d.id (there is no separate projectId field); only notice# rows with received status qualify. Provider nested projection excludes claimant/work/body before transport. Limit1..100 per queue; inbound --cursor and web --web-cursor are independently drained even on empty filtered pages. Optional --since affects inbound only. Read-only IAM dynamodb:Query on aerobeat-social with LeadingKeys=['dmca-inbound','dmca']; no shared admin mutation token, writes, SES sending, Scan or legal actions. Parent/Coordinator schedule every15minutes and persist only namespaced seen IDs across restarts. No --state file feature is added: reuse the parent's existing watcher state rather than a second state mechanism. Start each poll fresh, drain both queues and dedupe IDs so delayed receipts are not missed.
