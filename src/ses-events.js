@@ -2,7 +2,7 @@
 // Private EventBridge target. Never expose this handler through API Gateway.
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { createDynamoMetaStores, createDynamoSocialStore, createDynamoAthleteStore } from "./index.js";
+import { createDynamoSocialStore } from "./index.js";
 import { createNotify } from "../../aerobeat-bsgen-service/src/domain/notify.js";
 
 const DETAIL_TYPES = {
@@ -36,11 +36,10 @@ export function parseSesEvent(event) {
 async function init() {
   const prefix = process.env.TABLE_PREFIX ?? "aerobeat-";
   const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
-  const { settings } = createDynamoMetaStores({ table: `${prefix}meta`, doc });
   return createNotify({
     social: createDynamoSocialStore({ table: `${prefix}social`, doc }),
-    athletes: createDynamoAthleteStore({ table: `${prefix}athletes`, doc }),
-    settings,
+    // The receipt consumer never resolves an athlete or reads delivery settings.
+    athletes: { get: async () => null },
   });
 }
 

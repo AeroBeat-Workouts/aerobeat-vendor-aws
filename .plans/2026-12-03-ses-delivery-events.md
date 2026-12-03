@@ -30,3 +30,5 @@ All three implementation/offline checks passed in native acceptance_tracker: ses
 
 Deployment/docs worker completed and reviewed its three owned files. No active workers/jobs remain. No credentials, AWS calls, deployment, email, push or Bead mutation occurred. Existing scratch directories remained untouched. Operator must deploy the matching service/vendor sources and obtain an actual SES event with a durable copyright receipt. Sender acceptance does not prove delivery; delivery means recipient mail-server acceptance, not inbox appearance or reading. Live IAM/resource behavior remains untested by design.
 
+Parent follow-up: simplified receiver composition to social only plus a no-op athlete lookup. Removed meta settings and athlete store initialization. Narrowed the DynamoDB GetItem/PutItem grant with ForAllValues:StringEquals dynamodb:LeadingKeys=[notifydelivery]. README documents partition scope and opaque UUID tags. Re-ran all 26 event cases, shell syntax, offline receiver bundle/syntax/import check and git diff --check successfully. No AWS calls or installed IAM claim.
+

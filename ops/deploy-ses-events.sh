@@ -48,7 +48,7 @@ $AWS iam put-role-permissions-boundary --role-name "$NAME" --permissions-boundar
 $AWS iam tag-role --role-name "$NAME" --tags "$TAG"
 # recordEmailEvent reads its receipt then writes an immutable event; no athlete/settings reads.
 POLICY="{\"Version\":\"2012-10-17\",\"Statement\":[
- {\"Effect\":\"Allow\",\"Action\":[\"dynamodb:GetItem\",\"dynamodb:PutItem\"],\"Resource\":\"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-social\"},
+ {\"Effect\":\"Allow\",\"Action\":[\"dynamodb:GetItem\",\"dynamodb:PutItem\"],\"Resource\":\"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-social\",\"Condition\":{\"ForAllValues:StringEquals\":{\"dynamodb:LeadingKeys\":[\"notifydelivery\"]}}},
  {\"Effect\":\"Allow\",\"Action\":[\"logs:CreateLogStream\",\"logs:PutLogEvents\"],\"Resource\":\"arn:aws:logs:us-east-1:$ACCT:log-group:$LOG_GROUP:*\"}
 ]}"
 $AWS iam put-role-policy --role-name "$NAME" --policy-name "$NAME" --policy-document "$POLICY"

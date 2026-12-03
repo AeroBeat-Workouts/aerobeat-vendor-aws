@@ -184,14 +184,16 @@ Resources in us-east-1:
 | SES destination `aerobeat-notification-events` | Enabled Delivery/Bounce/Complaint events on the existing configuration set; default EventBridge bus |
 | EventBridge rule `aerobeat-ses-events` | Restricted event pattern above; dedicated Lambda target |
 | Lambda `aerobeat-ses-events` | Private Node 22 arm64 receiver, 256 MB, 30 seconds; `src/ses-events.js` bundled as `index.mjs`, handler `index.handler`; no function URL or API route is provisioned |
-| IAM role/policy `aerobeat-ses-events` | Existing `aerobeat-agent-admin` boundary; only DynamoDB GetItem/PutItem on `aerobeat-social` and log stream/write on its own log group; no SES send, HTTP invocation, table creation, athlete or settings access |
+| IAM role/policy `aerobeat-ses-events` | Existing `aerobeat-agent-admin` boundary; only DynamoDB GetItem/PutItem on `aerobeat-social`, restricted by `dynamodb:LeadingKeys=["notifydelivery"]`, and log stream/write on its own log group; no SES send, HTTP invocation, table creation, athlete or settings access |
 | Log group `/aws/lambda/aerobeat-ses-events` | 14-day retention |
 
 The rule, Lambda, role, configuration set and log group carry `project=aerobeat`.
 SES destinations inherit their configuration set's ownership (no separate tag API).
 Lambda invocation permission is restricted to `events.amazonaws.com`, this account
-and this rule ARN. Constructing athlete/settings adapters does not read those
-tables; event recording only needs the social table. Reruns update the named
+and this rule ARN. The consumer instantiates only the social adapter and a no-op
+athlete lookup; it loads no athlete/settings stores or SES sender. Notification
+ID tags are opaque UUIDs, never notice IDs or contacts. Event recording needs only
+the `notifydelivery` partition, with consistent reads. Reruns update the named
 resources; unexpected AWS errors and partial target failures stop the deployment.
 Other SES destinations, the domain default configuration set and global delivery
 flags remain unchanged.
