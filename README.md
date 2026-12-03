@@ -31,6 +31,15 @@ and integration responsibilities. `test/achievement-store.test.js` checks SDK
 command construction and failure handling without real AWS. Deployment and live
 Dynamo acceptance remain with the bsgen Lead; no new infrastructure is required.
 
+## Workout recording storage (source-only)
+
+`src/workout-recording-storage.js` adds conditional S3 athlete snapshots and private
+worker-side streaming media storage. It is not exported by the package index or
+wired into Lambda. No CPU consumer, queue or cloud runtime is launched. Production
+composition, playable capacity and real video pose analysis remain separate work.
+See `docs/workout-recording-storage.md` for the exact interface, CAS-safe callback
+requirements, awaited deletion and late chunk cleanup after signed PUT expiry.
+
 ## Tests
 
 `npm test` runs the seam contract against both the service's local stores and these
