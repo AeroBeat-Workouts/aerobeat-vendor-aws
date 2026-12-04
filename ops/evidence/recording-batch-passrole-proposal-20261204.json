@@ -1,0 +1,128 @@
+{
+  "status": "PASS",
+  "currentDefault": "v8",
+  "currentMatchesCanonicalSnapshot": true,
+  "unchangedOtherStatements": true,
+  "validationFindings": [
+    {
+      "type": "WARNING",
+      "code": "CREATE_SLR_WITH_STAR_IN_ACTION_AND_RESOURCE"
+    },
+    {
+      "type": "SECURITY_WARNING",
+      "code": "PASS_ROLE_WITH_STAR_IN_ACTION_AND_RESOURCE"
+    },
+    {
+      "type": "SECURITY_WARNING",
+      "code": "PASS_ROLE_WITH_STAR_IN_RESOURCE"
+    },
+    {
+      "type": "WARNING",
+      "code": "CREATE_SLR_WITH_STAR_IN_RESOURCE"
+    },
+    {
+      "type": "SECURITY_WARNING",
+      "code": "DENY_WITH_UNSUPPORTED_TAG_CONDITION_KEY_FOR_SERVICE"
+    }
+  ],
+  "tests": [
+    {
+      "action": "iam:PassRole",
+      "service": "batch.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+      "decision": "allowed",
+      "expected": "allowed",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "batch.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/aerobeat-recording-analysis-task",
+      "decision": "allowed",
+      "expected": "allowed",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "batch.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/unrelated-role",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "ecs-tasks.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "ecs-tasks.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/aerobeat-recording-analysis-task",
+      "decision": "allowed",
+      "expected": "allowed",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "ecs-tasks.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/unrelated-role",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "MISSING",
+      "resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "MISSING",
+      "resource": "arn:aws:iam::843645575621:role/aerobeat-recording-analysis-task",
+      "decision": "allowed",
+      "expected": "allowed",
+      "pass": true
+    },
+    {
+      "action": "iam:PassRole",
+      "service": "MISSING",
+      "resource": "arn:aws:iam::843645575621:role/unrelated-role",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    },
+    {
+      "action": "iam:CreateRole",
+      "service": "batch.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    },
+    {
+      "action": "iam:PutRolePolicy",
+      "service": "batch.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    },
+    {
+      "action": "iam:TagRole",
+      "service": "batch.amazonaws.com",
+      "resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+      "decision": "explicitDeny",
+      "expected": "explicitDeny",
+      "pass": true
+    }
+  ],
+  "boundary": "HYPOTHETICAL human-only policy proposal/simulation, not an applied grant. No policy was modified.",
+  "simulationMethod": "Each role resource simulated individually; resource ARN and expected decision both asserted. A prior multi-resource aggregate was not used as evidence."
+}
