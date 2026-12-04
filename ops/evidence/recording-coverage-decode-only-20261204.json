@@ -1,0 +1,27 @@
+{
+  "diagnostic": "Exact frozen image and approved fixture decode plus sampling selection only; no model inference, AWS calls or installed acceptance",
+  "image": "sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791",
+  "sampling": {
+    "firstTimestampSec": 0.0,
+    "lastTimestampSec": 3600.0,
+    "maxSampleGapSec": 0.13333333333321207,
+    "sampledFrames": 36001,
+    "sampledBaselineFrames": 7201,
+    "sampledBurstFrames": 36001,
+    "coalescedTargetFrames": 0,
+    "stopReason": "sample_limit",
+    "lastDecodedTimestampSec": 3600.0,
+    "maxSampleFrames": 36001,
+    "decodedFrames": 107998,
+    "targetFrames": 36001
+  },
+  "strictDriverPredicates": {
+    "lastTimestamp": true,
+    "gap": false,
+    "baseline": true,
+    "burst": true,
+    "total": true
+  },
+  "actualPaidDto": "Removed by normal cleanup before safe facts were recorded; do not reconstruct or claim its other fields",
+  "conclusion": "Driver has a demonstrated native-gap contract error and would separately reject the full-target sample-cap classification"
+}

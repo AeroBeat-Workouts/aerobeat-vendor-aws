@@ -1,0 +1,179 @@
+{
+  "status": "FAIL",
+  "syntheticHTTPIdentityOnly": true,
+  "liveCognitoAcceptance": false,
+  "invoiceAcceptance": false,
+  "repeatedApprovedFootageOnly": true,
+  "independentCameraProof": false,
+  "syntheticDenseHits": true,
+  "bytePartitionsNotEncoderSegments": true,
+  "views": 2,
+  "logicalDurationMs": 3600000,
+  "limits": {
+    "aggregateBytes": 4294967296,
+    "chunkBytes": 8388608,
+    "chunksPerView": 8192
+  },
+  "rateMicrousdPerBilledSecond": 28,
+  "reservedSecondsPerModel": 7200,
+  "assertions": [
+    {
+      "assertion": "own disabled Scheduler target and PassRole configuration read back before Submit",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "own disabled Scheduler probe deleted and exact absence verified",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "actual project monthly ledger admits preview (no fake budget)",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "synthetic UUID owns no preexisting recording state",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "actual synthetic-identity HTTP recording boundary succeeded",
+      "count": 366,
+      "pass": true
+    },
+    {
+      "assertion": "HTTP response excludes private hit array",
+      "count": 366,
+      "pass": true
+    },
+    {
+      "assertion": "actual API freezes chosen production capacity",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "only two real cheap finalization submissions",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "actual Batch JOB has project tag required by deadline role, not only propagated task tags",
+      "count": 159,
+      "pass": true
+    },
+    {
+      "assertion": "actual nonmodel finalizer processed private media",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "actual private playback byte-identical to approved repeated source",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "one admitted Submit attempt with durable provider deadline",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "trusted provider billed wall settled real project reservation within quote",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "actual separate model job processed finalized private media",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "raw probe/timing retained honestly within fifteen-second tail",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "actual final cleanup Batch command completed",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "owned late-PUT cleanup intents drained by actual cleanup",
+      "count": 1,
+      "pass": true
+    }
+  ],
+  "provider": [
+    {
+      "kind": "finalize",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 100,
+      "pullToStopSeconds": 99.535,
+      "pricedMicrousd": 1400
+    },
+    {
+      "kind": "finalize",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 123,
+      "pullToStopSeconds": 122.985,
+      "pricedMicrousd": 1722
+    },
+    {
+      "kind": "cleanup",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 60,
+      "pullToStopSeconds": 43.705,
+      "pricedMicrousd": 840
+    },
+    {
+      "kind": "cleanup",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 60,
+      "pullToStopSeconds": 44.089,
+      "pricedMicrousd": 840
+    },
+    {
+      "kind": "analyze",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 1903,
+      "pullToStopSeconds": 1902.538,
+      "pricedMicrousd": 53284,
+      "chargedMicrousd": 53284
+    },
+    {
+      "kind": "cleanup",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 60,
+      "pullToStopSeconds": 44.947,
+      "pricedMicrousd": 840
+    }
+  ],
+  "coverage": [],
+  "cleanup": {
+    "ownedObjects": "ABSENT",
+    "ownedSnapshot": "ABSENT",
+    "projectLedger": "RETAINED"
+  },
+  "schedulerPreflight": {
+    "disabledTargetsChecked": 2,
+    "paidSubmissions": 0
+  },
+  "failure": {
+    "phase": "two-sequential-real-models",
+    "errorClass": "IncompleteLogicalCoverage"
+  },
+  "independentReadback": {
+    "at": "2026-12-04T17:10:07.247Z",
+    "months": [
+      {
+        "chargedMicrousd": 63980,
+        "reservedMicrousd": 0
+      }
+    ],
+    "active": false,
+    "rawObjects": 0,
+    "activeTasks": 0,
+    "nominalAnalysisUsd": 0.052195061111111114,
+    "invoiceAcceptance": false
+  }
+}

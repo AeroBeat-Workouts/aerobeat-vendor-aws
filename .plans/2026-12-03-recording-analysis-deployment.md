@@ -1,6 +1,12 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,11:11 ET
+## Current recovery — December4,12:17 ET
+
+The durable unit finished FAIL on the operator's IncompleteLogicalCoverage assertion after ONE real model SUCCEEDED/1903 billed seconds/53284microUSD settled. Cumulative analysis charge is actually63980microUSD,0reserved/activeNULL, with raw objects/snapshot absent and no active ECS tasks verified. No second model was submitted. Evidence ops/evidence/recording-cloud-attempt2-20261204.json. The old service remains failed, Restart=no; do not treat it as live.
+
+Read-only exact4a image plus approved raw fixture reproduction proves a driver contract error:36001 real selected frames/all36001targets/7201baseline/36001burst/0coalesced/endpoint3600, but native gap0.13333333333321207 fails the unsupported<=0.1001 grid assumption. A full36001-target cap is also classified sample_limit, not a missing prefix. Paid DTO was removed by normal cleanup before facts were recorded; its other fields are not reconstructed or claimed. Diagnosis .plans/2026-12-04-recording-coverage-diagnosis.md and decode-only evidence preserve the boundary. C4 approved ONE more full retry after the fix12:04, existing cap/resources only. Next: checkpoint, driver-only full-target/endpoint correction plus safe facts BEFORE assertions, focused regression, then that one authorized retry. No worker/image/API/admission or original safety-policy change.
+
+## Earlier execution — December4,11:11 ET
 
 The same approved retry is now running as USER service aerobeat-recording-cost-20261204.service, PID2580535, Restart=no, isolated under user app.slice rather than the DSH process group. Inspect systemctl --user show for ActiveState/SubState/MainPID/ExecMainStatus, and read .tmp/recording-cloud-cost-20261204.safe.log for the existing privacy-safe CLI result. No network service, new model code, profile/principal or budget change. tmux was unavailable on PATH, so the already-available user manager is the smallest durable substitute; C4 requested durability after the observed restart loss. Do not duplicate or stop a healthy unit.
 
