@@ -21,8 +21,8 @@ async function readJob(input) {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.schemaVersion !== 1) throw new Error("Invalid input");
   const kind = Object.hasOwn(value, "kind") ? value.kind : "finalize";
   const keys = kind === "cleanup" ? ["schemaVersion", "kind", "athleteId"] : ["schemaVersion", "kind", "athleteId", "sessionId", "deviceId"];
-  if (!["cleanup", "finalize"].includes(kind) || Object.keys(value).some(key => !keys.includes(key)) || !identifier(value.athleteId) ||
-      (kind === "finalize" && (!identifier(value.sessionId) || !identifier(value.deviceId)))) throw new Error("Invalid input");
+  if (!["cleanup", "finalize", "analyze"].includes(kind) || Object.keys(value).some(key => !keys.includes(key)) || !identifier(value.athleteId) ||
+      (kind !== "cleanup" && (!identifier(value.sessionId) || !identifier(value.deviceId)))) throw new Error("Invalid input");
   return kind === "cleanup" ? { kind, athleteId: value.athleteId }
     : { kind, athleteId: value.athleteId, sessionId: value.sessionId, deviceId: value.deviceId };
 }
@@ -31,7 +31,7 @@ async function readJob(input) {
 export function readRuntimeConfig(env, kind) {
   if (!requiredString(env.BUCKET)) throw new Error("Invalid configuration");
   const config = { bucket: env.BUCKET, kind };
-  if (env.AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS !== undefined) {
+  if (kind === "analyze" && env.AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS !== undefined) {
     const value = env.AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS;
     if (typeof value !== "string" || value !== value.trim() || !/^[1-9][0-9]*$/.test(value) || Number(value) > 2147483647) throw new Error("Invalid configuration");
     config.timeoutMs = Number(value);
@@ -51,7 +51,7 @@ export function readRuntimeConfig(env, kind) {
         url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("Invalid configuration");
     config.endpoint = url.href;
   }
-  if (kind === "finalize") {
+  if (kind === "analyze") {
     if (!requiredString(env.AEROBEAT_RECORDING_PYTHON) || !requiredString(env.AEROBEAT_RECORDING_MODEL_PATH)) throw new Error("Analyzer unavailable");
     config.python = env.AEROBEAT_RECORDING_PYTHON;
     config.modelPath = env.AEROBEAT_RECORDING_MODEL_PATH;
@@ -68,7 +68,7 @@ export async function createRuntime(config) {
     import("../../aerobeat-bsgen-service/src/domain/workout-recording-processor.js"),
   ]);
   let analyzer;
-  if (config.kind === "finalize") {
+  if (config.kind === "analyze") {
     const { createWorkoutVideoAnalyzer } = await import("../../aerobeat-bsgen-service/src/domain/workout-video-analysis.js");
     analyzer = createWorkoutVideoAnalyzer({ python: config.python, modelPath: config.modelPath,
       ...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }) });

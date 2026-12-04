@@ -28,4 +28,6 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     AEROBEAT_RECORDING_MODEL_PATH=/opt/aerobeat/models/pose_landmarker_lite.task
 WORKDIR /app/aerobeat-vendor-aws
 USER 10001:10001
-ENTRYPOINT ["node", "/app/aerobeat-vendor-aws/src/recording-worker.js"]
+# Batch Command replaces CMD; keep ENTRYPOINT empty so shell overrides work.
+ENTRYPOINT []
+CMD ["node", "/app/aerobeat-vendor-aws/src/recording-worker.js"]

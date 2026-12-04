@@ -38,17 +38,25 @@ The image uses UID/GID10001, `/tmp` for scratch, `HOME=/tmp` and `MPLCONFIGDIR=/
 
 ## Application entrypoint and storage handoff
 
-Image layout is `/app/aerobeat-vendor-aws` and `/app/aerobeat-bsgen-service`. The default exec entrypoint is:
+Image layout is `/app/aerobeat-vendor-aws` and `/app/aerobeat-bsgen-service`. The image has an empty `ENTRYPOINT` and this default exec-form `CMD`:
 
 ```text
 node /app/aerobeat-vendor-aws/src/recording-worker.js
 ```
 
-The actual CLI now composes the S3 snapshot/media adapters, real video analyzer and service `createWorkoutRecordingProcessor({store,media,analyzer,withLocalVideo})`. It runs one job and exits. It is not a queue poller or a configured production consumer. Identifiers resolve an athlete-owned recording; input cannot supply media keys, paths or browser pose data.
+Default `docker run -i IMAGE` still reads one job from stdin. An explicit command, including a Batch Command, replaces `CMD` rather than appending to a fixed Node entrypoint. For example, `docker run -i IMAGE sh -c 'exec node /app/aerobeat-vendor-aws/src/recording-worker.js'` accepts the same identifier-only stdin. Nonroot execution and read-only runtime support are unchanged.
 
-Run `node src/recording-worker.js --manifest /private/job.json`, or supply the same JSON on stdin with no arguments. Finalize input is `{ "schemaVersion":1, "athleteId":"…", "sessionId":"…", "deviceId":"…" }`; optional `kind` is `finalize`. Cleanup input is `{ "schemaVersion":1, "kind":"cleanup", "athleteId":"…" }`. Input is bounded to64KiB. Extra fields and malformed identifiers fail before storage initialization.
+The CLI composes the S3 snapshot/media adapters and service `createWorkoutRecordingProcessor({store,media,analyzer,withLocalVideo})`. It runs one job and exits. Only `analyze` imports and initializes the real video analyzer. It is not a queue poller or a configured production consumer. Identifiers resolve an athlete-owned recording; input cannot supply media keys, paths or browser pose data.
 
-`BUCKET` is required. Optional storage settings are `AWS_REGION`, `AEROBEAT_RECORDING_STATE_PREFIX` and `AWS_ENDPOINT_URL_S3` (only an owned loopback HTTP(S) emulator, path-style). Other SDK endpoint overrides are ignored. Credentials come from the existing SDK chain; do not put credentials in a manifest. Finalize requires `AEROBEAT_RECORDING_PYTHON` and `AEROBEAT_RECORDING_MODEL_PATH`, supplied by this image. Cleanup does not require the analyzer. The callback adapter is `withLocalVideo(key,use,{maxBytes}) => media.withLocalVideo(key,{maxBytes},use)`.
+Run `node src/recording-worker.js --manifest /private/job.json`, or supply the same JSON on stdin with no arguments:
+
+- Finalize: `{ "schemaVersion":1, "athleteId":"…", "sessionId":"…", "deviceId":"…" }`, with optional `kind:"finalize"`. Assemble, probe and publish the retained video and replace its slot without model or analysis-budget configuration. Analysis admission never gates video publication.
+- Analyze: `{ "schemaVersion":1, "kind":"analyze", "athleteId":"…", "sessionId":"…", "deviceId":"…" }`. Analyze the already assembled private video as a separate job; this CLI adds no admission or provider API.
+- Cleanup: `{ "schemaVersion":1, "kind":"cleanup", "athleteId":"…" }`. Clean expired media without initializing an analyzer.
+
+Input is bounded to64KiB. Extra fields and malformed identifiers fail before storage initialization. No timeout, sampling, event, pause, pricing or budget overrides are accepted in any job.
+
+`BUCKET` is required. Optional storage settings are `AWS_REGION`, `AEROBEAT_RECORDING_STATE_PREFIX` and `AWS_ENDPOINT_URL_S3` (only an owned loopback HTTP(S) emulator, path-style). These remain validated for every kind; other SDK endpoint overrides are ignored. Credentials come from the existing SDK chain; do not put credentials in a manifest. Only analyze requires `AEROBEAT_RECORDING_PYTHON` and `AEROBEAT_RECORDING_MODEL_PATH`, supplied by this image. Finalize and cleanup ignore even malformed analysis environment values and never initialize the analyzer. The callback adapter is `withLocalVideo(key,use,{maxBytes}) => media.withLocalVideo(key,{maxBytes},use)`.
 
 Success stdout contains only `processed` (true/false for work/duplicate) or `cleaned:true`, plus optional `nextCleanupAtMs`. That hint must be a positive safe integer epoch in milliseconds; a defined invalid value causes generic failure rather than silently losing the scheduling instruction. Example: `{"cleaned":true,"nextCleanupAtMs":1796340301000}`. No identity, media key or path is echoed. The runtime must retain the private athlete job and run the same `kind:"cleanup"` job at or after that epoch. A pre-due retry can return the same hint because unrevocable chunk PUTs can recreate objects before expiry. There is no automatic consumer or five-minute sleep here;6364 owns the actual runtime schedule/cost approval.
 
@@ -58,7 +66,7 @@ Failure is the generic `Recording worker failed.` on stderr and nonzero exit, ne
 
 `AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS` optionally sets the analyzer child-process timeout in milliseconds. It accepts only decimal strings from `1` through `2147483647`, with no sign, whitespace, leading zeros, fraction or exponent. The upper bound is Node's signed 32-bit timer ceiling, not a workout-duration or sampling cap. For the approved local benchmark, set `AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=3600000` (one hour). This does not launch compute or establish full-workout throughput.
 
-The CLI validates a provided value before runtime initialization for both finalize and cleanup. Cleanup still needs no pose environment and initializes no analyzer; it only checks that the shared operator configuration is valid. Finalize passes the numeric value as `timeoutMs` to the real video analyzer. Omitting the variable omits that argument, preserving the CPU analyzer factory's default; the CPU artifact owns its inner analysis wall budget. This setting does not change sampling policy. Timeout, sampling and scored-hit event overrides are never accepted in the job manifest or stdin; actual scored-hit events come from authoritative stored session metadata, not authored chart notes.
+Only analyze reads and validates this value before runtime initialization, then passes the numeric value as `timeoutMs` to the real video analyzer. Finalize and cleanup ignore it, including malformed values, so an analysis configuration error cannot block retained video publication or cleanup. Omitting the variable for analyze omits that argument, preserving the CPU analyzer factory's default; the CPU artifact owns its inner analysis wall budget. This setting does not change sampling policy. Timeout, sampling and scored-hit event overrides are never accepted in the job manifest or stdin; actual scored-hit events come from authoritative stored session metadata, not authored chart notes.
 
 ## Checks and evidence boundaries
 
