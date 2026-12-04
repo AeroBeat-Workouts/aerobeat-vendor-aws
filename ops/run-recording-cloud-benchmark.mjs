@@ -66,21 +66,38 @@ function validateCapacity(bytes, rawMs) {
   requireThat(Number.isSafeInteger(bytes) && bytes > 0 && bytes * 2 <= AGGREGATE && Math.ceil(bytes / CHUNK) <= 8192
     && Number.isSafeInteger(rawMs) && rawMs >= LOGICAL_MS && rawMs <= MAX_RAW_MS, 'CapacityOrRawTail');
 }
+function coverageFacts(analysis) {
+  // Operational scalars only: never landmarks, hit arrays, measurements, IDs or URLs.
+  const keys = ['baselineFps', 'burstFps', 'analysisEndMs', 'maxSourceSeconds', 'firstTimestampSec', 'lastTimestampSec',
+    'maxSampleGapSec', 'sampledBaselineFrames', 'sampledBurstFrames', 'sampledFrames', 'maxSourceTargetFrames',
+    'coalescedTargetFrames', 'maxSampleFrames', 'decodedFrames', 'lastDecodedTimestampSec', 'maxWallSeconds',
+    'truncated', 'stopReason', 'reachedDecoderEnd'];
+  return { status: analysis?.status ?? null, reason: analysis?.reason ?? null, metricVersion: analysis?.metricVersion ?? null,
+    sampling: Object.fromEntries(keys.map(k => { const v = analysis?.sampling?.[k];
+      return [k, ['number', 'boolean', 'string'].includes(typeof v) ? v : null]; })), validated: false };
+}
 function safeCoverage(analysis) {
-  const s = analysis?.sampling;
+  const s = analysis?.sampling, atEnd = value => Number.isFinite(value) && Math.abs(value - 3600) <= 1e-6;
   requireThat(['ready', 'partial'].includes(analysis?.status) && analysis.metricVersion === 'modest2d-v2' && s
     && s.baselineFps === 2 && s.burstFps === 10 && s.analysisEndMs === LOGICAL_MS && s.maxSourceSeconds === 3600
-    && Number.isFinite(s.firstTimestampSec) && Number.isFinite(s.lastTimestampSec) && Number.isFinite(s.maxSampleGapSec)
-    && s.firstTimestampSec <= .1 && s.lastTimestampSec >= 3599.9 && s.lastTimestampSec <= 3600.0001
-    && s.maxSampleGapSec <= .1001 && s.sampledBaselineFrames >= 7200 && s.sampledBurstFrames >= 36000
-    && s.sampledFrames >= 36000 && s.maxWallSeconds === 3595, 'IncompleteLogicalCoverage');
-  requireThat(!s.truncated || s.stopReason === 'analysis_end_limit' && analysis.reason === 'analysis_end_limit'
-    && s.lastDecodedTimestampSec > 3600 && s.reachedDecoderEnd === false, 'ResourcePrefixNotAccepted');
+    && Number.isFinite(s.firstTimestampSec) && Math.abs(s.firstTimestampSec) <= 1e-6 && atEnd(s.lastTimestampSec)
+    && Number.isFinite(s.maxSampleGapSec) && s.maxSampleGapSec >= 0
+    && s.sampledBaselineFrames === 7201 && s.sampledBurstFrames === 36001 && s.sampledFrames === 36001
+    && s.maxSourceTargetFrames === 36001 && s.coalescedTargetFrames === 0 && s.maxSampleFrames === 36001
+    && s.maxWallSeconds === 3595, 'IncompleteLogicalCoverage');
+  // The exact fixture proves all inclusive targets. Native-frame quantization is
+  // not the target-grid period; report its measured gap instead of inventing100ms.
+  const logicalEnd = s.stopReason === 'analysis_end_limit' && analysis.reason === 'analysis_end_limit'
+    && s.lastDecodedTimestampSec > 3600 && s.reachedDecoderEnd === false;
+  const fullTargetCap = s.stopReason === 'sample_limit' && analysis.reason === 'sample_limit'
+    && atEnd(s.lastDecodedTimestampSec) && s.reachedDecoderEnd === false;
+  requireThat(!s.truncated || logicalEnd || fullTargetCap, 'ResourcePrefixNotAccepted');
   const finiteMetrics = Object.values(analysis.metrics ?? {}).filter(v => Number.isFinite(v?.value)).length;
   requireThat(finiteMetrics > 0, 'NoMeasuredMetrics');
   return { status: analysis.status, finiteMetricCount: finiteMetrics, sampleCount: s.sampledFrames, baselineCount: s.sampledBaselineFrames,
     burstCount: s.sampledBurstFrames, decodedCount: s.decodedFrames, firstSec: s.firstTimestampSec, lastSec: s.lastTimestampSec,
-    maxGapSec: s.maxSampleGapSec, truncated: s.truncated, stopReason: s.stopReason, decoderEOF: s.reachedDecoderEnd };
+    maxGapSec: s.maxSampleGapSec, truncated: s.truncated, stopReason: s.stopReason, decoderEOF: s.reachedDecoderEnd,
+    targetCount: s.maxSourceTargetFrames, coalescedCount: s.coalescedTargetFrames, validated: true };
 }
 // cli-input-json opens input twice; Node stdin is a socket and a FIFO hits EOF.
 // Keep JSON out of argv/env/disk using a seekable anonymous Linux RAM descriptor.
@@ -111,12 +128,27 @@ if (mode === '--self-test') {
   const command = commandFor({ schemaVersion: 1, kind: 'analyze', ...ids }); assert.equal(command[0], '/bin/sh'); assert.ok(command[2].includes(' | node '));
   const complete = { status: 'partial', reason: 'analysis_end_limit', metricVersion: 'modest2d-v2', metrics: { synthetic: { value: 1 } }, sampling: {
     baselineFps: 2, burstFps: 10, analysisEndMs: LOGICAL_MS, maxSourceSeconds: 3600, firstTimestampSec: 0, lastTimestampSec: 3600,
-    maxSampleGapSec: .1, sampledBaselineFrames: 7201, sampledBurstFrames: 36001, sampledFrames: 36001, decodedFrames: 108002,
+    maxSampleGapSec: .13333333333321207, sampledBaselineFrames: 7201, sampledBurstFrames: 36001, sampledFrames: 36001, decodedFrames: 107998,
+    maxSourceTargetFrames: 36001, coalescedTargetFrames: 0, maxSampleFrames: 36001,
     maxWallSeconds: 3595, truncated: true, stopReason: 'analysis_end_limit', lastDecodedTimestampSec: 3600.033, reachedDecoderEnd: false } };
   assert.equal(safeCoverage(complete).sampleCount, 36001);
+  const fullCap = { ...complete, reason: 'sample_limit', sampling: { ...complete.sampling, stopReason: 'sample_limit', lastDecodedTimestampSec: 3600 } };
+  assert.equal(safeCoverage(fullCap).validated, true);
+  for (const patch of [{ sampledFrames: 36000 }, { sampledBaselineFrames: 7200 }, { sampledBurstFrames: 36000 },
+    { maxSourceTargetFrames: 36000 }, { coalescedTargetFrames: 1 }, { lastTimestampSec: 3599.9 },
+    { firstTimestampSec: null }, { maxWallSeconds: 3500 }, { maxSampleFrames: 40000 }])
+    assert.throws(() => safeCoverage({ ...fullCap, sampling: { ...fullCap.sampling, ...patch } }));
+  for (const stopReason of ['wall_time_limit', 'decode_frame_limit'])
+    assert.throws(() => safeCoverage({ ...fullCap, reason: stopReason, sampling: { ...fullCap.sampling, stopReason } }));
   assert.throws(() => safeCoverage({ ...complete, sampling: { ...complete.sampling, stopReason: 'sample_limit' } }));
+  assert.throws(() => safeCoverage({ ...fullCap, sampling: { ...fullCap.sampling, lastDecodedTimestampSec: 3599.9 } }));
+  assert.throws(() => safeCoverage({ ...fullCap, metrics: {} }));
+  const savedFacts = coverageFacts({ ...fullCap, scoredHitTimesMs: [123], privateUrl: 'not-for-evidence' });
+  assert.equal(savedFacts.sampling.maxSampleGapSec, .13333333333321207);
+  assert.equal(savedFacts.validated, false);
+  assert.equal(JSON.stringify(savedFacts).includes('scoredHitTimesMs'), false);
+  assert.equal(JSON.stringify(savedFacts).includes('not-for-evidence'), false);
   assert.throws(() => safeCoverage({ ...complete, sampling: { ...complete.sampling, lastTimestampSec: 359 } }));
-  assert.throws(() => safeCoverage({ ...complete, sampling: { ...complete.sampling, firstTimestampSec: null } }));
   const probe = String.raw`import json,sys
 path=sys.argv[-1][7:]
 with open(path) as f: first=json.load(f)
@@ -481,8 +513,10 @@ async function run() {
     const handle = jobs.at(-1); check(jobs.length === before + 1 && handle.kind === 'analyze' && handle.armed, 'one admitted Submit attempt with durable provider deadline');
     const output = await wait(handle); check(output?.processed === true, 'actual separate model job processed finalized private media');
     const saved = (await store.read(athleteId)).sessions[sessionId].devices[target.deviceId];
+    const observed = { ...coverageFacts(saved.analysis), rawProbeDurationMs: saved.durationMs };
+    evidence.coverage.push(observed); // Keep safe facts even if a later assertion fails and cleanup removes the DTO.
     check(saved.durationMs >= LOGICAL_MS && saved.durationMs <= MAX_RAW_MS && saved.timing.actualEndMs - saved.timing.actualStartMs === rawDurationMs, 'raw probe/timing retained honestly within fifteen-second tail');
-    evidence.coverage.push({ ...safeCoverage(saved.analysis), rawProbeDurationMs: saved.durationMs });
+    Object.assign(observed, safeCoverage(saved.analysis));
   }
   phase = 'post-model-playback-and-scheduled-cleanup';
   for (const target of targets) await playback(target.role);
