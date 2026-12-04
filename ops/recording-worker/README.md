@@ -76,7 +76,7 @@ Paid runtime and deployment remain pending owner/human approval, outside this pa
 
 ## Integrated CLI results
 
-The integrated source roots produced `applicationSourcesPresent:true` and image `aerobeat-recording-worker:integrated-cli`, ID `sha256:4aebd5705134dfa93f839217732f9f9621270c8c83d447d5e0450024efd20989`. Local listing is1.56GB; image-inspect size401,248,900bytes. This was an actual linux/amd64 local build, not an image push or cloud execution. The service root was the parent's integrated working tree; its HEAD at handoff was `f5ff0eba28c3078dea83976794b442322f1bdbc0`. Rebuild if either source root changes after staging.
+The settled integrated source roots produced `applicationSourcesPresent:true` and image `aerobeat-recording-worker:integrated-cli`, ID `sha256:617fc5e1f82d98c41a4fdf306e641e7ca8e8af48d45f6fdef73ce0a5c955094f`. Local listing is1.56GB; image-inspect size401,249,641bytes. This was an actual linux/amd64 local build, not an image push or cloud execution. The service source was the parent's settled commit `9f0eb5750b1a104a38db7fa2f92c0c38533830e1`, including retained cleanup after PUT expiry and explicit comparison context. Both actual negative and storage-backed positive checks below were repeated successfully on this refreshed image; logs `/tmp/backend2-recording-worker-settled-{build,negative,storage}.log`. Rebuild if either source root changes after staging.
 
 Exact build and checks, from the isolated integrated vendor root:
 
