@@ -44,9 +44,13 @@ Image layout is `/app/aerobeat-vendor-aws` and `/app/aerobeat-bsgen-service`. Th
 node /app/aerobeat-vendor-aws/src/recording-worker.js
 ```
 
-The parent owns that CLI and `createWorkoutRecordingProcessor({store,media,analyzer})` from `/app/aerobeat-bsgen-service/src/domain/workout-recording-processor.js`. The processor's assigned input is `process({athleteId,sessionId,deviceId})`. These identifiers must resolve the athlete-owned finalized recording through injected metadata/media stores; a job must not substitute arbitrary browser poses or user-provided object paths for that recording. Parent wires processing outside the HTTP finalization request.
+The actual CLI now composes the S3 snapshot/media adapters, real video analyzer and service `createWorkoutRecordingProcessor({store,media,analyzer,withLocalVideo})`. It runs one job and exits. It is not a queue poller or a configured production consumer. Identifiers resolve an athlete-owned recording; input cannot supply media keys, paths or browser pose data.
 
-**The CLI argument/stdin manifest syntax and actual AWS storage environment names are not yet supplied.** This package does not invent them, provide a fake worker, configure tables/buckets/credentials, create infrastructure or claim a recording job ran. Until the real entrypoint and processor arrive, the build prints `applicationSourcesPresent:false`; that image supports the independent CPU smoke only. Running its default entrypoint will fail because the application file is absent. After the parent provides the real CLI/store/media contract, rebuild from the integrated source roots and test one actual job separately. Merely seeing both source files does not prove a job works.
+Run `node src/recording-worker.js --manifest /private/job.json`, or supply the same JSON on stdin with no arguments. Finalize input is `{ "schemaVersion":1, "athleteId":"…", "sessionId":"…", "deviceId":"…" }`; optional `kind` is `finalize`. Cleanup input is `{ "schemaVersion":1, "kind":"cleanup", "athleteId":"…" }`. Input is bounded to64KiB. Extra fields and malformed identifiers fail before storage initialization.
+
+`BUCKET` is required. Optional storage settings are `AWS_REGION`, `AEROBEAT_RECORDING_STATE_PREFIX` and `AWS_ENDPOINT_URL_S3` (only an owned loopback HTTP(S) emulator, path-style). Other SDK endpoint overrides are ignored. Credentials come from the existing SDK chain; do not put credentials in a manifest. Finalize requires `AEROBEAT_RECORDING_PYTHON` and `AEROBEAT_RECORDING_MODEL_PATH`, supplied by this image. Cleanup does not require the analyzer. The callback adapter is `withLocalVideo(key,use,{maxBytes}) => media.withLocalVideo(key,{maxBytes},use)`.
+
+Success stdout is only `{"processed":true}`, `{"processed":false}` for a duplicate/no pending job, or `{"cleaned":true}`. Failure is the generic `Recording worker failed.` on stderr and nonzero exit, never a provider message or private identity/media path. A processed job can still have an honest unavailable/partial analysis; its measurements remain in the private snapshot, not stdout. Paid runtime, durable dispatch, ownership and expired-upload cleanup scheduling remain parent-owned. The CLI does not create buckets, change IAM or approve compute.
 
 ## Checks and evidence boundaries
 
@@ -69,3 +73,39 @@ Actual versions: Python3.12.16, Node22.23.5, MediaPipe0.10.32, OpenCV4.12.0, Num
 The first smoke exposed copied0600 files/0700 source directories from host umask0077. The Dockerfile now sets readable/traversable runtime code/model modes before switching to UID10001; repeating the exact nonroot smoke passed. It does not work around this by running the application as root.
 
 Paid runtime and deployment remain pending owner/human approval, outside this package.
+
+## Integrated CLI results
+
+The integrated source roots produced `applicationSourcesPresent:true` and image `aerobeat-recording-worker:integrated-cli`, ID `sha256:4aebd5705134dfa93f839217732f9f9621270c8c83d447d5e0450024efd20989`. Local listing is1.56GB; image-inspect size401,248,900bytes. This was an actual linux/amd64 local build, not an image push or cloud execution. The service root was the parent's integrated working tree; its HEAD at handoff was `f5ff0eba28c3078dea83976794b442322f1bdbc0`. Rebuild if either source root changes after staging.
+
+Exact build and checks, from the isolated integrated vendor root:
+
+```sh
+node ops/recording-worker/build.mjs \
+  --service-dir /home/derrick/.dsh/projects/aerobeat/.backend2-integration \
+  --vendor-dir /home/derrick/.dsh/projects/aerobeat/.backend2-vendor-integrated \
+  --model-path /home/derrick/.dsh/projects/aerobeat/.form-recording-host/dist-integration/assets/mediapipe/pose_landmarker_lite.task \
+  --tag aerobeat-recording-worker:integrated-cli
+sh ops/recording-worker/smoke.sh aerobeat-recording-worker:integrated-cli
+S3_ENDPOINT=http://127.0.0.1:19090 DDB_ENDPOINT=http://127.0.0.1:18000 npm test
+node ops/recording-worker/test-build.mjs
+```
+
+Normal vendor tests passed132/132, including9 CLI tests; AWS emulator half of that normal runner explicitly skipped. Image staging passed3/3. The independent offline/read-only/nonroot negative-video smoke passed: actual Python CLI and Node wrapper each returned `insufficient_visibility`/`no_usable_pose_measurements`, no observations and null metrics,10 decoded/5 sampled frames.
+
+A separate actual storage-backed CLI check used the existing cached `adobe/s3mock:latest` on owned loopback only. Public `minio/minio:latest` pull was unavailable; no login or credential workaround was attempted. Before the flow, real HTTP conditional-create and wrong-ETag writes both rejected412 and preserved the original object. To repeat with an owned disposable emulator:
+
+```sh
+docker run --detach --rm --name aerobeat-recording-cli-s3 \
+  -p 127.0.0.1:19091:9090 adobe/s3mock:latest
+node ops/recording-worker/test-storage-cli.mjs \
+  --service-dir /home/derrick/.dsh/projects/aerobeat/.backend2-integration \
+  --fixture /home/derrick/.dsh/projects/aerobeat/.backend2-pose-fixture/.tmp/approved-fixture-silent.mp4 \
+  --image aerobeat-recording-worker:integrated-cli \
+  --endpoint http://127.0.0.1:19091
+docker stop aerobeat-recording-cli-s3
+```
+
+The test script creates its bucket only on the explicit loopback emulator with synthetic credentials. Its dispatch callback actually runs the one-shot container; it does not pretend a queued consumer exists. The CLI uses host networking only to reach that loopback emulator, a read-only root, nonroot UID10001,2 CPUs,1GiB memory and512MiB scratch. No host credentials or source/media mounts are provided to the CLI. The approved13.8s silent internal positive fixture is uploaded by the host test, not baked into the image or committed. Actual flow: signed chunk PUTs, durable S3 metadata claim, ordered streaming assembly/ffprobe/final PUT, real CPU pose analysis, private metadata publication and byte-identical final playback. Result: `processed:true`, `partial` analysis with4 finite metrics,414 decoded/69 sampled frames. Repeating the actual CLI returned `processed:false`; cleanup returned `cleaned:true`; the old final playback URL returned404 after real delete. Successful CLI stderr was empty and stdout contained only its boolean result.
+
+This proves a local container/storage boundary and real positive-person measurement, not form accuracy, browser capture, multi-GB/full-workout throughput, AWS signing/access-control acceptance, installed infrastructure or a configured production consumer. Parent retains expired-PUT cleanup semantics;6364 retains runtime/cost approval. The owned emulator and temporary test files were removed; the local image is intentionally retained for integration reuse.
