@@ -2,7 +2,8 @@
 // Explicit local-only integration check. Synthetic identity/pricing/billing, actual
 // HTTP + S3 CAS + private container CLI; NEVER provider-cost/deployment acceptance.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { mkdirSync, chmodSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
@@ -16,10 +17,22 @@ import { createS3WorkoutRecordingStore, createS3WorkoutRecordingMedia } from '..
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) {
   const key = process.argv[i];
-  if (!['--service-dir', '--fixture', '--image', '--endpoint'].includes(key) || !process.argv[i + 1]) throw new Error('Invalid local check arguments');
+  if (!['--service-dir', '--fixture', '--image', '--endpoint', '--views', '--dense-hit-step-ms', '--container-memory', '--timeout-ms', '--benchmark-output', '--measure-wrapper', '--scratch-dir'].includes(key) || !process.argv[i + 1]) throw new Error('Invalid local check arguments');
   args[key] = process.argv[i + 1];
 }
 for (const key of ['--service-dir', '--fixture', '--image', '--endpoint']) assert.ok(args[key], 'Required local check argument');
+// Local test-only controls. Omitted flags preserve the existing small smoke.
+const views = Number(args['--views'] ?? 1), timeoutMs = Number(args['--timeout-ms'] ?? 180000);
+const denseStepMs = args['--dense-hit-step-ms'] === undefined ? null : Number(args['--dense-hit-step-ms']);
+const benchmark = args['--benchmark-output'] !== undefined;
+assert.ok([1, 2].includes(views) && Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 3600000);
+assert.ok(denseStepMs === null || (Number.isSafeInteger(denseStepMs) && denseStepMs >= 100));
+assert.ok(args['--container-memory'] === undefined || /^(1g|2g|4g)$/.test(args['--container-memory']));
+if (benchmark) {
+  assert.ok(denseStepMs && args['--measure-wrapper'] && args['--scratch-dir']);
+  assert.ok(args['--image'].startsWith('sha256:'), 'Benchmark requires immutable local image ID');
+} else assert.equal(views, 1, 'Multiple views belong to the explicit benchmark flow');
+const pipelineStarted = performance.now(), jobMeasurements = [], benchmarkViews = [];
 const url = new URL(args['--endpoint']);
 assert.ok(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && !url.username && !url.password && !url.search && !url.hash && url.pathname === '/', 'Loopback endpoint required');
 const endpoint = url.href, bucket = 'aerobeat-recording-cli-test';
@@ -42,14 +55,32 @@ assert.ok(Number.isSafeInteger(durationMs) && durationMs > 0);
 let clock = Date.now(), finalized = 0, analysisSubmits = 0, nextCleanupAtMs, server, budgetPaused = false;
 const ids = [], playbackUrls = [];
 function runJob(job, command = []) {
-  const result = spawnSync('docker', ['run', '--rm', '-i', '--network', 'host', '--read-only', '--cpus', '2', '--memory', '1g', '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
+  const kind = job.kind ?? 'finalize', sequence = jobMeasurements.length;
+  const scratch = benchmark ? resolve(args['--scratch-dir'], `job-${sequence}`) : null;
+  const measureDir = benchmark ? resolve(args['--scratch-dir'], 'measurements') : null;
+  if (benchmark) {
+    mkdirSync(scratch, { recursive: true }); chmodSync(scratch, 0o777);
+    mkdirSync(measureDir, { recursive: true }); chmodSync(measureDir, 0o777);
+    chmodSync(resolve(args['--measure-wrapper']), 0o644);
+  }
+  const memory = args['--container-memory'] ?? (benchmark ? (kind === 'analyze' ? '4g' : '2g') : '1g');
+  const actualMemory = benchmark && kind !== 'analyze' ? '2g' : memory;
+  const jobStarted = performance.now();
+  const result = spawnSync('docker', ['run', '--rm', '-i', '--network', 'host', '--read-only', '--cpus', benchmark && kind !== 'analyze' ? '1' : '2', '--memory', actualMemory,
+    ...(benchmark ? ['--memory-swap', actualMemory, '--mount', `type=bind,src=${scratch},dst=/tmp`, '--mount', `type=bind,src=${measureDir},dst=/measure`, '--mount', `type=bind,src=${resolve(args['--measure-wrapper'])},dst=/measure-wrapper.py,readonly`]
+      : ['--tmpfs', '/tmp:rw,nosuid,nodev,size=512m']),
     '-e', `BUCKET=${bucket}`, '-e', 'AWS_REGION=us-east-1', '-e', `AWS_ENDPOINT_URL_S3=${endpoint}`, '-e', `AEROBEAT_RECORDING_STATE_PREFIX=${prefix}`,
     '-e', 'AWS_ACCESS_KEY_ID=synthetic', '-e', 'AWS_SECRET_ACCESS_KEY=synthetic', '-e', 'AWS_EC2_METADATA_DISABLED=true',
     ...(job.kind === 'analyze' ? ['-e', 'AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=3600000']
       : ['-e', 'AEROBEAT_RECORDING_PYTHON=', '-e', 'AEROBEAT_RECORDING_MODEL_PATH=', '-e', 'AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=invalid']),
-    args['--image'], ...command],
-    { input: JSON.stringify({ schemaVersion: 1, ...job }), encoding: 'utf8', timeout: 180000, maxBuffer: 1024 * 1024 });
-  assert.equal(result.status, 0, 'Actual one-shot container CLI must exit successfully');
+    args['--image'], ...(benchmark ? ['/opt/venv/bin/python', '/measure-wrapper.py', `/measure/job-${sequence}.json`, ...(command.length ? command : ['node', '/app/aerobeat-vendor-aws/src/recording-worker.js'])] : command)],
+    { input: JSON.stringify({ schemaVersion: 1, ...job }), encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1024 * 1024 });
+  if (benchmark) {
+    jobMeasurements.push({ kind, containerWallSec: (performance.now() - jobStarted) / 1000, resourcePath: resolve(measureDir, `job-${sequence}.json`), status: result.status });
+    rmSync(scratch, { recursive: true, force: true });
+    console.error(JSON.stringify({ milestone: kind, viewIndex: sequence, wallSec: jobMeasurements.at(-1).containerWallSec, status: result.status }));
+  }
+  assert.equal(result.status, 0, `Actual one-shot container CLI must exit successfully (${result.stderr || result.error || ''})`);
   assert.equal(result.stderr, '', 'Successful CLI must not log diagnostics/identity/media paths');
   const body = JSON.parse(result.stdout), resultKey = job.kind === 'cleanup' ? 'cleaned' : 'processed';
   assert.deepEqual(Object.keys(body).sort(), [resultKey, ...(body.nextCleanupAtMs === undefined ? [] : ['nextCleanupAtMs'])].sort());
@@ -57,11 +88,13 @@ function runJob(job, command = []) {
   return body;
 }
 const recordings = createWorkoutRecordings({ store, media, now: () => clock, previewAnalysis: () => admissionPreview.preview(),
-  settings: { all: async () => ({ 'recordings.maxSessionBytes': 3 * 1024 ** 3 }) },
+  settings: { all: async () => ({ 'recordings.maxSessionBytes': benchmark ? 4 * 1024 ** 3 : 3 * 1024 ** 3,
+    ...(benchmark ? { 'recordings.maxChunkBytes': 8 * 1024 ** 2, 'recordings.maxChunks': 8192 } : {}) }) },
   enqueueFinalization: async job => {
     const result = runJob(job);
     assert.equal(result.processed, true);
-    assert.ok(result.nextCleanupAtMs > Date.now(), 'Actual S3 PUT expiry retains CLI scheduling hint');
+    if (!benchmark) assert.ok(result.nextCleanupAtMs > Date.now(), 'Actual S3 PUT expiry retains CLI scheduling hint');
+    // A long real model/storage run may finish after all PUT capabilities expire.
     nextCleanupAtMs = result.nextCleanupAtMs; finalized++;
   } });
 // This bridge is the existing API request shape, with an explicitly synthetic
@@ -86,7 +119,9 @@ async function saveVideo({ logicalElapsedMs = durationMs } = {}) {
     assert.equal(created.analysis.message, 'Analysis is paused this month.');
   } else assert.equal(created.analysis, undefined, 'Available budget is not a model-readiness promise');
   const id = created.sessionId, base = `/v1/workout-recordings/sessions/${id}`;
-  const cameraId = (await call('POST', `${base}/devices`, { role: 'front', consentVersion: 1, ready: true })).deviceId;
+  const cameras = [];
+  for (const role of ['front', 'side'].slice(0, views)) cameras.push({ role,
+    deviceId: (await call('POST', `${base}/devices`, { role, consentVersion: 1, ready: true })).deviceId });
   const player = (await call('POST', `${base}/devices`, { role: 'player', consentVersion: 1, ready: true })).deviceId;
   const start = await call('POST', `${base}/start`, { requestId: randomUUID(), deviceId: player, playlistId: 'synthetic-playlist', fullPlaylist: true, queue: [{}] });
   if (budgetPaused) {
@@ -96,25 +131,35 @@ async function saveVideo({ logicalElapsedMs = durationMs } = {}) {
   clock = start.startAtMs + durationMs;
   // Synthetic controller-hit inputs, NOT captured gameplay/form-accuracy proof.
   // The raw encoder can retain its allowed tail after this earlier logical end.
-  const scoredHitTimesMs = [1000, 6000, 12000].filter(time => time <= logicalElapsedMs);
+  const scoredHitTimesMs = denseStepMs === null ? [1000, 6000, 12000].filter(time => time <= logicalElapsedMs)
+    : Array.from({ length: Math.floor(logicalElapsedMs / denseStepMs) + 1 }, (_, index) => index * denseStepMs);
   await call('POST', `${base}/end`, { requestId: randomUUID(), deviceId: player, reason: 'complete', elapsedMs: logicalElapsedMs, scoredHitTimesMs,
     markers: [{ type: 'end', atMs: start.startAtMs + logicalElapsedMs }] });
-  const chunks = [], partSize = Math.ceil(bytes.length / 3);
+  const targets = [];
+  for (const [cameraIndex, camera] of cameras.entries()) {
+  const cameraId = camera.deviceId;
+  // Equal-byte partitions approximating one second; NOT encoder keyframe chunks.
+  const partitionCount = benchmark ? Math.ceil(durationMs / 1000) : 3;
+  const chunks = [], partSize = Math.ceil(bytes.length / partitionCount);
   for (let offset = 0, index = 0; offset < bytes.length; offset += partSize, index++) {
-    const part = bytes.subarray(offset, offset + partSize), elapsedMs = Math.floor(index * durationMs / 3);
+    const part = bytes.subarray(offset, offset + partSize), elapsedMs = Math.floor(index * durationMs / partitionCount);
     const declared = await call('POST', `${base}/devices/${cameraId}/chunks`, { index, byteSize: part.length, mimeType: 'video/mp4', elapsedMs });
     const put = await fetch(declared.uploadUrl, { method: 'PUT', headers: { 'content-type': 'video/mp4', 'content-length': String(part.length) }, body: part });
     assert.equal(put.ok, true, 'Actual presigned loopback PUT succeeds');
     chunks.push({ index, objectRef: declared.objectRef, byteSize: part.length, elapsedMs });
   }
   const feedback = await call('POST', `${base}/devices/${cameraId}/finalize`, { chunks, mimeType: 'video/mp4', elapsedMs: durationMs, actualStartMs: start.startAtMs, actualEndMs: clock, clockUncertaintyMs: 25, pauses: [] });
-  assert.equal(feedback.cameraCount, 1, 'Cheap nonmodel finalizer publishes video before any admission');
+  assert.equal(feedback.cameraCount, cameraIndex + 1, 'Cheap nonmodel finalizer publishes video before any admission');
   assert.equal(feedback.analysis.status, 'unavailable');
-  const target = { athleteId, sessionId: id, deviceId: cameraId }; ids.push(target);
-  return target;
+  const target = { athleteId, sessionId: id, deviceId: cameraId }; ids.push(target); targets.push(target);
+  if (benchmark) benchmarkViews.push({ target, role: camera.role, chunkCount: chunks.length, partitionBytes: partSize,
+    sourceBytes: bytes.length, sourceDurationMs: durationMs, syntheticScoredHitCount: scoredHitTimesMs.length });
+  }
+  return benchmark ? targets : targets[0];
 }
 async function playback(target) {
-  const body = await call('GET', `/v1/workout-recordings/${target.sessionId}/playback?view=front`);
+  const role = benchmarkViews.find(view => view.target.deviceId === target.deviceId)?.role ?? 'front';
+  const body = await call('GET', `/v1/workout-recordings/${target.sessionId}/playback?view=${role}`);
   const downloaded = await fetch(body.url);
   assert.equal(downloaded.status, 200); assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
   playbackUrls.push(body.url);
@@ -137,6 +182,50 @@ try {
     } catch { res.writeHead(500); res.end('{}'); }
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening'); origin = `http://127.0.0.1:${server.address().port}`;
+  if (benchmark) {
+    const targets = await saveVideo();
+    // Raw playable video must exist before ANY model admission.
+    for (const target of targets) await playback(target);
+    const dispatcher = createRecordingAnalysisDispatcher({ store, settings: analysisSettings, submit: async job => {
+      analysisSubmits++;
+      assert.equal(runJob(job).processed, true, 'Admitted actual separate model CLI succeeds');
+    } });
+    for (const target of targets) {
+      const decision = await dispatcher.dispatch(target);
+      assert.equal(decision.status, 'submitted');
+      const saved = (await store.read(athleteId)).sessions[target.sessionId].devices[target.deviceId];
+      const analyzed = saved.analysis;
+      assert.ok(['ready', 'partial'].includes(analyzed.status));
+      assert.equal(analyzed.metricVersion, 'modest2d-v2');
+      assert.ok(Object.values(analyzed.metrics ?? {}).some(metric => Number.isFinite(metric?.value)));
+      assert.equal(analyzed.sampling.baselineFps, 2); assert.equal(analyzed.sampling.burstFps, 10);
+      assert.ok(analyzed.sampling.sampledBurstFrames > 0);
+      assert.ok(analyzed.sampling.sampledBaselineFrames >= Math.floor(durationMs / 500) - 1);
+      assert.ok(analyzed.sampling.lastTimestampSec >= durationMs / 1000 - 0.6);
+      assert.equal(analyzed.sampling.truncated, false);
+      assert.equal(analyzed.sampling.maxWallSeconds, 3595);
+      Object.assign(benchmarkViews.find(view => view.target.deviceId === target.deviceId), { analysis: analyzed,
+        rawDurationMs: saved.durationMs, timing: saved.timing });
+      // Explicit synthetic quota exercise, NOT actual billing or measured CPU time.
+      await dispatcher.finish(target, { billedWallSeconds: 0 });
+    }
+    for (const target of targets) await playback(target);
+    await call('DELETE', `/v1/workout-recordings/${targets[0].sessionId}`);
+    for (const url of playbackUrls) assert.equal((await fetch(url)).status, 404, 'Actual deleted GET is revoked');
+    const cleanup = runJob({ athleteId, kind: 'cleanup' });
+    assert.equal(cleanup.cleaned, true); // nextCleanupAtMs legitimately absent after PUT expiry.
+    for (const job of jobMeasurements) job.resources = JSON.parse(await readFile(job.resourcePath, 'utf8'));
+    const result = { storageBackedCli: true, actualApiHttp: true, benchmark: true, views,
+      fixtureRepetitionOnly: true, syntheticDenseHitStressOnly: true, independentTwoCameraProof: false,
+      syntheticBillingOnly: true, denseHitStepMs: denseStepMs, image: args['--image'], serviceRoot: args['--service-dir'],
+      localLimits: { aggregateBytes: 4 * 1024 ** 3, chunkBytes: 8 * 1024 ** 2, chunksPerView: 8192 },
+      pipelineWallSec: (performance.now() - pipelineStarted) / 1000, finalized, analysisSubmits,
+      byteIdenticalPlayback: true, playableBeforeModel: true, priorPlaybackRevoked: true,
+      cleanupHintPresent: cleanup.nextCleanupAtMs !== undefined, jobMeasurements,
+      perView: benchmarkViews.map(({ target, ...view }) => view) };
+    await writeFile(resolve(args['--benchmark-output']), JSON.stringify(result, null, 2));
+    console.log(JSON.stringify({ benchmark: true, views, finalized, analysisSubmits, pipelineWallSec: result.pipelineWallSec }));
+  } else {
   const first = await saveVideo(), second = await saveVideo();
   const firstPlayback = await playback(first); await playback(second);
   assert.equal((await secondStore.read('__private_recording_analysis_compute__')).analysisAdmission, undefined,
@@ -246,6 +335,7 @@ try {
     monthlyFourthSavedAndPlayable: true, oldestReplaced: true, finiteMetrics: measurable, sampledFrames: analyzed.sampling.sampledFrames,
     sampledBaselineFrames: analyzed.sampling.sampledBaselineFrames, sampledBurstFrames: analyzed.sampling.sampledBurstFrames, decodedFrames: analyzed.sampling.decodedFrames,
     byteIdenticalPlayback: true, cleanupSchedulingHintRetained: true, batchCommandOverride: true }));
+  }
 } finally {
   for (const target of ids) await recordings.delete(athleteId, target.sessionId).catch(() => {});
   if (server) await new Promise(resolve => server.close(resolve));
