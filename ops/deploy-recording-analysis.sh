@@ -7,9 +7,11 @@ usage() {
     '  --account 12_DIGITS --bucket aerobeat-recordings-ACCOUNT' \
     '  --image ACCOUNT.dkr.ecr.us-east-1.amazonaws.com/aerobeat-recording-analysis@sha256:DIGEST' \
     '  --job-timeout-seconds N --analysis-timeout-ms N --budget-email ADDRESS' \
-    '  --confirm-final-adaptive-image --confirm-empty-entrypoint' \
-    'Render prints a CloudFormation template offline. Provision requires the existing' \
-    'agent identity/boundary, default VPC/public subnets, and Batch service-linked role.' \
+    'The image URI names an EXISTING tagged immutable repository; parent bootstraps' \
+    'that repo and pushes the final measured adaptive image before provisioning.' \
+    'Budget email must be the existing account registered business contact.' \
+    'Render is offline. Provision uses existing agent identity/boundary, default VPC' \
+    'public subnets, and Batch service-linked role (parent may create if authorized).' \
     'Timeouts have no default: use the complete adaptive benchmark and priced budget.' \
     'Neither mode pushes an image, submits a job, enables an API, or creates dispatch.'
 }
@@ -23,13 +25,10 @@ const flags = new Set(['--account','--bucket','--image','--job-timeout-seconds',
 for (let i=0;i<args.length;i++) {
   const k=args[i];
   if (Object.hasOwn(v,k)) fail('Duplicate option: '+k);
-  if(k==='--confirm-final-adaptive-image'||k==='--confirm-empty-entrypoint') v[k]=true;
-  else if(flags.has(k) && args[i+1] && !args[i+1].startsWith('--')) v[k]=args[++i];
+  if(flags.has(k) && args[i+1] && !args[i+1].startsWith('--')) v[k]=args[++i];
   else fail('Unknown or missing option: '+k);
 }
 for(const k of flags) if(!v[k]) fail('Required option: '+k);
-if(!v['--confirm-final-adaptive-image']) fail('Final adaptive image confirmation required; old 5fps CLI images are not approved.');
-if(!v['--confirm-empty-entrypoint']) fail('Final image must have empty ENTRYPOINT: Batch Command does not override a Node ENTRYPOINT.');
 const account=v['--account'], bucket=v['--bucket'], image=v['--image'];
 if(!/^\d{12}$/.test(account)) fail('Invalid account');
 if(bucket!==`aerobeat-recordings-${account}`) fail('Bucket must be the exact dedicated account-scoped project name');
@@ -68,7 +67,8 @@ name=aerobeat-recording-analysis
 account=$(node -e 'const t=require(process.argv[1]); console.log(t.Resources.WorkerRole.Properties.PermissionsBoundary.split(":")[4])' "$work/template.json")
 actual=$($AWS sts get-caller-identity --query Account --output text)
 [[ "$actual" == "$account" ]] || { echo 'Wrong AWS account; no provisioning attempted.' >&2; exit 1; }
-# Hard prerequisite. Never create/alter the agent boundary or Batch service principal.
+# Never create/alter the agent boundary. Parent may inspect/create the Batch
+# service-linked role through its actual authorized APIs before running this helper.
 $AWS iam get-policy --policy-arn "arn:aws:iam::$account:policy/aerobeat-agent-admin" >/dev/null
 $AWS iam get-role --role-name AWSServiceRoleForBatch >/dev/null
 
@@ -83,15 +83,14 @@ if stack=$($AWS cloudformation describe-stacks --stack-name "$name" --output jso
 else
   if ! node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");process.exit(s.includes("ValidationError")&&s.includes("does not exist")?0:1)' "$work/error"; then cat "$work/error" >&2; exit 1; fi
 fi
-# Existing ECR may have been prepared by the image owner. Only the exact dedicated,
-# tagged immutable repository is reusable. A missing one is provisioned, never pushed.
-if repo=$($AWS ecr describe-repositories --repository-names "$name" --output json 2>"$work/error"); then
-  repoarn=$(printf '%s' "$repo" | node --input-type=module -e 'let s="";for await(const c of process.stdin)s+=c;const r=JSON.parse(s).repositories[0];if(r.imageTagMutability!=="IMMUTABLE")process.exit(1);console.log(r.repositoryArn)')
-  $AWS ecr list-tags-for-resource --resource-arn "$repoarn" --output json | node --input-type=module -e 'let s="";for await(const c of process.stdin)s+=c;const t=Object.fromEntries(JSON.parse(s).tags.map(x=>[x.Key,x.Value]));if(t.project!=="aerobeat"||t.component!=="recording-analysis")process.exit(1);'
-else
-  if ! node -e 'process.exit(require("fs").readFileSync(process.argv[1],"utf8").includes("RepositoryNotFoundException")?0:1)' "$work/error"; then cat "$work/error" >&2; exit 1; fi
-  $AWS ecr create-repository --repository-name "$name" --image-tag-mutability IMMUTABLE --image-scanning-configuration scanOnPush=true --tags Key=project,Value=aerobeat Key=component,Value=recording-analysis >/dev/null
-fi
+# --image refers to an EXISTING image/repository, not a resource of this stack.
+# Parent bootstraps the exact tagged immutable repo, then pushes the measured final
+# image before this step. Never register a job definition with a dummy/old image.
+repo=$($AWS ecr describe-repositories --repository-names "$name" --output json)
+repoarn=$(printf '%s' "$repo" | node --input-type=module -e 'let s="";for await(const c of process.stdin)s+=c;const r=JSON.parse(s).repositories[0];if(r.imageTagMutability!=="IMMUTABLE")process.exit(1);console.log(r.repositoryArn)')
+$AWS ecr list-tags-for-resource --resource-arn "$repoarn" --output json | node --input-type=module -e 'let s="";for await(const c of process.stdin)s+=c;const t=Object.fromEntries(JSON.parse(s).tags.map(x=>[x.Key,x.Value]));if(t.project!=="aerobeat"||t.component!=="recording-analysis")process.exit(1);'
+digest=$(node -e 'console.log(require(process.argv[1]).Resources.Job.Properties.ContainerProperties.Image.split("@")[1])' "$work/template.json")
+$AWS ecr describe-images --repository-name "$name" --image-ids "imageDigest=$digest" >/dev/null
 vpc=$($AWS ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)
 [[ "$vpc" =~ ^vpc-[a-f0-9]+$ ]] || { echo 'Existing default VPC required; no VPC/NAT provisioned.' >&2; exit 1; }
 # Default public subnets only, with their default route verified before deployment.
