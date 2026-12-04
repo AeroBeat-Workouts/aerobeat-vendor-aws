@@ -1,6 +1,14 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,10:53 ET
+## Current execution — December4,11:11 ET
+
+The same approved retry is now running as USER service aerobeat-recording-cost-20261204.service, PID2580535, Restart=no, isolated under user app.slice rather than the DSH process group. Inspect systemctl --user show for ActiveState/SubState/MainPID/ExecMainStatus, and read .tmp/recording-cloud-cost-20261204.safe.log for the existing privacy-safe CLI result. No network service, new model code, profile/principal or budget change. tmux was unavailable on PATH, so the already-available user manager is the smallest durable substitute; C4 requested durability after the observed restart loss. Do not duplicate or stop a healthy unit.
+
+Managed482 vanished with the DSH job registry/owned process around the probable10:58 host restart; C4 reports another Lead lost its jobs too. Read-only reconciliation proved ZERO new finalizer/model accepted and unchanged real ledger10696 charged/0reserved/activeNULL. Its207 partial chunks (1728973392B) were deleted only after real signed PUT expiry and strict match to the sole fresh snapshot created15:53:49Z; raw data and snapshot absence were verified, global charged ledger retained. Evidence ops/evidence/recording-cloud-retry-interruption-20261204.json. This is continuation of the same pre-admission interrupted retry, not an extra paid analysis or unknown-submit retry.
+
+Next: let the unit complete actual two-model coverage/cost/playback/cleanup, collect its real final result, update Bead9bpmg and push. No acceptance or cost-completion claim yet.
+
+## Earlier execution — December4,10:53 ET
 
 Source417a91c (69 offline checks) redeployed normally through CloudFormation; exact queue/definition revision/job resource permissions are now effective under unchanged adminv9 boundary. Actual normal owned forget and FIXED-ROLE Scheduler cleanup PASSED: real cleanup job SUCCEEDED/60 billed seconds outside the analysis cap. Old owned media and snapshot plus recovery/deadline schedules are actually ABSENT. The real monthly ledger retains10696microUSD charged,0 reserved, activeNULL; no reset. Evidence is updated in ops/evidence/recording-cloud-attempt1-20261204.json.
 

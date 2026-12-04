@@ -1,0 +1,19 @@
+{
+  "at": "2026-12-04T16:08:20.113Z",
+  "interruption": "DSH managed job registry and owned driver process disappeared; Coordinator reports probable host restart around10:58ET",
+  "oldManagedJob": "bash-482",
+  "newFinalizerOrModelAccepted": false,
+  "additionalAnalysisChargeMicrousd": 0,
+  "priorChargedMicrousd": 10696,
+  "priorReservedMicrousd": 0,
+  "globalActive": false,
+  "abandonedObjects": 207,
+  "abandonedBytes": 1728973392,
+  "allSignedPutsActuallyExpired": true,
+  "scopeVerifiedAgainstOnlyFreshSnapshot": true,
+  "ownedRawObjects": "ABSENT",
+  "ownedSnapshot": "ABSENT",
+  "globalChargedLedger": "RETAINED",
+  "noUnknownAcceptedSubmission": true,
+  "next": "Continue the same approved retry under an isolated durable operator tmux session; no model change"
+}
