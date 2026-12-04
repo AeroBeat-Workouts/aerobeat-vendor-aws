@@ -1,12 +1,20 @@
 # Bounded real free/paid fixture access
 
-## Current readiness — December4,03:42 ET
+## Current boundary — December4,05:08 ET
+
+Integration467 reports C4's explicit05:04:35 confirmation that the ORIGINAL RAM-only private CHILD-process environment transport used in the prior authorized captures is cleared. This clarification does not authorize shell/global/persistent environment exports, token argv/files/logs, Spark, a new broker/destination, paid/account writes or new identities. No source helper code changed; current source remains606fffb with no working-tree diff.
+
+The XRPause source patch is in progress. There is NO new AUTH window or claim yet. Four serial Free/paid Home+Fixed3 flat/IWER captures must wait for source readiness, the proposed window, Center GO and explicit C4 AUTH claim. Keep API3789129/19/current0.1.3 pins frozen; no future SDK intake. Teen actors remain separate from these fixtures.467 owns child/browser/provider/token-memory cleanup.
+
+DO NOT invoke the helper now, even its default metadata mode: default mode internally calls InitiateAuth and mints an ID token. Last actual account/tier/profile readiness remains the03:42 result below, not a new proof. Those tokens were discarded and their04:42 ET expiry is now past. Fresh mint happens only inside the next separately authorized window.
+
+## Earlier readiness — December4,03:42 ET
 
 Bead k80eh: Coordinator43415 at03:38 directed Integration467 to coordinate the same existing Free/dev2 paid fixture workflow. This is PREPARATION/READINESS ONLY. The03:45–04:05 ET window is GUEST FLAT ONLY/no authentication. A later authenticated window, runner and dependency approval must be separately granted by C4; candidate publication or auth/account/privacy/birthday UI success is not implied.
 
 The unchanged helper's default metadata mode actually authenticated both existing identities with real Cognito and read the live API: exact expected Free/paid tier and Friends profile200 for each. It reported expiry09:42:03Z for Free and09:42:04Z for paid (04:42 ET). Those default-mode tokens were discarded, not retained or handed off. No passwords, identity strings or raw tokens were printed; no files, account/profile/age/tier/privacy/Friends writes or new identities were made. Preserve the existing intentional mutual friendship.
 
-Secure handoff is the SAME Pico helper path below, never a credential file or a new broker. Only in the separately authorized auth window,467 captures explicit --token output through its existing private SSH/execFileSync in-memory pipe into the normal auth provider. Mint fresh at that window's start; tokens last one hour, and467 checks expiry privately. Never run token mode through visible tool output or store tokens in logs, files, environment or chat. Source passwords/AWS credentials stay Pico.467 owns browser/context/provider-state cleanup and discarding token memory at window end; the helper exits and leaves no credential file/server. API deployment and other fixture changes must respect C4's capture/dependency hold.
+Secure handoff is the SAME Pico helper path below, never a credential file or a new broker. Only in the separately authorized auth window,467 captures explicit --token output through its existing private SSH/execFileSync in-memory pipe into the normal auth provider. Mint fresh at that window's start; tokens last one hour, and467 checks expiry privately. Never run token mode through visible tool output or store tokens in logs, files, shell/global/persistent environment or chat. The only environment transport is the original isolated RAM-only private child process expressly confirmed by C4 above; this is not permission for a different runner or destination. Source passwords/AWS credentials stay Pico.467 owns browser/context/provider-state cleanup and discarding token memory at window end; the helper exits and leaves no credential file/server. API deployment and other fixture changes must respect C4's capture/dependency hold.
 
 ## Original December3 authorization and result (historical)
 
