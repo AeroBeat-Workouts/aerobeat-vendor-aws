@@ -1,6 +1,8 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,09:33 ET
+## Current execution — December4,09:42 ET
+
+Operator fixes are pushed at ecaa9c9: anonymous seekable RAM input plus explicit Scheduler SDK casing. Both actual disabled deadline/cleanup targets accepted corrected wire fields, read DISABLED and were deleted/absence verified; zero paid submissions. Existing offline checks plus focused regressions PASS. Fresh owned run is now LIVE as bash-418 from09:42. Failed399/410 are collected and never reached admission/upload/Submit; no duplicate accepted job or charge. No worker image, role, policy, limits or failure-closed rules changed.
 
 Second run410 passed CLI input and stack checks, then stopped BEFORE admission/upload/Submit on Scheduler ValidationException: request missing JobId and Reason. Expected SDK universal-target PascalCase differs from the Batch CLI's lower-camel input. Path: createSchedule serializes the canonical CLI request directly into Scheduler Target.Input; that causes the observed schema rejection. This is not IAM, role trust or unsupported action: exact same disabled targets both accepted PascalCase inputs, then were deleted and absence verified, with zero paid submissions. The RAM-input fix worked; this is the next distinct provider-contract defect. Minimal reproduction is the disabled deadline target with lower-camel input. Proposed correction is a thin explicit Scheduler wire mapping for deadline/cleanup only, preserving Batch CLI input, tag-map keys, one attempt/resources/manifest. Existing offline self-test will cover both shapes; actual disabled deadline+cleanup verification already PASS. Unknown remains actual worker execution/cost, not this provider schema. Debug record: symptom=missingJobId/Reason; cause=Scheduler SDK versus CLI casing; failed=lowercamelSDKpayload; correction=explicitwiremapping; verification=twoactualdisabledtargets+offlinecases; no charge/IAM change.
 
