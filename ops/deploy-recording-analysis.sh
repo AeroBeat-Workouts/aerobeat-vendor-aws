@@ -6,7 +6,8 @@ usage() {
     '       bash ops/deploy-recording-analysis.sh --render|--provision [required options]' \
     '  --account 12_DIGITS --bucket aerobeat-recordings-ACCOUNT' \
     '  --image ACCOUNT.dkr.ecr.us-east-1.amazonaws.com/aerobeat-recording-analysis@sha256:DIGEST' \
-    '  --job-timeout-seconds N --analysis-timeout-ms N --budget-email ADDRESS' \
+    '  --job-timeout-seconds N --analysis-timeout-ms N --finalize-timeout-seconds N' \
+    '  --budget-email EXISTING_REGISTERED_BUSINESS_CONTACT' \
     'The image URI names an EXISTING tagged immutable repository; parent bootstraps' \
     'that repo and pushes the final measured adaptive image before provisioning.' \
     'Budget email must be the existing account registered business contact.' \
@@ -21,7 +22,7 @@ work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
 node --input-type=module - "$@" > "$work/template.json" <<'NODE'
 const args = process.argv.slice(2), v = {};
 const fail = m => { console.error(m); process.exit(2); };
-const flags = new Set(['--account','--bucket','--image','--job-timeout-seconds','--analysis-timeout-ms','--budget-email']);
+const flags = new Set(['--account','--bucket','--image','--job-timeout-seconds','--analysis-timeout-ms','--finalize-timeout-seconds','--budget-email']);
 for (let i=0;i<args.length;i++) {
   const k=args[i];
   if (Object.hasOwn(v,k)) fail('Duplicate option: '+k);
@@ -35,6 +36,7 @@ if(bucket!==`aerobeat-recordings-${account}`) fail('Bucket must be the exact ded
 if(!new RegExp(`^${account}\\.dkr\\.ecr\\.us-east-1\\.amazonaws\\.com/aerobeat-recording-analysis@sha256:[a-f0-9]{64}$`).test(image)) fail('Require immutable image in the dedicated own-account ECR repository');
 const integer=(k,min,max)=>{ if(!/^[1-9]\d*$/.test(v[k])) fail('Invalid integer '+k); const n=Number(v[k]); if(!Number.isSafeInteger(n)||n<min||n>max) fail('Out of bounds '+k); return n; };
 const timeout=integer('--job-timeout-seconds',60,86400), analyzer=integer('--analysis-timeout-ms',1,2147483647);
+const finalizeTimeout=integer('--finalize-timeout-seconds',60,86400);
 if(analyzer>=timeout*1000) fail('Analyzer timeout must be below total job timeout, leaving measured startup/assembly allowance');
 if(!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(v['--budget-email'])) fail('Invalid budget notification email');
 const name='aerobeat-recording-analysis', region='us-east-1';
@@ -51,12 +53,27 @@ const R={
   WorkerRole:role('task',[allow('s3:ListBucket',`arn:aws:s3:::${bucket}`),allow(['s3:GetObject','s3:PutObject','s3:DeleteObject'],[`arn:aws:s3:::${bucket}/workout-recordings/*`,`arn:aws:s3:::${bucket}/workout-recording-state/*`])]),
   ExecutionRole:role('execution',[allow('ecr:GetAuthorizationToken','*'),allow(['ecr:BatchCheckLayerAvailability','ecr:GetDownloadUrlForLayer','ecr:BatchGetImage'],arn('ecr',`repository/${name}`)),allow(['logs:CreateLogStream','logs:PutLogEvents'],arn('logs',`log-group:/aws/batch/${name}:*`))]),
   Network:{Type:'AWS::EC2::SecurityGroup',Properties:{GroupName:name,GroupDescription:'One-shot recording CPU task; no ingress; outbound TLS only',VpcId:ref('VpcId'),SecurityGroupIngress:[],SecurityGroupEgress:[{IpProtocol:'tcp',FromPort:443,ToPort:443,CidrIp:'0.0.0.0/0',Description:'S3, ECR and logs over TLS'}],Tags:tags}},
-  Compute:{Type:'AWS::Batch::ComputeEnvironment',Properties:{ComputeEnvironmentName:name,Type:'MANAGED',State:'ENABLED',ServiceRole:`arn:aws:iam::${account}:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch`,ComputeResources:{Type:'FARGATE',MaxvCpus:2,Subnets:ref('SubnetIds'),SecurityGroupIds:[att('Network','GroupId')]},Tags:{project:'aerobeat',component:'recording-analysis'}}},
+  Compute:{Type:'AWS::Batch::ComputeEnvironment',Properties:{ComputeEnvironmentName:name,Type:'MANAGED',State:'ENABLED',ServiceRole:`arn:aws:iam::${account}:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch`,ComputeResources:{Type:'FARGATE',MaxvCpus:3,Subnets:ref('SubnetIds'),SecurityGroupIds:[att('Network','GroupId')]},Tags:{project:'aerobeat',component:'recording-analysis'}}},
   Queue:{Type:'AWS::Batch::JobQueue',Properties:{JobQueueName:name,State:'ENABLED',Priority:1,ComputeEnvironmentOrder:[{Order:1,ComputeEnvironment:ref('Compute')}],Tags:{project:'aerobeat',component:'recording-analysis'}}},
   Job:{Type:'AWS::Batch::JobDefinition',Properties:{JobDefinitionName:name,Type:'container',PlatformCapabilities:['FARGATE'],RetryStrategy:{Attempts:1},Timeout:{AttemptDurationSeconds:timeout},PropagateTags:true,Tags:{project:'aerobeat',component:'recording-analysis'},ContainerProperties:{Image:image,ExecutionRoleArn:att('ExecutionRole','Arn'),JobRoleArn:att('WorkerRole','Arn'),ResourceRequirements:[{Type:'VCPU',Value:'2'},{Type:'MEMORY',Value:'4096'}],RuntimePlatform:{CpuArchitecture:'X86_64',OperatingSystemFamily:'LINUX'},FargatePlatformConfiguration:{PlatformVersion:'1.4.0'},NetworkConfiguration:{AssignPublicIp:'ENABLED'},Environment:[{Name:'BUCKET',Value:bucket},{Name:'AWS_REGION',Value:region},{Name:'AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS',Value:String(analyzer)}],Command:['/bin/sh','-c','test -n "$AEROBEAT_RECORDING_MANIFEST" && printf \'%s\' "$AEROBEAT_RECORDING_MANIFEST" | node /app/aerobeat-vendor-aws/src/recording-worker.js'],LogConfiguration:{LogDriver:'awslogs',Options:{'awslogs-group':ref('Logs'),'awslogs-region':region,'awslogs-stream-prefix':'worker'}}}}},
-  ComputeBudget:{Type:'AWS::Budgets::Budget',Properties:{Budget:{BudgetName:name,BudgetType:'COST',TimeUnit:'MONTHLY',BudgetLimit:{Amount:10,Unit:'USD'},CostTypes:{IncludeCredit:false,IncludeRefund:false,IncludeTax:false,IncludeSupport:false,IncludeSubscription:false,UseAmortized:false,UseBlended:false},CostFilters:{Service:['Amazon Elastic Container Service'],UsageType:['USE1-Fargate-vCPU-Hours:perCPU','USE1-Fargate-GB-Hours'],TagKeyValue:['user:component$recording-analysis']}},NotificationsWithSubscribers:[{Notification:{NotificationType:'ACTUAL',ComparisonOperator:'GREATER_THAN',Threshold:80,ThresholdType:'PERCENTAGE'},Subscribers:[{SubscriptionType:'EMAIL',Address:v['--budget-email']}]},{Notification:{NotificationType:'FORECASTED',ComparisonOperator:'GREATER_THAN',Threshold:100,ThresholdType:'PERCENTAGE'},Subscribers:[{SubscriptionType:'EMAIL',Address:v['--budget-email']}]}]}}
+  ComputeBudget:{Type:'AWS::Budgets::Budget',Properties:{Budget:{BudgetName:name,BudgetType:'COST',TimeUnit:'MONTHLY',BudgetLimit:{Amount:10,Unit:'USD'},CostTypes:{IncludeCredit:false,IncludeRefund:false,IncludeTax:false,IncludeSupport:false,IncludeSubscription:false,UseAmortized:false,UseBlended:false},CostFilters:{Service:['Amazon Elastic Container Service'],UsageType:['USE1-Fargate-vCPU-Hours:perCPU','USE1-Fargate-GB-Hours'],TagKeyValue:['user:cost_scope$recording-analysis']}},NotificationsWithSubscribers:[{Notification:{NotificationType:'ACTUAL',ComparisonOperator:'GREATER_THAN',Threshold:80,ThresholdType:'PERCENTAGE'},Subscribers:[{SubscriptionType:'EMAIL',Address:v['--budget-email']}]},{Notification:{NotificationType:'FORECASTED',ComparisonOperator:'GREATER_THAN',Threshold:100,ThresholdType:'PERCENTAGE'},Subscribers:[{SubscriptionType:'EMAIL',Address:v['--budget-email']}]}]}}
 };
-console.log(JSON.stringify({AWSTemplateFormatVersion:'2010-09-09',Description:'Provision only: private AeroBeat recording CPU runtime; no dispatch or monthly admission',Parameters:{VpcId:{Type:'AWS::EC2::VPC::Id'},SubnetIds:{Type:'List<AWS::EC2::Subnet::Id>'}},Resources:R,Outputs:{Bucket:{Value:ref('MediaBucket')},MediaOrigin:{Value:`https://${bucket}.s3.${region}.amazonaws.com`},JobQueue:{Value:ref('Queue')},JobDefinition:{Value:ref('Job')},TaskRole:{Value:att('WorkerRole','Arn')},ExecutionRole:{Value:att('ExecutionRole','Arn')}}},null,2));
+// Root ruling: model analysis may pause at its cap; playable-video finalization and
+// cleanup remain available outside that budget. Same final image, distinct queues
+// and cost scopes. 2+1 fits; two model jobs (2+2) cannot fit the shared max3.
+R.Job.Properties.Tags.cost_scope='recording-analysis';
+R.Queue.Properties.Tags.cost_scope='recording-analysis';
+R.FinalizeQueue=structuredClone(R.Queue);
+R.FinalizeQueue.Properties.JobQueueName='aerobeat-recording-finalize';
+R.FinalizeQueue.Properties.Priority=100;
+R.FinalizeQueue.Properties.Tags.cost_scope='recording-finalize';
+R.FinalizeJob=structuredClone(R.Job);
+R.FinalizeJob.Properties.JobDefinitionName='aerobeat-recording-finalize';
+R.FinalizeJob.Properties.Timeout.AttemptDurationSeconds=finalizeTimeout;
+R.FinalizeJob.Properties.Tags.cost_scope='recording-finalize';
+R.FinalizeJob.Properties.ContainerProperties.ResourceRequirements=[{Type:'VCPU',Value:'1'},{Type:'MEMORY',Value:'2048'}];
+R.FinalizeJob.Properties.ContainerProperties.Environment=R.FinalizeJob.Properties.ContainerProperties.Environment.filter(e=>e.Name!=='AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS');
+console.log(JSON.stringify({AWSTemplateFormatVersion:'2010-09-09',Description:'Provision only: private AeroBeat recording CPU runtime; no dispatch or monthly admission',Parameters:{VpcId:{Type:'AWS::EC2::VPC::Id'},SubnetIds:{Type:'List<AWS::EC2::Subnet::Id>'}},Resources:R,Outputs:{Bucket:{Value:ref('MediaBucket')},MediaOrigin:{Value:`https://${bucket}.s3.${region}.amazonaws.com`},AnalyzeQueue:{Value:ref('Queue')},AnalyzeJobDefinition:{Value:ref('Job')},FinalizeQueue:{Value:ref('FinalizeQueue')},FinalizeJobDefinition:{Value:ref('FinalizeJob')},TaskRole:{Value:att('WorkerRole','Arn')},ExecutionRole:{Value:att('ExecutionRole','Arn')}}},null,2));
 NODE
 if [[ "$mode" == --render ]]; then cat "$work/template.json"; exit 0; fi
 
@@ -107,4 +124,5 @@ $AWS cloudformation deploy --stack-name "$name" --template-file "$work/template.
 $AWS cloudformation describe-stacks --stack-name "$name" --query 'Stacks[0].Outputs' --output json
 printf '%s\n' 'Provisioned only. No job submitted; no image pushed; no API/dispatch activated.' \
   'Parent must verify final digest, VALID compute environment, budget tag activation/pricing,' \
-  'atomic monthly admission, billed-wall callback and retained cleanup scheduling before any job.'
+  'analysis-only admission/accounting and retained nonmodel cleanup scheduling.' \
+  'Finalize/cleanup bypass the analysis cap; publish playable video even when analysis pauses.'
