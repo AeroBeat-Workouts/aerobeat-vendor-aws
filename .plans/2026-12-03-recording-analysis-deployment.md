@@ -1,6 +1,14 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,09:42 ET
+## Current recovery — December4,10:13 ET
+
+Run418 failed closed: actual Scheduler cleanup-role SubmitJob was AccessDenied (CloudTrail14:53:44Z). Its inline policy allows only SubmitJob on exact queue/definition; tagged submissions also require batch:TagResource. The missing scheduled cleanup triggered the existing ten-minute guard, so driver cleanup terminated its one admitted analysis. No coverage pass is claimed. Both nonmodel finalizers115/85s and two actual byte-identical private playback checks passed.
+
+Actual analysis ECS is STOPPED: pull09:58:01.973→stop10:04:23.397,382 billed seconds. Normal dispatcher.finish actually settled10696microUSD ($0.010696 conservative; nominal Fargate$0.0104774111), active/reserved cleared only by trusted completion; charged monthly history retained. No synthetic zero/reset/new Submit. Evidence ops/evidence/recording-cloud-attempt1-20261204.json. Owned media/state remain retained until authorized normal cleanup.
+
+C4 explicitly approved10:08 the narrow STACK-TEMPLATE-only cleanup-role tagging fix, not a manual policy/agent-admin edit. Source worker d0b2 owns helper/test/runbook under a separate scoped plan; SubmitJob remains exact queue/definition, TagResource constrained to same-account/region job ARN and requested project=aerobeat. No PassRole/new principal/image change. Parent will redeploy/verify, exercise the failed boundary and normal cleanup, then one more approved cost run with the real10696 charge retained. Ghost publication is HELD by owner after exposed dev drawer; do not publish old0d/artifact until a new explicit gated READY.
+
+## Earlier execution — December4,09:42 ET
 
 Operator fixes are pushed at ecaa9c9: anonymous seekable RAM input plus explicit Scheduler SDK casing. Both actual disabled deadline/cleanup targets accepted corrected wire fields, read DISABLED and were deleted/absence verified; zero paid submissions. Existing offline checks plus focused regressions PASS. Fresh owned run is now LIVE as bash-418 from09:42. Failed399/410 are collected and never reached admission/upload/Submit; no duplicate accepted job or charge. No worker image, role, policy, limits or failure-closed rules changed.
 

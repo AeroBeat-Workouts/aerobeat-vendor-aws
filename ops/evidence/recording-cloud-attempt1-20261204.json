@@ -1,0 +1,56 @@
+{
+  "at": "2026-12-04T15:12:55.097Z",
+  "attemptStatus": "FAILED_SCHEDULER_CLEANUP_AUTHORIZATION",
+  "sourceImage": "sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791",
+  "logicalDurationMs": 3600000,
+  "views": 2,
+  "rawBytes": 2971407520,
+  "finalizers": {
+    "status": "SUCCEEDED",
+    "billedWallSeconds": [
+      115,
+      85
+    ],
+    "outsideAnalysisCap": true,
+    "privatePlaybackByteChecksPassed": 2
+  },
+  "analysis": {
+    "status": "FAILED",
+    "reason": "Owned failure cleanup terminated model after missing scheduled cleanup",
+    "exitCode": 137,
+    "pullStartedAt": "2026-12-04T09:58:01.973000-05:00",
+    "stoppedAt": "2026-12-04T10:04:23.397000-05:00",
+    "billedWallSeconds": 382,
+    "chargedMicrousd": 10696,
+    "nominalFargateUsd": 0.01047741111111111,
+    "coverageProven": false
+  },
+  "projectMonths": [
+    {
+      "chargedMicrousd": 10696,
+      "reservedMicrousd": 0
+    }
+  ],
+  "globalActiveClearedByRealSettlement": true,
+  "ledgerRetained": true,
+  "noNewSubmission": true,
+  "ownedMedia": "RETAINED_PENDING_AUTHORIZED_CLEANUP",
+  "scheduler": {
+    "actualCloudTrailSubmit": "AccessDenied",
+    "eventTime": "2026-12-04T14:53:44Z",
+    "role": "aerobeat-recording-analysis-cleanup",
+    "requiredTaggedSubmitPermission": "batch:TagResource",
+    "agentAdminUnchanged": true
+  },
+  "invoiceAcceptance": false,
+  "terminalOwnedDeadline": {
+    "absenceVerified": true,
+    "noLiveJobDeadlineRemoved": true
+  },
+  "roleFixReadOnlySimulation": {
+    "projectAerobeat": "allowed",
+    "wrongProject": "implicitDeny",
+    "sameBoundary": true,
+    "hypotheticalNotGrant": true
+  }
+}
