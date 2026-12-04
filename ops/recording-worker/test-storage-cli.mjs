@@ -77,7 +77,10 @@ function runJob(job, command = []) {
     { input: JSON.stringify({ schemaVersion: 1, ...job }), encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1024 * 1024 });
   if (benchmark) {
     jobMeasurements.push({ kind, containerWallSec: (performance.now() - jobStarted) / 1000, resourcePath: resolve(measureDir, `job-${sequence}.json`), status: result.status });
-    rmSync(scratch, { recursive: true, force: true });
+    // Nonroot image caches can have private UID10001 descendants. Resource/result
+    // collection must not become a false provider-submit failure on host cleanup.
+    try { rmSync(scratch, { recursive: true, force: true }); }
+    catch (error) { jobMeasurements.at(-1).scratchCleanupReason = error.code; }
     console.error(JSON.stringify({ milestone: kind, viewIndex: sequence, wallSec: jobMeasurements.at(-1).containerWallSec, status: result.status }));
   }
   assert.equal(result.status, 0, `Actual one-shot container CLI must exit successfully (${result.stderr || result.error || ''})`);
@@ -195,6 +198,8 @@ try {
       assert.equal(decision.status, 'submitted');
       const saved = (await store.read(athleteId)).sessions[target.sessionId].devices[target.deviceId];
       const analyzed = saved.analysis;
+      await writeFile(`${resolve(args['--benchmark-output'])}.view-${benchmarkViews.findIndex(view => view.target.deviceId === target.deviceId)}.partial.json`,
+        JSON.stringify({ analysis: analyzed, rawDurationMs: saved.durationMs, timing: saved.timing, jobMeasurements }, null, 2));
       assert.ok(['ready', 'partial'].includes(analyzed.status));
       assert.equal(analyzed.metricVersion, 'modest2d-v2');
       assert.ok(Object.values(analyzed.metrics ?? {}).some(metric => Number.isFinite(metric?.value)));
