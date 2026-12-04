@@ -1,7 +1,7 @@
 # Recording analysis runtime: provision only
 
 Owner: API Lead6364; Bead `aerobeat-web-assembly-9bpmg`.
-Plan: `.plans/2026-12-03-recording-analysis-deployment.md`.
+Completed runtime plan: `.plans/archive/2026-12-03-recording-analysis-deployment.md`.
 
 ## Binding Root ruling — analysis only is capped
 
@@ -114,7 +114,7 @@ The approved60-minute benchmark records only whitelisted operational coverage sc
 
 Bucket CORS is only public apex/www and existing `http://localhost:5173`; no wildcard origin. GET/PUT headers permit existing content type and conditional writes; ETag is exposed. Parent must pair the **actual private regional media origin** from stack output with the client's `connect-src` and `media-src`. This helper does not edit CSP, presigning or API roles. It does not grant the API access to the new bucket; Backend2/API owner must reconcile that explicit storage seam and least-privilege API role separately.
 
-Source checks do not validate AWS CloudFormation service schemas, IAM permissions, Batch startup, CORS in a browser, media deletion, paid dispatch/admission, cleanup scheduling or actual spend. These are parent-owned gaps. No installed acceptance or working consumer is claimed here.
+Source checks alone do not validate installed behavior. The actual December4 cloud benchmark now passes both60-minute views, real admission/settlement, pre/post byte-identical playback, deletion and scheduled/final cleanup:1673+1930 billed analysis seconds,$0.09882228 nominal Fargate analysis compute/$0.100884 conservative budget charge. Finalization/cleanup389 billed seconds cost$0.00533470 nominal outside that cap. The final retained monthly analysis charge is$0.164864 including prior failed attempts,with0 reserved/no active lease/no running or pending ECS tasks independently verified. See ops/evidence/recording-cloud-full-two-view-20261204.json. This is repeated-footage/synthetic-hit loopback API plus actual S3/Batch proof—not live Cognito/browser CORS/production client, independent-camera accuracy or invoice acceptance. Production API role/CSP/client integration remains a separate release step.
 
 ## Source-only validation — December4 scheduler follow-up
 

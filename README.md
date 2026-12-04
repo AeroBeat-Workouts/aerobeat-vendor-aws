@@ -565,3 +565,9 @@ terminated itself after ~10 idle minutes.
 - **Live E2E scripts:** `ops/e2e-playlists.sh`, `e2e-curation.sh`, `e2e-roles.sh`, `e2e-rating-capture.sh` (dev accounts from Secrets Manager `aerobeat-dev-accounts`).
 - **My Music:** `ops/e2e-music.sh [youtubeVideoId]` is the live E2E (34 checks). It makes a throwaway paid athlete and free friend, uploads a synthesized track, adds a YouTube link through the relay, shares a playlist, checks the limits, and cleans up (`KEEP=1` keeps the data). Library audio is stored per athlete at `library-audio/<athlete>/<sha256>.<ext>`: private (served only by short-lived presigned URL) and deliberately outside every lifecycle rule, so it never expires. `upload-meta/<sha256>.json` tells the generator where one copy of the file is.
 - **Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs`; backfill is priority 0 and never runs on AWS. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.
+
+## Capped recording analysis
+
+The on-demand CPU runtime has a hard project-wide **$10/month analysis-compute cap**, one active model and no idle tasks. Finalization, cleanup, storage and playback are separate from that cap. The real December4 dense-sampling benchmark passed two60-minute views:3603 total billed model seconds, about$0.09882 nominal Fargate analysis compute ($0.100884 conservative budget charge). Finalization/cleanup added about$0.00533 nominal compute.
+
+See `ops/RECORDING-ANALYSIS-RUNBOOK.md` and `ops/evidence/recording-cloud-full-two-view-20261204.json`. This validates the controlled loopback API/S3/Batch runtime, not production-client activation, physical-camera accuracy or an AWS invoice. The production API remains unchanged.

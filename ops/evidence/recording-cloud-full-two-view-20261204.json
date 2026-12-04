@@ -1,0 +1,306 @@
+{
+  "status": "PASS",
+  "syntheticHTTPIdentityOnly": true,
+  "liveCognitoAcceptance": false,
+  "invoiceAcceptance": false,
+  "repeatedApprovedFootageOnly": true,
+  "independentCameraProof": false,
+  "syntheticDenseHits": true,
+  "bytePartitionsNotEncoderSegments": true,
+  "views": 2,
+  "logicalDurationMs": 3600000,
+  "limits": {
+    "aggregateBytes": 4294967296,
+    "chunkBytes": 8388608,
+    "chunksPerView": 8192
+  },
+  "rateMicrousdPerBilledSecond": 28,
+  "reservedSecondsPerModel": 7200,
+  "assertions": [
+    {
+      "assertion": "own disabled Scheduler target and PassRole configuration read back before Submit",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "own disabled Scheduler probe deleted and exact absence verified",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "actual project monthly ledger admits preview (no fake budget)",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "synthetic UUID owns no preexisting recording state",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "actual synthetic-identity HTTP recording boundary succeeded",
+      "count": 369,
+      "pass": true
+    },
+    {
+      "assertion": "HTTP response excludes private hit array",
+      "count": 369,
+      "pass": true
+    },
+    {
+      "assertion": "actual API freezes chosen production capacity",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "only two real cheap finalization submissions",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "actual Batch JOB has project tag required by deadline role, not only propagated task tags",
+      "count": 305,
+      "pass": true
+    },
+    {
+      "assertion": "actual nonmodel finalizer processed private media",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "actual private playback byte-identical to approved repeated source",
+      "count": 4,
+      "pass": true
+    },
+    {
+      "assertion": "one admitted Submit attempt with durable provider deadline",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "trusted provider billed wall settled real project reservation within quote",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "actual separate model job processed finalized private media",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "raw probe/timing retained honestly within fifteen-second tail",
+      "count": 2,
+      "pass": true
+    },
+    {
+      "assertion": "deleted private playback no longer serves bytes",
+      "count": 4,
+      "pass": true
+    },
+    {
+      "assertion": "real project ledger settled and retained, not reset",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "actual final cleanup Batch command completed",
+      "count": 1,
+      "pass": true
+    },
+    {
+      "assertion": "owned late-PUT cleanup intents drained by actual cleanup",
+      "count": 1,
+      "pass": true
+    }
+  ],
+  "provider": [
+    {
+      "kind": "finalize",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 95,
+      "pullToStopSeconds": 94.913,
+      "pricedMicrousd": 1330
+    },
+    {
+      "kind": "finalize",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 114,
+      "pullToStopSeconds": 113.18,
+      "pricedMicrousd": 1596
+    },
+    {
+      "kind": "cleanup",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 60,
+      "pullToStopSeconds": 45.378,
+      "pricedMicrousd": 840
+    },
+    {
+      "kind": "cleanup",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 60,
+      "pullToStopSeconds": 41.382,
+      "pricedMicrousd": 840
+    },
+    {
+      "kind": "analyze",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 1673,
+      "pullToStopSeconds": 1672.048,
+      "pricedMicrousd": 46844,
+      "chargedMicrousd": 46844
+    },
+    {
+      "kind": "analyze",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 1930,
+      "pullToStopSeconds": 1929.736,
+      "pricedMicrousd": 54040,
+      "chargedMicrousd": 54040
+    },
+    {
+      "kind": "cleanup",
+      "status": "SUCCEEDED",
+      "billedWallSeconds": 60,
+      "pullToStopSeconds": 51.337,
+      "pricedMicrousd": 840
+    }
+  ],
+  "coverage": [
+    {
+      "status": "partial",
+      "reason": "sample_limit",
+      "metricVersion": "modest2d-v2",
+      "sampling": {
+        "baselineFps": 2,
+        "burstFps": 10,
+        "analysisEndMs": 3600000,
+        "maxSourceSeconds": 3600,
+        "firstTimestampSec": 0,
+        "lastTimestampSec": 3600,
+        "maxSampleGapSec": 0.13333333333321207,
+        "sampledBaselineFrames": 7201,
+        "sampledBurstFrames": 36001,
+        "sampledFrames": 36001,
+        "maxSourceTargetFrames": 36001,
+        "coalescedTargetFrames": 0,
+        "maxSampleFrames": 36001,
+        "decodedFrames": 107998,
+        "lastDecodedTimestampSec": 3600,
+        "maxWallSeconds": 3595,
+        "truncated": true,
+        "stopReason": "sample_limit",
+        "reachedDecoderEnd": false
+      },
+      "validated": true,
+      "rawProbeDurationMs": 3600167,
+      "finiteMetricCount": 4,
+      "sampleCount": 36001,
+      "baselineCount": 7201,
+      "burstCount": 36001,
+      "decodedCount": 107998,
+      "firstSec": 0,
+      "lastSec": 3600,
+      "maxGapSec": 0.13333333333321207,
+      "truncated": true,
+      "stopReason": "sample_limit",
+      "decoderEOF": false,
+      "targetCount": 36001,
+      "coalescedCount": 0
+    },
+    {
+      "status": "partial",
+      "reason": "sample_limit",
+      "metricVersion": "modest2d-v2",
+      "sampling": {
+        "baselineFps": 2,
+        "burstFps": 10,
+        "analysisEndMs": 3600000,
+        "maxSourceSeconds": 3600,
+        "firstTimestampSec": 0,
+        "lastTimestampSec": 3600,
+        "maxSampleGapSec": 0.13333333333321207,
+        "sampledBaselineFrames": 7201,
+        "sampledBurstFrames": 36001,
+        "sampledFrames": 36001,
+        "maxSourceTargetFrames": 36001,
+        "coalescedTargetFrames": 0,
+        "maxSampleFrames": 36001,
+        "decodedFrames": 107998,
+        "lastDecodedTimestampSec": 3600,
+        "maxWallSeconds": 3595,
+        "truncated": true,
+        "stopReason": "sample_limit",
+        "reachedDecoderEnd": false
+      },
+      "validated": true,
+      "rawProbeDurationMs": 3600167,
+      "finiteMetricCount": 4,
+      "sampleCount": 36001,
+      "baselineCount": 7201,
+      "burstCount": 36001,
+      "decodedCount": 107998,
+      "firstSec": 0,
+      "lastSec": 3600,
+      "maxGapSec": 0.13333333333321207,
+      "truncated": true,
+      "stopReason": "sample_limit",
+      "decoderEOF": false,
+      "targetCount": 36001,
+      "coalescedCount": 0
+    }
+  ],
+  "cleanup": {
+    "ownedObjects": "ABSENT",
+    "ownedSnapshot": "ABSENT",
+    "projectLedger": "RETAINED"
+  },
+  "schedulerPreflight": {
+    "disabledTargetsChecked": 2,
+    "paidSubmissions": 0
+  },
+  "aggregateBytes": 2971407520,
+  "chunksPerView": 178,
+  "projectMonths": [
+    {
+      "chargedMicrousd": 164864,
+      "reservedMicrousd": 0
+    }
+  ],
+  "costSummary": {
+    "analysisModels": [
+      {
+        "billedSeconds": 1673,
+        "nominalFargateUsd": 0.045886672222222216,
+        "conservativeChargeUsd": 0.046844
+      },
+      {
+        "billedSeconds": 1930,
+        "nominalFargateUsd": 0.05293561111111111,
+        "conservativeChargeUsd": 0.05404
+      }
+    ],
+    "analysisBilledSeconds": 3603,
+    "analysisNominalFargateUsd": 0.09882228333333332,
+    "analysisConservativeLedgerUsd": 0.100884,
+    "nonmodelBilledSeconds": 389,
+    "nonmodelNominalFargateUsd": 0.005334702777777778,
+    "nonmodelConservativePricedUsd": 0.0054459999999999995,
+    "excluded": "S3 storage/requests, network transfer, public IPv4 and other non-Fargate fees; not invoice acceptance"
+  },
+  "independentReadback": {
+    "at": "2026-12-04T19:00:33.601Z",
+    "months": [
+      {
+        "chargedMicrousd": 164864,
+        "reservedMicrousd": 0
+      }
+    ],
+    "active": false,
+    "rawObjects": 0,
+    "runningTasks": 0,
+    "pendingTasks": 0,
+    "computeEnvironmentState": "ENABLED",
+    "computeEnvironmentStatus": "VALID"
+  }
+}

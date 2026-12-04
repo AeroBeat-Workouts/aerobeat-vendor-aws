@@ -1,6 +1,26 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,13:16 ET
+## Complete — December4,14:00 ET
+
+The real AWS60-minute/two-view dense-sampling benchmark PASSED. Both model jobs covered the entire logical hour. Pre- and post-analysis playback matched the source bytes, and deletion revoked playback. Finalization and scheduled/final cleanup all succeeded.
+
+| Model | Billed seconds | Nominal Fargate compute | Conservative budget charge |
+| :--- | ---: | ---: | ---: |
+| Front |1673|$0.04588667|$0.046844|
+| Side |1930|$0.05293561|$0.054040|
+| Both |3603|$0.09882228|$0.100884|
+
+Finalization/cleanup added389 billed seconds outside the analysis cap: $0.00533470 nominal Fargate compute ($0.005446 conservatively priced). Total nominal Fargate compute for this complete recording was about$0.10416. These are actual provider-billed seconds at published rates, not an invoice; storage, requests, transfer and public IPv4 fees are excluded.
+
+Each view has36001 distinct samples/burst contributions,7201 baseline contributions,zero coalesced targets,0→3600s coverage and4 finite metrics. The frozen worker honestly labels its complete target cap partial/sample_limit; this is not a missing prefix or raw EOF claim. Its measured native-frame gap is0.13333333333321207s.
+
+Independent14:00 readback confirms164864microUSD total monthly analysis charge,including all prior attempts;0 reserved,no active lease,no raw media,and0 running/pending ECS tasks. The actual runtime remains provisioned,enabled/valid and idle-free. No charged history was reset. The durable unit exited0 and survived the DSH service restart.
+
+Actual evidence: ops/evidence/recording-cloud-full-two-view-20261204.json. This uses repeated approved footage and synthetic dense hits through the real loopback API/S3/Batch boundary. It is NOT live Cognito/client, independent-camera, physical accuracy or invoice acceptance. Screenshots are N/A for this nonvisual runtime check. Production API/client activation was not in scope and remains unchanged.
+
+Owner: API6364; Bead9bpmg. No further model run is needed or approved here. Next approved source slice is aqda6 in the service's knee-planner integration plan; default/recipe deployment still waits for the paired client. Focused coder f1b8ba13-e3f8-4458-b166-d09b117f102c launched and verified as a direct running child14:08, in the separate service repo. It owns only that source slice; no deployment, new media or model generation.
+
+## Earlier execution — December4,13:16 ET
 
 First confirmation model SUCCEEDED:1673 actual billed-wall seconds,46844microUSD conservatively settled (nominal Fargate$0.0458866722, not invoice). The second model is actually RUNNING alone from13:13, which proves the first model passed the driver's complete-target and finite-metrics checks before the next dispatch. Actual global ledger now110824microUSD charged (including63980 previous),201600 reserved,one active. No reset or duplicate job. Unit remains healthy. Final two-view coverage facts, total recording price, post-model playback and owned deletion remain pending; do not claim completion yet.
 
