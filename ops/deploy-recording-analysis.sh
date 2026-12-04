@@ -77,7 +77,10 @@ R.FinalizeJob.Properties.ContainerProperties.Environment=R.FinalizeJob.Propertie
 // The opt-in runtime creates/deletes individual one-time schedules, never here.
 R.ScheduleGroup={Type:'AWS::Scheduler::ScheduleGroup',Properties:{Name:name,Tags:tags}};
 R.DeadlineRole=role('deadline',[{...allow('batch:TerminateJob',arn('batch','job/*')),Condition:{StringEquals:{'aws:ResourceTag/project':'aerobeat'}}}]);
-R.CleanupRole=role('cleanup',[allow('batch:SubmitJob',[ref('FinalizeQueue'),ref('FinalizeJob')])]);
+R.CleanupRole=role('cleanup',[
+  allow('batch:SubmitJob',[ref('FinalizeQueue'),ref('FinalizeJob')]),
+  {...allow('batch:TagResource',arn('batch','job/*')),Condition:{StringEquals:{'aws:RequestTag/project':'aerobeat'}}},
+]);
 for(const id of ['DeadlineRole','CleanupRole']) {
   R[id].Properties.AssumeRolePolicyDocument=policy([{Effect:'Allow',Principal:{Service:'scheduler.amazonaws.com'},Action:'sts:AssumeRole',Condition:{StringEquals:{'aws:SourceAccount':account},ArnEquals:{'aws:SourceArn':att('ScheduleGroup','Arn')}}}]);
 }

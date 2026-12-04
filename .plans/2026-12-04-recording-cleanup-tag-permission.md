@@ -1,15 +1,15 @@
 # Scheduler cleanup tagged-submit permission
 
-Status: approved C4 source-only fix, December4 10:08 ET; checkpoint before code.
+Status: source fix and offline verification complete; parent owns redeploy/live checks. C4 approval December4 10:08 ET; pre-code checkpoint7983d31.
 Owner: bounded source coder. Bead: aerobeat-web-assembly-b27o4, discovered from9bpmg.
 Baseline: vendor main0bcf035, synchronized upstream, no tracked dirty files. Parent owns the active recording deployment plan, live redeploy and billing/media reconciliation.
 
 ## Decision and tasks
 
 1. Complete: read README/runbook/status, claim source Bead, run existing60 offline helper assertions.
-2. Pending: add only batch:TagResource to stack CleanupRole, resource own-region/account job/*, condition aws:RequestTag/project=aerobeat. Preserve exact SubmitJob queue/definition and all other resources/trust/boundary/limits.
-3. Pending: update existing focused helper test `/tmp/recording-analysis-source-contract.mjs` and necessary runbook; rerun baseline checks plus tag scope/wrong-project/missing-tag/no-PassRole regressions, bash-n and diff checks.
-4. Pending: commit/push explicit owned files and return source handoff; STOP. No AWS, policy writes, provisioning, submission, billing, media or model work.
+2. Complete: add only batch:TagResource to stack CleanupRole, resource own-region/account job/*, condition aws:RequestTag/project=aerobeat. Preserve exact SubmitJob queue/definition and all other resources/trust/boundary/limits.
+3. Complete: update existing focused helper test `/tmp/recording-analysis-source-contract.mjs` and necessary runbook; rerun baseline checks plus tag scope/wrong-project/missing-tag/no-PassRole regressions, bash-n and diff checks.
+4. Complete: explicit owned files committed/pushed and source handoff recorded in the owned Bead; STOP. No AWS, policy writes, provisioning, submission, billing, media or model work.
 
 The existing60-case helper test is temporary, not a tracked repository test. Keep that existing test path; do not invent a new runner/framework or change the separate cloud driver.
 
@@ -38,4 +38,9 @@ Remaining uncertainty: actual redeploy/target acceptance and runtime reconciliat
 
 ## Results
 
-Pending. Source checkpoint committed before product edits.
+- Pre-code checkpoint7983d31 committed the approved plan/diagnosis before product edits.
+- Existing helper baseline60 passed before the change. Updated that existing temporary test to expect one dependent TagResource statement and added8 focused assertions: action/effect, exact own account/region job ARN, exact request-tag condition, accepted project literal, wrong-project and missing/empty tag negatives, no iam:PassRole, no other cleanup actions. Result: **68/68 offline assertions passed**. This is source structure/condition evidence, not an AWS IAM simulation.
+- `bash -n ops/deploy-recording-analysis.sh` and `git diff --check` passed. No AWS/policy/provision/submit/billing/media/model calls.
+- Product diff only adds CleanupRole's project-request-tag-conditioned TagResource permission; exact SubmitJob refs, all role boundaries/trust/principals, other policies, limits, image/schema/admission/deadlines and S3 settings remain unchanged.
+- Parent's active deployment plan became dirty during this task; it was not edited or staged by this worker. Parent owns actual382second charge10696microUSD reconciliation, retained S3 ledger, redeploy/live checks and effective permission validation.
+- Commit/push result recorded in the owned Bead and parent handoff; no live acceptance claimed. Temporary test remains at its existing path, not a new shipped framework.
