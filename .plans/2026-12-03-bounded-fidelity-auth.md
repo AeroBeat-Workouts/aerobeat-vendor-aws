@@ -1,12 +1,14 @@
 # Bounded real free/paid fixture access
 
-## Current boundary — December4,05:08 ET
+## Exact authorized transport — December4,06:12 ET
 
-Integration467 reports C4's explicit05:04:35 confirmation that the ORIGINAL RAM-only private CHILD-process environment transport used in the prior authorized captures is cleared. This clarification does not authorize shell/global/persistent environment exports, token argv/files/logs, Spark, a new broker/destination, paid/account writes or new identities. No source helper code changed; current source remains606fffb with no working-tree diff.
+C4 directly reconciled the existing approved transport for467's06:20–06:40 ET four serial Free/paid Home+Fixed3 flat/IWER captures. Minting and the driver child process stay on Pico. Tokens exist only in that private child's RAM environment, exactly as in the cleared15:10/17:25 workflow with unchanged helper606fffb. No shell/global/persistent environment export or token argv/files/logs is authorized.
 
-The XRPause source patch is in progress. There is NO new AUTH window or claim yet. Four serial Free/paid Home+Fixed3 flat/IWER captures must wait for source readiness, the proposed window, Center GO and explicit C4 AUTH claim. Keep API3789129/19/current0.1.3 pins frozen; no future SDK intake. Teen actors remain separate from these fixtures.467 owns child/browser/provider/token-memory cleanup.
+Spark-a runs ONLY the browser. The existing CDP tunnel delivers a token only into the page's in-memory session. NOTHING containing the token goes onto Spark disk, argv, environment, unit files or logs. The browser profile is fresh and temporary;467 deletes it and verifies actual absence at cleanup, then discards all token/child/provider memory at window end. No account/entitlement/age/privacy/Friends or paid writes are authorized. This is the original cleared architecture, not a new destination or broker; the earlier shorthand 'no Spark' is replaced by this precise page-memory-only binding. The transport question is resolved and adds no further gate.
 
-DO NOT invoke the helper now, even its default metadata mode: default mode internally calls InitiateAuth and mints an ID token. Last actual account/tier/profile readiness remains the03:42 result below, not a new proof. Those tokens were discarded and their04:42 ET expiry is now past. Fresh mint happens only inside the next separately authorized window.
+The new9d78 Pause build has guest proof reported by467; authenticated proof is not inferred. Wait for the assigned LIVE C4 AUTH claim, Center GO and actual authorized window before fresh mint. Apply taskset and verify ALL owned threads use CPU8–15 before creating a browser context, as Center requires. Keep API3789129/19/current0.1.3 pins frozen; no future SDK intake. Teen actors remain separate from these two fixtures.
+
+Before those start conditions, do not invoke even helper DEFAULT mode: it internally calls InitiateAuth and mints an ID token. Last actual account/tier/profile readiness remains03:42 below; its tokens were discarded and expired04:42 ET.06:11 source-only comparison confirmed helper606fffb unchanged; no new credentials were fetched or tokens minted by API Lead.
 
 ## Earlier readiness — December4,03:42 ET
 
