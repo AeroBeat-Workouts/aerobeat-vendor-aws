@@ -2,7 +2,7 @@
 
 ## Service-restart checkpoint — December3,23:21 ET
 
-Coordinator43415 ordered no deployments or AWS mutations from23:21 until the planned Pico DSH service restart is complete. Restart is expected around23:45 for roughly ten minutes, without a host reboot. Wait for the Coordinator's restart-complete release; an image or benchmark handoff alone does not lift this hold.
+Coordinator43415 held deployments/AWS mutations from23:21, then explicitly confirmed the Pico DSH restart complete and RELEASED the hold23:52 ET. Approved order is now: first publish C19 Boxing comparison4c6bfd08 folder-only; second publish transition cue v3; third execute the recording worst-case cost run under the USD10 cap using BackendLead2's measured two-view results. Do not infer paid readiness from an image alone; obtain the measured benchmark/timeouts. The following restart inventory is historical; publisher210 has now resumed the first ordered publication.
 
 All owned background jobs are settled and collected; ordinary workers are ready, with no owned browser/server/hardware claim. Scheduled wait17 is canceled. The hourly timer is retained with this same read-only hold. Existing service mainf299b19 and vendor mainf1ac111 were pushed; website publication evidence57fbfa4 is pushed and its isolated tree is clean. Retain the owned temporary chart survey data and unrelated proof worktree; do not clean another owner's work during restart.
 
