@@ -76,7 +76,10 @@ test("cleanup needs no pose configuration and returns only cleaned true", async 
 test("strict manifest shape rejects invalid jobs before runtime construction", async () => {
   const invalid = [null, [], {}, { ...job, schemaVersion: 2 }, { ...job, schemaVersion: "1" },
     { ...job, kind: null }, { ...job, kind: "other" }, { ...job, objectKey: "private/object" },
-    { ...job, mediaPath: "/private/video" }, { ...job, athleteId: "" }, { ...job, athleteId: "a".repeat(257) },
+    { ...job, mediaPath: "/private/video" }, { ...job, timeoutMs: 3600000 },
+    { ...job, AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS: "3600000" }, { ...job, samplingFps: 10 },
+    { ...job, scoredHitTimesMs: [123] }, { ...job, events: [] },
+    { ...job, athleteId: "" }, { ...job, athleteId: "a".repeat(257) },
     { ...job, sessionId: 123 }, { ...job, deviceId: "../video" }, { ...job, athleteId: "with\nnewline" },
     { schemaVersion: 1, athleteId: "a", sessionId: "s" },
     { ...job, kind: "cleanup" }, { schemaVersion: 1, kind: "cleanup", athleteId: "a", arbitrary: true }];
@@ -121,6 +124,40 @@ test("missing bucket/analyzer and remote endpoint fail before runtime initializa
     { ...env, AEROBEAT_RECORDING_MODEL_PATH: "" },
     ...["https://s3.example.com", "http://localhost.evil.test", "http://192.168.1.2", "file:///tmp/s3", "http://user:password@localhost", "http://localhost/private", "http://localhost/?secret=1", "http://localhost/#secret", ""].map(endpoint => ({ ...env, AWS_ENDPOINT_URL_S3: endpoint }))];
   for (const environment of configurations) failed(await invoke({ environment, factory: async () => { calls++; } }));
+  assert.equal(calls, 0);
+});
+
+test("trusted operator timeout accepts timer bounds and benchmark budget; omission preserves default", async () => {
+  assert.equal(Object.hasOwn(readRuntimeConfig(env, "finalize"), "timeoutMs"), false);
+  for (const timeoutMs of [1, 3600000, 2147483647]) {
+    for (const kind of ["finalize", "cleanup"]) {
+      const value = kind === "cleanup" ? { schemaVersion: 1, kind, athleteId: job.athleteId } : job;
+      const environment = { ...(kind === "cleanup" ? { BUCKET: env.BUCKET } : env), AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS: String(timeoutMs) };
+      const result = await invoke({ value, environment, factory: async config => {
+        assert.equal(config.timeoutMs, timeoutMs);
+        if (kind === "cleanup") {
+          assert.equal(Object.hasOwn(config, "python"), false);
+          assert.equal(Object.hasOwn(config, "modelPath"), false);
+        }
+        return { process: async input => {
+          assert.equal(Object.hasOwn(input, "timeoutMs"), false);
+          return kind === "cleanup" ? { cleaned: true } : { processed: true };
+        } };
+      } });
+      assert.deepEqual(result, { code: 0, stdout: JSON.stringify(kind === "cleanup" ? { cleaned: true } : { processed: true }) + "\n", stderr: "" });
+    }
+  }
+});
+
+test("invalid operator timeout fails before runtime even for cleanup", async () => {
+  let calls = 0;
+  for (const timeout of ["", "0", "-1", "+1", "01", "1.5", "1e3", "0x10", " 1", "1 ", "1\n", "NaN", "Infinity", "2147483648", "9007199254740993", "9".repeat(400), 3600000, null]) {
+    for (const kind of ["finalize", "cleanup"]) {
+      const value = kind === "cleanup" ? { schemaVersion: 1, kind, athleteId: job.athleteId } : job;
+      failed(await invoke({ value, environment: { ...(kind === "cleanup" ? { BUCKET: env.BUCKET } : env), AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS: timeout },
+        factory: async () => { calls++; } }));
+    }
+  }
   assert.equal(calls, 0);
 });
 

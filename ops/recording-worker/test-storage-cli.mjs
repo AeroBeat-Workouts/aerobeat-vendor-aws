@@ -32,7 +32,8 @@ let clock = Date.now(), dispatched = 0, nextCleanupAtMs;
 function runJob(job) {
   const result = spawnSync('docker', ['run', '--rm', '-i', '--network', 'host', '--read-only', '--cpus', '2', '--memory', '1g', '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
     '-e', `BUCKET=${bucket}`, '-e', 'AWS_REGION=us-east-1', '-e', `AWS_ENDPOINT_URL_S3=${endpoint}`, '-e', `AEROBEAT_RECORDING_STATE_PREFIX=${prefix}`,
-    '-e', 'AWS_ACCESS_KEY_ID=synthetic', '-e', 'AWS_SECRET_ACCESS_KEY=synthetic', '-e', 'AWS_EC2_METADATA_DISABLED=true', args['--image']],
+    '-e', 'AWS_ACCESS_KEY_ID=synthetic', '-e', 'AWS_SECRET_ACCESS_KEY=synthetic', '-e', 'AWS_EC2_METADATA_DISABLED=true',
+    '-e', 'AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=3600000', args['--image']],
     { input: JSON.stringify({ schemaVersion: 1, ...job }), encoding: 'utf8', timeout: 180000, maxBuffer: 1024 * 1024 });
   assert.equal(result.status, 0, 'Actual one-shot container CLI must exit successfully');
   assert.equal(result.stderr, '', 'Successful CLI must not log diagnostics/identity/media paths');
@@ -72,7 +73,10 @@ try {
   const player = (await recordings.register(athleteId, 'paid', id, { role: 'player', consentVersion: 1, ready: true })).deviceId;
   const start = await recordings.start(athleteId, 'paid', id, { requestId: randomUUID(), deviceId: player, playlistId: 'synthetic-playlist', fullPlaylist: true, queue: [{}] });
   clock = start.startAtMs + durationMs;
-  await recordings.end(athleteId, id, { requestId: randomUUID(), deviceId: player, reason: 'complete', markers: [{ type: 'end', atMs: clock }] });
+  // Synthetic controller-hit inputs exercise event plumbing; this clip is real
+  // approved person footage, not a claim of captured gameplay or form accuracy.
+  const scoredHitTimesMs = [1000, 6000, 12000].filter(time => time <= durationMs);
+  await recordings.end(athleteId, id, { requestId: randomUUID(), deviceId: player, reason: 'complete', elapsedMs: durationMs, scoredHitTimesMs, markers: [{ type: 'end', atMs: clock }] });
   const chunks = [], partSize = Math.ceil(bytes.length / 3);
   for (let offset = 0, index = 0; offset < bytes.length; offset += partSize, index++) {
     const part = bytes.subarray(offset, offset + partSize), elapsedMs = Math.floor(index * durationMs / 3);

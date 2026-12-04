@@ -31,6 +31,11 @@ async function readJob(input) {
 export function readRuntimeConfig(env, kind) {
   if (!requiredString(env.BUCKET)) throw new Error("Invalid configuration");
   const config = { bucket: env.BUCKET, kind };
+  if (env.AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS !== undefined) {
+    const value = env.AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS;
+    if (typeof value !== "string" || value !== value.trim() || !/^[1-9][0-9]*$/.test(value) || Number(value) > 2147483647) throw new Error("Invalid configuration");
+    config.timeoutMs = Number(value);
+  }
   if (env.AWS_REGION !== undefined) {
     if (!requiredString(env.AWS_REGION)) throw new Error("Invalid configuration");
     config.region = env.AWS_REGION;
@@ -65,7 +70,8 @@ export async function createRuntime(config) {
   let analyzer;
   if (config.kind === "finalize") {
     const { createWorkoutVideoAnalyzer } = await import("../../aerobeat-bsgen-service/src/domain/workout-video-analysis.js");
-    analyzer = createWorkoutVideoAnalyzer({ python: config.python, modelPath: config.modelPath });
+    analyzer = createWorkoutVideoAnalyzer({ python: config.python, modelPath: config.modelPath,
+      ...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }) });
   }
   const client = new S3Client({ ignoreConfiguredEndpointUrls: true,
     ...(config.region === undefined ? {} : { region: config.region }),

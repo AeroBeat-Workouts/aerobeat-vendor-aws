@@ -54,6 +54,12 @@ Success stdout contains only `processed` (true/false for work/duplicate) or `cle
 
 Failure is the generic `Recording worker failed.` on stderr and nonzero exit, never a provider message or private identity/media path. A processed job can still have an honest unavailable/partial analysis; its measurements remain in the private snapshot, not stdout. Paid runtime, durable dispatch and ownership remain parent-owned. The CLI does not create buckets, change IAM or approve compute.
 
+## Operator analysis budget
+
+`AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS` optionally sets the analyzer child-process timeout in milliseconds. It accepts only decimal strings from `1` through `2147483647`, with no sign, whitespace, leading zeros, fraction or exponent. The upper bound is Node's signed 32-bit timer ceiling, not a workout-duration or sampling cap. For the approved local benchmark, set `AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=3600000` (one hour). This does not launch compute or establish full-workout throughput.
+
+The CLI validates a provided value before runtime initialization for both finalize and cleanup. Cleanup still needs no pose environment and initializes no analyzer; it only checks that the shared operator configuration is valid. Finalize passes the numeric value as `timeoutMs` to the real video analyzer. Omitting the variable omits that argument, preserving the CPU analyzer factory's default; the CPU artifact owns its inner analysis wall budget. This setting does not change sampling policy. Timeout, sampling and scored-hit event overrides are never accepted in the job manifest or stdin; actual scored-hit events come from authoritative stored session metadata, not authored chart notes.
+
 ## Checks and evidence boundaries
 
 ```sh
