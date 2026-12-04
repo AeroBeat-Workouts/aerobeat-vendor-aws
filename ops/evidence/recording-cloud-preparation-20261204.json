@@ -1,0 +1,32 @@
+{
+  "boundary": "Private image publication and owned stress-media preparation only; no Batch submission, model compute or invoice acceptance.",
+  "image": {
+    "status": "PASS",
+    "localImage": "sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791",
+    "remoteImage": "843645575621.dkr.ecr.us-east-1.amazonaws.com/aerobeat-recording-analysis@sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791",
+    "tag": "recording-09a8f03-4a69974-20261204",
+    "registryBytes": 401257851,
+    "pushed": "2026-12-04T00:07:34.879000-05:00",
+    "boundary": "Private ECR image publication only; no Batch job or inference launched. Temporary registry authorization stayed process/daemon memory; no login/config/token file."
+  },
+  "fixture": {
+    "reusedApprovedSilentClip": true,
+    "rawDurationSeconds": 3600.166667,
+    "bytesPerView": 1485703760,
+    "aggregateTwoViews": 2971407520,
+    "logicalEndMs": 3600000,
+    "physicalScoringOrIndependentCameraClaim": false
+  },
+  "plannedControls": {
+    "analysisVcpu": 2,
+    "analysisMemoryMiB": 4096,
+    "analysisRunningTimeoutSeconds": 3900,
+    "analyzerTimeoutMs": 3600000,
+    "providerDeadlineSeconds": 5400,
+    "reservedBilledSecondsPerModel": 7200,
+    "rateMicrousdPerBilledSecond": 28,
+    "twoModelMaxReservationUsd": 0.4032,
+    "finalizeTimeoutSeconds": 600
+  },
+  "schemaValidation": "Actual AWS CloudFormation ValidateTemplate accepted15-resource template with Scheduler roles; does not prove provisioning/IAM/runtime."
+}
