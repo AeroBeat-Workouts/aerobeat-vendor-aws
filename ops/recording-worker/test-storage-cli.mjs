@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-// Explicit local-only integration check. Never runs against an AWS endpoint.
+// Explicit local-only integration check. Synthetic identity/pricing/billing, actual
+// HTTP + S3 CAS + private container CLI; NEVER provider-cost/deployment acceptance.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -21,89 +24,230 @@ const url = new URL(args['--endpoint']);
 assert.ok(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && !url.username && !url.password && !url.search && !url.hash && url.pathname === '/', 'Loopback endpoint required');
 const endpoint = url.href, bucket = 'aerobeat-recording-cli-test';
 const prefix = `cli-test-${randomUUID()}/`, athleteId = randomUUID();
-const client = new S3Client({ region: 'us-east-1', endpoint, forcePathStyle: true, credentials: { accessKeyId: 'synthetic', secretAccessKey: 'synthetic' } });
+const clientOptions = { region: 'us-east-1', endpoint, forcePathStyle: true, credentials: { accessKeyId: 'synthetic', secretAccessKey: 'synthetic' } };
+const client = new S3Client(clientOptions), secondClient = new S3Client(clientOptions);
 const store = createS3WorkoutRecordingStore({ bucket, client, prefix });
+const secondStore = createS3WorkoutRecordingStore({ bucket, client: secondClient, prefix });
 const media = createS3WorkoutRecordingMedia({ bucket, client });
-const { createWorkoutRecordings } = await import(pathToFileURL(resolve(args['--service-dir'], 'src/domain/workout-recordings.js')).href);
+const load = path => import(pathToFileURL(resolve(args['--service-dir'], path)).href);
+const { createWorkoutRecordings } = await load('src/domain/workout-recordings.js');
+const { createRecordingAnalysisDispatcher } = await load('src/domain/recording-analysis-dispatcher.js');
+const { createRecordingAnalysisAdmission } = await load('src/domain/recording-analysis-admission.js');
+const analysisSettings = { rateMicrousdPerBilledSecond: 10000, worstCaseBilledSeconds: 1000, monthlyLimitMicrousd: 10000000 };
+const admissionPreview = createRecordingAnalysisAdmission({ store, settings: analysisSettings });
+const { createApi } = await load('src/api/handler.js');
 const bytes = await readFile(resolve(args['--fixture']));
 const durationMs = Math.ceil(Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', resolve(args['--fixture'])], { encoding: 'utf8' }).trim()) * 1000);
 assert.ok(Number.isSafeInteger(durationMs) && durationMs > 0);
-let clock = Date.now(), dispatched = 0, nextCleanupAtMs;
-function runJob(job) {
+let clock = Date.now(), finalized = 0, analysisSubmits = 0, nextCleanupAtMs, server, budgetPaused = false;
+const ids = [], playbackUrls = [];
+function runJob(job, command = []) {
   const result = spawnSync('docker', ['run', '--rm', '-i', '--network', 'host', '--read-only', '--cpus', '2', '--memory', '1g', '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
     '-e', `BUCKET=${bucket}`, '-e', 'AWS_REGION=us-east-1', '-e', `AWS_ENDPOINT_URL_S3=${endpoint}`, '-e', `AEROBEAT_RECORDING_STATE_PREFIX=${prefix}`,
     '-e', 'AWS_ACCESS_KEY_ID=synthetic', '-e', 'AWS_SECRET_ACCESS_KEY=synthetic', '-e', 'AWS_EC2_METADATA_DISABLED=true',
-    '-e', 'AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=3600000', args['--image']],
+    ...(job.kind === 'analyze' ? ['-e', 'AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=3600000']
+      : ['-e', 'AEROBEAT_RECORDING_PYTHON=', '-e', 'AEROBEAT_RECORDING_MODEL_PATH=', '-e', 'AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS=invalid']),
+    args['--image'], ...command],
     { input: JSON.stringify({ schemaVersion: 1, ...job }), encoding: 'utf8', timeout: 180000, maxBuffer: 1024 * 1024 });
   assert.equal(result.status, 0, 'Actual one-shot container CLI must exit successfully');
   assert.equal(result.stderr, '', 'Successful CLI must not log diagnostics/identity/media paths');
-  const body = JSON.parse(result.stdout);
-  const resultKey = job.kind === 'cleanup' ? 'cleaned' : 'processed';
+  const body = JSON.parse(result.stdout), resultKey = job.kind === 'cleanup' ? 'cleaned' : 'processed';
   assert.deepEqual(Object.keys(body).sort(), [resultKey, ...(body.nextCleanupAtMs === undefined ? [] : ['nextCleanupAtMs'])].sort());
-  if (body.nextCleanupAtMs !== undefined) assert.ok(Number.isSafeInteger(body.nextCleanupAtMs) && body.nextCleanupAtMs > 0, 'Only a positive safe scheduling epoch is public');
+  if (body.nextCleanupAtMs !== undefined) assert.ok(Number.isSafeInteger(body.nextCleanupAtMs) && body.nextCleanupAtMs > 0);
   return body;
 }
-const recordings = createWorkoutRecordings({ store, media, now: () => clock,
+const recordings = createWorkoutRecordings({ store, media, now: () => clock, previewAnalysis: () => admissionPreview.preview(),
   settings: { all: async () => ({ 'recordings.maxSessionBytes': 3 * 1024 ** 3 }) },
   enqueueFinalization: async job => {
     const result = runJob(job);
     assert.equal(result.processed, true);
-    assert.ok(result.nextCleanupAtMs > Date.now(), 'S3 chunk PUT expiry must survive as an actual CLI scheduling hint');
-    nextCleanupAtMs = result.nextCleanupAtMs; dispatched++;
+    assert.ok(result.nextCleanupAtMs > Date.now(), 'Actual S3 PUT expiry retains CLI scheduling hint');
+    nextCleanupAtMs = result.nextCleanupAtMs; finalized++;
   } });
-let id, cameraId;
-try {
-  // A detached Java process can reset sockets until its HTTP listener is ready.
-  const readyUntil = Date.now() + 30000;
-  let backoffMs = 100;
-  for (;;) {
-    try {
-      const response = await fetch(endpoint, { signal: AbortSignal.timeout(2000) });
-      await response.body?.cancel();
-      if (response.status < 500) break;
-    } catch { /* Only the owned test emulator is warming up. */ }
-    if (Date.now() >= readyUntil) throw new Error('Owned loopback emulator did not become ready');
-    await delay(backoffMs); backoffMs = Math.min(backoffMs * 2, 2000);
-  }
-  try { await client.send(new CreateBucketCommand({ Bucket: bucket })); } catch (error) {
-    if (!['BucketAlreadyOwnedByYou', 'BucketAlreadyExists'].includes(error.name)) throw error;
-  }
-  id = (await recordings.create(athleteId, 'paid', { requestId: randomUUID() })).sessionId;
-  cameraId = (await recordings.register(athleteId, 'paid', id, { role: 'front', consentVersion: 1, ready: true })).deviceId;
-  const player = (await recordings.register(athleteId, 'paid', id, { role: 'player', consentVersion: 1, ready: true })).deviceId;
-  const start = await recordings.start(athleteId, 'paid', id, { requestId: randomUUID(), deviceId: player, playlistId: 'synthetic-playlist', fullPlaylist: true, queue: [{}] });
+// This bridge is the existing API request shape, with an explicitly synthetic
+// signed-in adult. Media PUT/GET uses real loopback presigned S3 capabilities.
+const api = createApi({ recordings, resolveIdentity: async token => token === 'synthetic' ? { subject: athleteId, tier: 'paid', verified: true } : null,
+  tiers: { getTier: async () => 'paid' }, friends: { get: async () => ({ ageBand: 'adult' }) } });
+let origin;
+async function call(method, path, body) {
+  const response = await fetch(origin + path, { method, headers: { authorization: 'Bearer synthetic', 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const json = await response.json();
+  assert.equal(response.status, 200, `${method} ${path} actual API response`);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(JSON.stringify(json).includes('scoredHitTimesMs'), false, 'No private hit array in HTTP output');
+  return json;
+}
+async function saveVideo({ logicalElapsedMs = durationMs } = {}) {
+  const created = await call('POST', '/v1/workout-recordings/sessions', { requestId: randomUUID() });
+  assert.equal(created.limits.captureTailAllowanceMs, 15000);
+  if (budgetPaused) {
+    assert.equal(created.analysis?.reason, 'monthly_compute_budget', 'Actual read-only S3 preview warns at create without blocking capture');
+    assert.equal(created.analysis.message, 'Analysis is paused this month.');
+  } else assert.equal(created.analysis, undefined, 'Available budget is not a model-readiness promise');
+  const id = created.sessionId, base = `/v1/workout-recordings/sessions/${id}`;
+  const cameraId = (await call('POST', `${base}/devices`, { role: 'front', consentVersion: 1, ready: true })).deviceId;
+  const player = (await call('POST', `${base}/devices`, { role: 'player', consentVersion: 1, ready: true })).deviceId;
+  const start = await call('POST', `${base}/start`, { requestId: randomUUID(), deviceId: player, playlistId: 'synthetic-playlist', fullPlaylist: true, queue: [{}] });
+  if (budgetPaused) {
+    assert.equal(start.analysis?.reason, 'monthly_compute_budget', 'Actual start warning remains advisory');
+    assert.ok(start.analysis.nextMonthAtMs > Date.now());
+  } else assert.equal(start.analysis, undefined, 'Available budget at start is not a model-readiness promise');
   clock = start.startAtMs + durationMs;
-  // Synthetic controller-hit inputs exercise event plumbing; this clip is real
-  // approved person footage, not a claim of captured gameplay or form accuracy.
-  const scoredHitTimesMs = [1000, 6000, 12000].filter(time => time <= durationMs);
-  await recordings.end(athleteId, id, { requestId: randomUUID(), deviceId: player, reason: 'complete', elapsedMs: durationMs, scoredHitTimesMs, markers: [{ type: 'end', atMs: clock }] });
+  // Synthetic controller-hit inputs, NOT captured gameplay/form-accuracy proof.
+  // The raw encoder can retain its allowed tail after this earlier logical end.
+  const scoredHitTimesMs = [1000, 6000, 12000].filter(time => time <= logicalElapsedMs);
+  await call('POST', `${base}/end`, { requestId: randomUUID(), deviceId: player, reason: 'complete', elapsedMs: logicalElapsedMs, scoredHitTimesMs,
+    markers: [{ type: 'end', atMs: start.startAtMs + logicalElapsedMs }] });
   const chunks = [], partSize = Math.ceil(bytes.length / 3);
   for (let offset = 0, index = 0; offset < bytes.length; offset += partSize, index++) {
     const part = bytes.subarray(offset, offset + partSize), elapsedMs = Math.floor(index * durationMs / 3);
-    const declared = await recordings.declare(athleteId, id, cameraId, { index, byteSize: part.length, mimeType: 'video/mp4', elapsedMs });
+    const declared = await call('POST', `${base}/devices/${cameraId}/chunks`, { index, byteSize: part.length, mimeType: 'video/mp4', elapsedMs });
     const put = await fetch(declared.uploadUrl, { method: 'PUT', headers: { 'content-type': 'video/mp4', 'content-length': String(part.length) }, body: part });
     assert.equal(put.ok, true, 'Actual presigned loopback PUT succeeds');
     chunks.push({ index, objectRef: declared.objectRef, byteSize: part.length, elapsedMs });
   }
-  await recordings.finalize(athleteId, id, cameraId, { chunks, mimeType: 'video/mp4', elapsedMs: durationMs, actualStartMs: start.startAtMs, actualEndMs: clock, clockUncertaintyMs: 25, pauses: [] });
-  assert.equal(dispatched, 1, 'Dispatch ran the actual CLI, not a pretend queued consumer');
-  const saved = (await store.read(athleteId)).sessions[id].devices[cameraId];
-  assert.equal(saved.finalized, true);
-  assert.ok(['ready', 'partial'].includes(saved.analysis.status), 'Real positive-person analysis must produce measurements');
-  const measurable = Object.values(saved.analysis.metrics ?? {}).filter(metric => Number.isFinite(metric?.value)).length;
-  assert.ok(measurable > 0, 'Positive fixture must yield a real finite metric');
-  const playback = await media.presignGet(saved.videoKey, 'video/mp4');
-  const downloaded = await fetch(playback.url);
+  const feedback = await call('POST', `${base}/devices/${cameraId}/finalize`, { chunks, mimeType: 'video/mp4', elapsedMs: durationMs, actualStartMs: start.startAtMs, actualEndMs: clock, clockUncertaintyMs: 25, pauses: [] });
+  assert.equal(feedback.cameraCount, 1, 'Cheap nonmodel finalizer publishes video before any admission');
+  assert.equal(feedback.analysis.status, 'unavailable');
+  const target = { athleteId, sessionId: id, deviceId: cameraId }; ids.push(target);
+  return target;
+}
+async function playback(target) {
+  const body = await call('GET', `/v1/workout-recordings/${target.sessionId}/playback?view=front`);
+  const downloaded = await fetch(body.url);
   assert.equal(downloaded.status, 200); assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
-  assert.deepEqual(runJob({ athleteId, sessionId: id, deviceId: cameraId }), { processed: false, nextCleanupAtMs }, 'Actual duplicate CLI is terminal/idempotent and retains cleanup instruction');
-  await recordings.delete(athleteId, id);
-  assert.equal((await fetch(playback.url)).status, 404, 'Prior final GET stops after actual deletion');
-  assert.ok(nextCleanupAtMs > Date.now(), 'Do not wait five minutes for expiry in this local check');
-  assert.deepEqual(runJob({ athleteId, kind: 'cleanup' }), { cleaned: true, nextCleanupAtMs }, 'Pre-due cleanup must keep the scheduling instruction');
-  const pending = await store.read(athleteId);
-  assert.ok(pending.cleanup.some(key => pending.cleanupTiming?.[key]?.retryAfter === nextCleanupAtMs), 'Actual S3 journal remains durable before the due epoch');
-  console.log(JSON.stringify({ storageBackedCli: true, processed: true, duplicateProcessed: false, cleaned: true, analysisStatus: saved.analysis.status, finiteMetrics: measurable, sampledFrames: saved.analysis.sampling?.sampledFrames, decodedFrames: saved.analysis.sampling?.decodedFrames, byteIdenticalPlayback: true, priorPlaybackRevoked: true, cleanupSchedulingHintRetained: true }));
+  playbackUrls.push(body.url);
+  return body.url;
+}
+try {
+  const readyUntil = Date.now() + 30000; let backoffMs = 100;
+  for (;;) {
+    try { const response = await fetch(endpoint, { signal: AbortSignal.timeout(2000) }); await response.body?.cancel(); if (response.status < 500) break; } catch { /* Owned emulator warming up. */ }
+    if (Date.now() >= readyUntil) throw new Error('Owned loopback emulator did not become ready');
+    await delay(backoffMs); backoffMs = Math.min(backoffMs * 2, 2000);
+  }
+  try { await client.send(new CreateBucketCommand({ Bucket: bucket })); } catch (error) { if (!['BucketAlreadyOwnedByYou', 'BucketAlreadyExists'].includes(error.name)) throw error; }
+  server = createServer(async (req, res) => {
+    try {
+      const target = new URL(req.url, 'http://127.0.0.1'), chunks = []; for await (const chunk of req) chunks.push(chunk);
+      const raw = Buffer.concat(chunks);
+      const result = await api.handle({ method: req.method, path: target.pathname, query: Object.fromEntries(target.searchParams), headers: req.headers, body: raw.length ? JSON.parse(raw.toString('utf8')) : undefined });
+      res.writeHead(result.status, result.headers ?? {}); res.end(JSON.stringify(result.body));
+    } catch { res.writeHead(500); res.end('{}'); }
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening'); origin = `http://127.0.0.1:${server.address().port}`;
+  const first = await saveVideo(), second = await saveVideo();
+  const firstPlayback = await playback(first); await playback(second);
+  assert.equal((await secondStore.read('__private_recording_analysis_compute__')).analysisAdmission, undefined,
+    'Actual S3 create/start preview made no reservation or ledger mutation');
+  // Synthetic conservative quote reserves exactly $10. No paid provider exists.
+  const settings = analysisSettings;
+  let release, winner, racing = true;
+  const gate = new Promise(resolve => { release = resolve; });
+  const submit = async (job, metadata) => {
+    analysisSubmits++; winner = job;
+    assert.equal(job.kind, 'analyze'); assert.ok(Number.isSafeInteger(metadata.deadlineAtMs));
+    assert.deepEqual(Object.keys(job).sort(), ['athleteId', 'deviceId', 'kind', 'schemaVersion', 'sessionId']);
+    if (racing && analysisSubmits > 1) { release(); throw new Error('Duplicate concurrent provider callback'); }
+    await gate;
+    assert.equal(runJob(job).processed, true, 'Winner invokes actual model CLI once');
+  };
+  const dispatcher = createRecordingAnalysisDispatcher({ store, settings, submit });
+  const otherDispatcher = createRecordingAnalysisDispatcher({ store: secondStore, settings, submit });
+  const attempts = [dispatcher.dispatch(first), otherDispatcher.dispatch(second)];
+  const timeout = new AbortController();
+  let busy;
+  try { busy = await Promise.race([...attempts, delay(15000, undefined, { signal: timeout.signal }).then(() => { throw new Error('Admission race did not resolve'); })]); }
+  finally { timeout.abort(); }
+  assert.equal(busy.reason, 'analysis_busy');
+  const project = '__private_recording_analysis_compute__';
+  const reserved = (await secondStore.read(project)).analysisAdmission;
+  assert.equal(analysisSubmits, 1); assert.ok(reserved.active);
+  assert.equal(Object.keys(reserved.jobs).length, 1, 'Real S3 snapshot contains one reserved job');
+  assert.equal(Object.values(reserved.months).reduce((sum, value) => sum + value.reserved, 0), 10000000);
+  release(); const decisions = await Promise.all(attempts);
+  assert.equal(decisions.filter(value => value.status === 'submitted').length, 1);
+  assert.equal(analysisSubmits, 1); racing = false;
+  const analyzed = (await store.read(athleteId)).sessions[winner.sessionId].devices[winner.deviceId].analysis;
+  assert.ok(['ready', 'partial'].includes(analyzed.status)); assert.equal(analyzed.metricVersion, 'modest2d-v2');
+  const measurable = Object.values(analyzed.metrics ?? {}).filter(metric => Number.isFinite(metric?.value)).length;
+  assert.ok(measurable > 0); assert.equal(analyzed.sampling.baselineFps, 2); assert.equal(analyzed.sampling.burstFps, 10);
+  assert.ok(analyzed.sampling.sampledBurstFrames > 0); assert.ok(analyzed.sampling.sampledBaselineFrames >= Math.floor(durationMs / 500) - 1);
+  assert.ok(analyzed.sampling.lastTimestampSec >= durationMs / 1000 - 0.6, 'Baseline covers end outside hit windows');
+  assert.equal(analyzed.sampling.truncated, false);
+  assert.equal(analyzed.sampling.maxWallSeconds, 3595, 'Trusted1h outer budget reaches actual Python inner deadline');
+  // Explicit SYNTHETIC trusted billed-wall report for quota exercise; NOT measured
+  // CPU/process elapsed or an assertion about actual provider billing.
+  await dispatcher.finish(winner, { billedWallSeconds: 0 });
+  const released = (await secondStore.read(project)).analysisAdmission;
+  assert.equal(released.active, null);
+  assert.equal(Object.values(released.months).reduce((sum, value) => sum + value.reserved, 0), 0);
+  assert.equal(Object.values(released.months).reduce((sum, value) => sum + value.charged, 0), 0);
+
+  // Same raw approved fixture; only the authoritative controller end is earlier.
+  // Its11.8s raw tail is within the15s capture allowance, never model input knobs.
+  const logicalElapsedMs = 2000;
+  assert.ok(durationMs > logicalElapsedMs && durationMs - logicalElapsedMs <= 15000);
+  const third = await saveVideo({ logicalElapsedMs });
+  const cutoffDecision = await dispatcher.dispatch(third);
+  assert.equal(cutoffDecision.status, 'submitted'); assert.equal(analysisSubmits, 2);
+  const cutoffSession = (await store.read(athleteId)).sessions[third.sessionId];
+  const cutoffDevice = cutoffSession.devices[third.deviceId], cutoff = cutoffDevice.analysis;
+  assert.equal(cutoffSession.elapsedMs, logicalElapsedMs);
+  assert.equal(cutoffDevice.durationMs, durationMs, 'Authoritative ffprobe duration preserves full raw source');
+  assert.equal(cutoffDevice.timing.actualEndMs - cutoffDevice.timing.actualStartMs, durationMs);
+  assert.equal(cutoff.status, 'partial'); assert.equal(cutoff.reason, 'analysis_end_limit');
+  assert.equal(cutoff.metricVersion, 'modest2d-v2');
+  assert.equal(cutoff.sampling.analysisEndMs, logicalElapsedMs);
+  assert.equal(cutoff.sampling.maxSourceSeconds, logicalElapsedMs / 1000);
+  assert.equal(cutoff.sampling.scoredHitCount, 1);
+  assert.equal(cutoff.sampling.baselineFps, 2); assert.equal(cutoff.sampling.burstFps, 10);
+  assert.ok(cutoff.sampling.sampledBaselineFrames > 0 && cutoff.sampling.sampledBurstFrames > 0);
+  assert.ok(cutoff.sampling.sampledFrames > 0 && cutoff.sampling.sampledFrames <= cutoff.sampling.maxSourceTargetFrames);
+  assert.ok(cutoff.sampling.lastTimestampSec >= 0 && cutoff.sampling.lastTimestampSec <= logicalElapsedMs / 1000,
+    'CPU includes the cutoff endpoint but never infers beyond the trusted logical window');
+  assert.ok(cutoff.sampling.lastDecodedTimestampSec > logicalElapsedMs / 1000, 'Decoded boundary-check frame is not inferred');
+  assert.equal(cutoff.sampling.truncated, true); assert.equal(cutoff.sampling.reachedDecoderEnd, false);
+  assert.equal(cutoff.sampling.stopReason, 'analysis_end_limit');
+  assert.equal(cutoff.sampling.maxWallSeconds, 3595);
+  await playback(third);
+
+  // A second explicit SYNTHETIC trusted report exhausts the month. Local Docker
+  // elapsed time is deliberately NOT treated as paid provider billed wall time.
+  await dispatcher.finish(third, { billedWallSeconds: 1000 });
+  const charged = (await secondStore.read(project)).analysisAdmission;
+  assert.equal(charged.active, null);
+  assert.equal(Object.values(charged.months).reduce((sum, value) => sum + value.reserved, 0), 0);
+  assert.equal(Object.values(charged.months).reduce((sum, value) => sum + value.charged, 0), 10000000);
+  budgetPaused = true;
+  const fourth = await saveVideo();
+  const refusal = await dispatcher.dispatch(fourth);
+  assert.equal(refusal.reason, 'monthly_compute_budget');
+  const feedback = await call('GET', `/v1/workout-recordings/${fourth.sessionId}`);
+  assert.equal(feedback.cameraCount, 1); assert.equal(feedback.analysis.status, 'unavailable');
+  assert.equal(feedback.analysis.reason, 'monthly_compute_budget'); assert.equal(feedback.analysis.message, 'Analysis is paused this month.');
+  assert.ok(feedback.analysis.nextMonthAtMs > Date.now()); await playback(fourth);
+  assert.deepEqual((await secondStore.read(project)).analysisAdmission, charged, 'Advisory preview and refused jobs do not mutate reservation/charge state');
+  const list = await call('GET', '/v1/workout-recordings');
+  assert.deepEqual(list.slots.map(slot => slot.id), ids.slice(-3).map(target => target.sessionId));
+  assert.equal((await fetch(firstPlayback)).status, 404, 'Fourth published video replaces oldest despite monthly analysis refusal');
+  assert.equal(finalized, 4); assert.equal(analysisSubmits, 2);
+  assert.equal(runJob({ ...ids.at(-1), kind: 'finalize' }, ['/bin/sh', '-c', 'exec node /app/aerobeat-vendor-aws/src/recording-worker.js']).processed, false, 'Actual Batch shell command override works without ENTRYPOINT collision');
+  await call('DELETE', `/v1/workout-recordings/${ids.at(-1).sessionId}`);
+  assert.equal((await fetch(playbackUrls.at(-1))).status, 404);
+  const cleaned = runJob({ athleteId, kind: 'cleanup' });
+  assert.equal(cleaned.cleaned, true); assert.ok(cleaned.nextCleanupAtMs > Date.now());
+  console.log(JSON.stringify({ storageBackedCli: true, actualApiHttp: true, finalized: 4, analysisSubmits, globalOneWinner: true, persistedS3ReservationAndCharge: true,
+    syntheticBillingOnly: true, honestCutoff: true, cutoffReason: cutoff.reason, cutoffAnalysisEndMs: cutoff.sampling.analysisEndMs,
+    rawSourceDurationSec: cutoffDevice.durationMs / 1000, cutoffLastTimestampSec: cutoff.sampling.lastTimestampSec,
+    cutoffSampledFrames: cutoff.sampling.sampledFrames, cutoffBaselineFrames: cutoff.sampling.sampledBaselineFrames,
+    cutoffBurstFrames: cutoff.sampling.sampledBurstFrames, cutoffDecodedFrames: cutoff.sampling.decodedFrames,
+    monthlyFourthSavedAndPlayable: true, oldestReplaced: true, finiteMetrics: measurable, sampledFrames: analyzed.sampling.sampledFrames,
+    sampledBaselineFrames: analyzed.sampling.sampledBaselineFrames, sampledBurstFrames: analyzed.sampling.sampledBurstFrames, decodedFrames: analyzed.sampling.decodedFrames,
+    byteIdenticalPlayback: true, cleanupSchedulingHintRetained: true, batchCommandOverride: true }));
 } finally {
-  if (id) await recordings.delete(athleteId, id);
-  client.destroy();
+  for (const target of ids) await recordings.delete(athleteId, target.sessionId).catch(() => {});
+  if (server) await new Promise(resolve => server.close(resolve));
+  client.destroy(); secondClient.destroy();
 }

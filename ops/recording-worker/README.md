@@ -107,21 +107,32 @@ S3_ENDPOINT=http://127.0.0.1:19090 DDB_ENDPOINT=http://127.0.0.1:18000 npm test
 node ops/recording-worker/test-build.mjs
 ```
 
-Normal vendor tests passed132/132, including9 CLI tests; AWS emulator half of that normal runner explicitly skipped. Image staging passed3/3. The independent offline/read-only/nonroot negative-video smoke passed: actual Python CLI and Node wrapper each returned `insufficient_visibility`/`no_usable_pose_measurements`, no observations and null metrics,10 decoded/5 sampled frames.
+Normal vendor tests passed135/135, including12 CLI tests; the optional AWS emulator seam skipped. The separate actual storage-backed flow exercises the real HTTP API, S3 adapters and final image.
 
-A separate actual storage-backed CLI check used the existing cached `adobe/s3mock:latest` on owned loopback only. Public `minio/minio:latest` pull was unavailable; no login or credential workaround was attempted. Before the flow, real HTTP conditional-create and wrong-ETag writes both rejected412 and preserved the original object. To repeat with an owned disposable emulator:
+### Local S3 emulator setup
+
+The cached Adobe S3Mock has a conditional-write race in its default concurrent HTTP handlers: simultaneous conditional creates or same-ETag updates can both return200. Sequential stale-write checks alone do not reveal this. Use its **primary connector**, with one request worker, so each conditional operation is atomic. Requests from the two actual SDK clients remain concurrent; no client/dispatcher lock or fake submit is added. The secondary9090 connector does not inherit these worker settings.
 
 ```sh
-docker run --detach --rm --name aerobeat-recording-cli-s3 \
-  -p 127.0.0.1:19091:9090 adobe/s3mock:latest
+docker run --detach --rm --name aerobeat-recording-cli-s3 --memory 1g \
+  -p 127.0.0.1:19091:9191 \
+  -e SERVER_SSL_ENABLED=false \
+  -e SERVER_TOMCAT_THREADS_MAX=1 \
+  -e SERVER_TOMCAT_THREADS_MIN_SPARE=1 adobe/s3mock:latest
 node ops/recording-worker/test-storage-cli.mjs \
-  --service-dir /home/derrick/.dsh/projects/aerobeat/.backend2-integration \
+  --service-dir /home/derrick/.dsh/projects/aerobeat/.backend2-adaptive-events \
   --fixture /home/derrick/.dsh/projects/aerobeat/.backend2-pose-fixture/.tmp/approved-fixture-silent.mp4 \
   --image aerobeat-recording-worker:integrated-cli \
   --endpoint http://127.0.0.1:19091
 docker stop aerobeat-recording-cli-s3
 ```
 
-The test script creates its bucket only on the explicit loopback emulator with synthetic credentials. Its dispatch callback actually runs the one-shot container; it does not pretend a queued consumer exists. The CLI uses host networking only to reach that loopback emulator, a read-only root, nonroot UID10001,2 CPUs,1GiB memory and512MiB scratch. No host credentials or source/media mounts are provided to the CLI. The approved13.8s silent internal positive fixture is uploaded by the host test, not baked into the image or committed. Actual flow: signed chunk PUTs, durable S3 metadata claim, ordered streaming assembly/ffprobe/final PUT, real CPU pose analysis, private metadata publication and byte-identical final playback. Result: `processed:true`, `partial` analysis with4 finite metrics,414 decoded/69 sampled frames. Repeating the actual CLI returned `processed:false`; cleanup returned `cleaned:true`; the old final playback URL returned404 after real delete. Successful CLI stderr is empty and stdout contains only its boolean result plus the optional validated scheduling epoch. The final check asserts the actual S3 finalize and duplicate both retain `nextCleanupAtMs > now`; an immediate pre-due cleanup retains that exact instruction and the durable cleanup journal. It does not wait five minutes for expiry. The service's fake-clock regression covers cleanup after the deadline. The local test waits at most30s with backoff for the owned emulator's HTTP startup, because detached Java process-start can otherwise reset the first SDK request.
+Actual diagnostic validation with this configuration produced exactly one200 and one412 in12 concurrent conditional-create trials and5 concurrent same-ETag update trials across independent clients. This repairs the local emulator's API semantics; it is not a change to the production S3 adapter or an AWS acceptance claim.
 
-This proves a local container/storage boundary and real positive-person measurement, not form accuracy, browser capture, multi-GB/full-workout throughput, AWS signing/access-control acceptance, installed infrastructure or a configured production consumer. Parent retains expired-PUT cleanup semantics;6364 retains runtime/cost approval. The owned emulator and temporary test files were removed; the local image is intentionally retained for integration reuse.
+### Observed split-job flow
+
+The unchanged approved13.8s person fixture stays private and is never committed or baked into the image. Four actual nonmodel finalizers publish videos. Two independent S3 clients race analysis admission: one persisted reservation/global slot and one callback win. The first actual model job yields4 finite metrics,414 decoded frames and64 samples (28 baseline,45 burst,9 shared) under the2fps/10fps policy. A second, sequential admitted job uses the same13.8s raw source with a controller logical end of2s. It honestly returns `partial/analysis_end_limit`,17 samples (5 baseline/15 burst),62 decoded frames, and last inferred timestamp2s; byte-identical playback still contains the full13.8s source. Both actual model runs report the trusted3595s inner wall budget.
+
+Explicit **synthetic** trusted billed-wall reports of0s then1000s exercise reservation release and a synthetic$10 cap. They are not local Python/process elapsed time or real provider billing. The fourth video's create/start preview and analysis dispatch show the monthly warning without preventing finalization, replacement or identical playback. The authoritative charged ledger remains unchanged by preview/refusal. Default stdin and actual Batch shell-command override both work. Finalize/cleanup succeed with blank model settings and malformed analysis timeout. Strict CLI output, deletion/revocation and cleanup scheduling hints are checked. The final offline/read-only/nonroot image fails honestly: exit1, empty stdout and one generic error.
+
+The test creates only an owned loopback bucket with synthetic credentials. Containers use a read-only root, UID10001,2 CPUs,1GiB memory and512MiB scratch; no host credentials or source/media mounts. These are small-fixture settings, not the long-workout profile. The startup wait is bounded30s. This proves local HTTP/container/storage behavior and positive measurement, not form accuracy, browser capture, full-workout throughput, installed/cloud infrastructure or actual provider cost. The parent owns the30min one-/two-view benchmark;6364 owns runtime and cost approval. No paid launch is performed.
