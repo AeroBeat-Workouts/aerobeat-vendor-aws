@@ -1,0 +1,237 @@
+{
+  "at": "2026-12-04T03:53:04.554Z",
+  "boundary": "Actual AWS S3 conditional-write primitive only; not deployed monthly-ledger or compute acceptance. No production ledger/media/job touched.",
+  "bucket": "aerobeat-charts-843645575621",
+  "prefix": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/",
+  "races": [
+    {
+      "mode": "IfNoneMatch",
+      "iteration": 0,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 200
+        },
+        {
+          "writer": "b",
+          "status": 412,
+          "error": "PreconditionFailed"
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfNoneMatch",
+      "iteration": 1,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 200
+        },
+        {
+          "writer": "b",
+          "status": 412,
+          "error": "PreconditionFailed"
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfNoneMatch",
+      "iteration": 2,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 412,
+          "error": "PreconditionFailed"
+        },
+        {
+          "writer": "b",
+          "status": 200
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfNoneMatch",
+      "iteration": 3,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 200
+        },
+        {
+          "writer": "b",
+          "status": 412,
+          "error": "PreconditionFailed"
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfNoneMatch",
+      "iteration": 4,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 200
+        },
+        {
+          "writer": "b",
+          "status": 412,
+          "error": "PreconditionFailed"
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfMatch",
+      "iteration": 0,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 200
+        },
+        {
+          "writer": "b",
+          "status": 409,
+          "error": "ConditionalRequestConflict"
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfMatch",
+      "iteration": 1,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 409,
+          "error": "ConditionalRequestConflict"
+        },
+        {
+          "writer": "b",
+          "status": 200
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfMatch",
+      "iteration": 2,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 409,
+          "error": "ConditionalRequestConflict"
+        },
+        {
+          "writer": "b",
+          "status": 200
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfMatch",
+      "iteration": 3,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 200
+        },
+        {
+          "writer": "b",
+          "status": 409,
+          "error": "ConditionalRequestConflict"
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    },
+    {
+      "mode": "IfMatch",
+      "iteration": 4,
+      "outcomes": [
+        {
+          "writer": "a",
+          "status": 200
+        },
+        {
+          "writer": "b",
+          "status": 409,
+          "error": "ConditionalRequestConflict"
+        }
+      ],
+      "readbackMatchesWinner": true,
+      "pass": true
+    }
+  ],
+  "cleanup": [
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfNoneMatch-0.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfNoneMatch-1.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfNoneMatch-2.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfNoneMatch-3.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfNoneMatch-4.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfMatch-0.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfMatch-1.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfMatch-2.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfMatch-3.json",
+      "absent": true
+    },
+    {
+      "key": "ops/qa/recording-cas-ed399077-22fa-4260-b5e5-b26c2881186a/IfMatch-4.json",
+      "absent": true
+    }
+  ],
+  "status": "PASS",
+  "versioned": false,
+  "driver": {
+    "concurrency": "Two direct Promise.all PutObject requests; no application locks or artificial serialization",
+    "sdkMaxAttempts": 1,
+    "conditions": "Five absent-key IfNoneMatch(*) races; five same-initial-ETag IfMatch races. Distinct writer payloads.",
+    "verification": "Exactly one successful write and one conditional rejection, then immediate GET matching the successful writer; own object deletion and HEAD404."
+  },
+  "summary": {
+    "passedRaces": 10,
+    "absentOwnObjects": 10,
+    "httpStatusCounts": {
+      "200": 10,
+      "409": 5,
+      "412": 5
+    }
+  }
+}
