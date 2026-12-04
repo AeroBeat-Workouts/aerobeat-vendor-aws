@@ -77,6 +77,8 @@ Cloud permissions needed by the provisioning principal: STS caller read; IAM Get
 6. Backend2/parent wires **atomic monthly analysis reservation/refusal and trusted billed-wall completion accounting** before model submission. One analysis job must not reserve/submit twice; uncertain submit retains the reservation. USD10 is project-wide recording-analysis compute only. Root's server counter is the hard control, not this budget alarm. Reserve all analysis-job startup/model overhead, not only Python CPU. Finalize/cleanup bypass this analysis admission entirely and remain separately tracked. Analysis refusal must not prevent publication/playback of finalized video.
 7. Parent owns actual durable finalize dispatch and `nextCleanupAtMs` scheduling, including retries before unrevocable PUT expiry. Run only the approved owned60minute worst-case after admission is working. Record actual cloud billed-wall usage, coverage, private playback/deletion and current-Pro controls before activation. No fake queued-analysis success when no consumer exists.
 
+The Linux parent driver requires Python3 for its small stdin adapter. AWS CLI's cli-input-json reads twice, so direct Node stdin fails. The adapter places JSON in an anonymous seekable RAM descriptor and execs the same CLI/PID; no payload goes into argv, environment, disk or logs. The existing offline self-test exercises two reads. This changes only operator input plumbing, not the frozen worker image, identity, schema, budget or deadline.
+
 ## Manifest handoff: identifiers only
 
 Authoritative envelope contract: sibling `.backend2-vendor-integrated/ops/recording-worker/README.md` and `src/recording-worker.js`.

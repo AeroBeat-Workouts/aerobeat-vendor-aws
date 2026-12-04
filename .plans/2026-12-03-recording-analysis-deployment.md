@@ -1,6 +1,8 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,09:23 ET
+## Current execution — December4,09:33 ET
+
+The demonstrated CLI double-read failure is fixed in the operator driver using the verified anonymous RAM-fd adapter. Node syntax, existing offline budget/coverage checks and new two-read/no-payload-argv regression PASS. Actual same-principal DescribeStacks via that adapter returned CREATE_COMPLETE before code integration. No worker image, schema, policy or budget/deadline changed. Next: restart the one owned cost run; failed399 never reached admission/Submit/upload, so there is no duplicate accepted job or charge.
 
 Fresh stack CREATE_COMPLETE; actual Batch environment VALID/FARGATE/max3 with zero idle running tasks. Actual definitions/queues verify fixed image, one attempt, analysis2CPU/4GiB/3900s/3600000ms, nonmodel1CPU/2GiB/600s/priority100, propagated distinct cost tags, private bucket/no ingress/TLS egress, four mandatory role boundaries and active Scheduler group. Actual USD10 monthly analysis-only budget has80% actual/100% forecast notifications bothOK. Evidence: ops/evidence/recording-cloud-provisioned-20261204.json.
 

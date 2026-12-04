@@ -11,8 +11,9 @@
  * dense hits and two identical views are stress, not physical scoring/accuracy.
  * Real S3 CAS/global monthly ledger, Batch/ECS accounting and durable Scheduler.
  * No Docker, extra model/quota cases, fake billing, provisioning or model build.
- * AWS CLI receives JSON through stdin, never manifest/IDs/secrets in local argv,
- * environment or logs. Existing S3 SDK dependency is reused by frozen adapter.
+ * JSON enters a thin stdin adapter and reaches AWS CLI through anonymous seekable
+ * RAM (CLI reads twice), never manifest/IDs/secrets in local argv/env/disk/logs.
+ * Existing S3 SDK dependency is reused by frozen adapter.
  * Batch Command pipes only schema1 identifiers into worker stdin; no DTO/media URL.
  * Output only safe counts/coverage/provider timing/priced usage, NOT an invoice.
  */
@@ -81,6 +82,16 @@ function safeCoverage(analysis) {
     burstCount: s.sampledBurstFrames, decodedCount: s.decodedFrames, firstSec: s.firstTimestampSec, lastSec: s.lastTimestampSec,
     maxGapSec: s.maxSampleGapSec, truncated: s.truncated, stopReason: s.stopReason, decoderEOF: s.reachedDecoderEnd };
 }
+// cli-input-json opens input twice; Node stdin is a socket and a FIFO hits EOF.
+// Keep JSON out of argv/env/disk using a seekable anonymous Linux RAM descriptor.
+// exec preserves the child PID, so execute's timeout still targets the AWS CLI.
+const AWS_JSON_STDIN = String.raw`import os,sys
+fd=os.memfd_create("aws-cli-json",0)
+os.write(fd,sys.stdin.buffer.read())
+os.lseek(fd,0,0)
+os.set_inheritable(fd,True)
+os.execvp(sys.argv[1],[sys.argv[1],*sys.argv[2:],"--cli-input-json",f"file:///proc/self/fd/{fd}"])
+`;
 if (mode === '--self-test') {
   const assert = (await import('node:assert/strict')).default;
   const ids = { athleteId: 'owned-uuid', sessionId: 'session-uuid', deviceId: 'device-uuid' };
@@ -106,7 +117,14 @@ if (mode === '--self-test') {
   assert.throws(() => safeCoverage({ ...complete, sampling: { ...complete.sampling, stopReason: 'sample_limit' } }));
   assert.throws(() => safeCoverage({ ...complete, sampling: { ...complete.sampling, lastTimestampSec: 359 } }));
   assert.throws(() => safeCoverage({ ...complete, sampling: { ...complete.sampling, firstTimestampSec: null } }));
-  console.log(JSON.stringify({ offlineChecks: 'PASS', strictKinds: 3, trustedTiming: true, capacity: true, noAWS: true })); process.exit(0);
+  const probe = String.raw`import json,sys
+path=sys.argv[-1][7:]
+with open(path) as f: first=json.load(f)
+with open(path) as f: second=json.load(f)
+print(json.dumps({"readTwice":first==second,"payloadInArgv":any("private-sentinel" in a for a in sys.argv[1:])}))`;
+  const ramInput = JSON.parse(await execute('python3', ['-c', AWS_JSON_STDIN, 'python3', '-c', probe], JSON.stringify({ fixture: 'private-sentinel' })));
+  assert.deepEqual(ramInput, { readTwice: true, payloadInArgv: false });
+  console.log(JSON.stringify({ offlineChecks: 'PASS', strictKinds: 3, trustedTiming: true, capacity: true, seekableRamInput: true, noAWS: true })); process.exit(0);
 }
 process.env.AWS_PROFILE ||= 'aerobeat';
 let phase = 'preflight', out, store, media, dispatcher, recordings, server, origin, client, s3Commands, scratch, sessionId;
@@ -139,7 +157,7 @@ function execute(executable, argv, input, timeout = 120000, awsOperation) {
 }
 async function aws(service, operation, input, { allowMissing = false } = {}) {
   try {
-    const text = await execute(process.env.AWS_CLI ?? 'aws', [service, operation, '--region', REGION, '--output', 'json', '--no-cli-pager', '--cli-input-json', 'file:///dev/stdin'], JSON.stringify(input), 120000, `${service}:${operation}`);
+    const text = await execute('python3', ['-c', AWS_JSON_STDIN, process.env.AWS_CLI ?? 'aws', service, operation, '--region', REGION, '--output', 'json', '--no-cli-pager'], JSON.stringify(input), 120000, `${service}:${operation}`);
     return JSON.parse(text || '{}');
   } catch (e) {
     if (allowMissing && e.awsCode === 'ResourceNotFoundException') return null;
