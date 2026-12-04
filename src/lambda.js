@@ -82,10 +82,15 @@ async function init() {
   const sessionKey = env.SESSION_SECRET_ARN ? String((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.SESSION_SECRET_ARN }))).SecretString) : null;
   const sessionTokens = sessionKey ? createSessionTokens(sessionKey) : undefined;
   const billingProvider = stripe ? createStripeBillingProvider({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined;
+  // A signed ID token can outlive deletion of its Cognito user. Recheck current
+  // user standing before account resolution can bootstrap an athlete.
+  const { CognitoIdentityProviderClient, AdminGetUserCommand, AdminDeleteUserCommand } = await import("@aws-sdk/client-cognito-identity-provider");
+  const cognito = new CognitoIdentityProviderClient({});
   const accounts = createAccounts({
     sessionTokens,
     identity: env.USER_POOL_ID
-      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";") })
+      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";"),
+          getUser: username => cognito.send(new AdminGetUserCommand({ UserPoolId: env.USER_POOL_ID, Username: username })) })
       : async () => null,
     athletes: /** @type {any} */ (stores).athletes,
     billing: billingProvider,
@@ -113,8 +118,6 @@ async function init() {
     presignGet: (key) => getSignedUrl(s3c, new GetObjectCommand({ Bucket: String(env.BUCKET), Key: key }), { expiresIn: 3600 }),
   };
   // Under-13 at the age step: delete the Cognito user(s) and the athlete record; keep nothing.
-  const { CognitoIdentityProviderClient, AdminDeleteUserCommand } = await import("@aws-sdk/client-cognito-identity-provider");
-  const cognito = new CognitoIdentityProviderClient({});
   /** @param {string} athleteId */
   const removeAccount = async (athleteId) => {
     const a = await meta.athletes.get(athleteId);
