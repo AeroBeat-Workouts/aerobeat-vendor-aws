@@ -122,6 +122,12 @@ path=sys.argv[-1][7:]
 with open(path) as f: first=json.load(f)
 with open(path) as f: second=json.load(f)
 print(json.dumps({"readTwice":first==second,"payloadInArgv":any("private-sentinel" in a for a in sys.argv[1:])}))`;
+  assert.deepEqual(schedulerInput('arn:aws:scheduler:::aws-sdk:batch:terminateJob', { jobId: 'owned', reason: 'deadline' }), { JobId: 'owned', Reason: 'deadline' });
+  const cli = { jobName: 'owned', jobQueue: 'queue', jobDefinition: 'definition', retryStrategy: { attempts: 1 }, timeout: { attemptDurationSeconds: 600 },
+    containerOverrides: { command: ['node', 'worker'] }, propagateTags: true, tags: { project: 'aerobeat', cost_scope: 'recording-finalize' } };
+  assert.deepEqual(schedulerInput('arn:aws:scheduler:::aws-sdk:batch:submitJob', cli), { JobName: 'owned', JobQueue: 'queue', JobDefinition: 'definition',
+    RetryStrategy: { Attempts: 1 }, Timeout: { AttemptDurationSeconds: 600 }, ContainerOverrides: { Command: ['node', 'worker'] }, PropagateTags: true,
+    Tags: { project: 'aerobeat', cost_scope: 'recording-finalize' } });
   const ramInput = JSON.parse(await execute('python3', ['-c', AWS_JSON_STDIN, 'python3', '-c', probe], JSON.stringify({ fixture: 'private-sentinel' })));
   assert.deepEqual(ramInput, { readTwice: true, payloadInArgv: false });
   console.log(JSON.stringify({ offlineChecks: 'PASS', strictKinds: 3, trustedTiming: true, capacity: true, seekableRamInput: true, noAWS: true })); process.exit(0);
@@ -172,10 +178,19 @@ function submitInput(job, name) {
     containerOverrides: { command: commandFor(job) }, propagateTags: true,
     tags: { project: 'aerobeat', component: 'recording-analysis', cost_scope: analyze ? 'recording-analysis' : 'recording-finalize' } };
 }
+// Scheduler universal SDK targets use PascalCase, unlike Batch CLI requests.
+// Tag-map keys and identifier-only worker command remain unchanged.
+function schedulerInput(targetArn, input) {
+  if (targetArn.endsWith(':terminateJob')) return { JobId: input.jobId, Reason: input.reason };
+  requireThat(targetArn.endsWith(':submitJob'), 'InvalidSchedule');
+  return { JobName: input.jobName, JobQueue: input.jobQueue, JobDefinition: input.jobDefinition,
+    RetryStrategy: { Attempts: input.retryStrategy.attempts }, Timeout: { AttemptDurationSeconds: input.timeout.attemptDurationSeconds },
+    ContainerOverrides: { Command: input.containerOverrides.command }, PropagateTags: input.propagateTags, Tags: input.tags };
+}
 async function createSchedule(name, time, targetArn, roleArn, input, disabled = false) {
   await aws('scheduler', 'create-schedule', { Name: name, GroupName: out.ScheduleGroup, ScheduleExpression: atExpression(time), ScheduleExpressionTimezone: 'UTC',
     FlexibleTimeWindow: { Mode: 'OFF' }, ActionAfterCompletion: 'DELETE', State: disabled ? 'DISABLED' : 'ENABLED',
-    Target: { Arn: targetArn, RoleArn: roleArn, Input: JSON.stringify(input), RetryPolicy: { MaximumEventAgeInSeconds: 300, MaximumRetryAttempts: 0 } } });
+    Target: { Arn: targetArn, RoleArn: roleArn, Input: JSON.stringify(schedulerInput(targetArn, input)), RetryPolicy: { MaximumEventAgeInSeconds: 300, MaximumRetryAttempts: 0 } } });
   schedules.push(name);
 }
 async function deadline(handle) {
