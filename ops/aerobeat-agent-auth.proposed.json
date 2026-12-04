@@ -1,0 +1,135 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NoNewUserPools",
+      "Effect": "Deny",
+      "Action": [
+        "cognito-idp:CreateUserPool",
+        "cognito-idp:DeleteUserPool"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CognitoOnlyAthletePool",
+      "Effect": "Deny",
+      "Action": [
+        "cognito-idp:Delete*",
+        "cognito-idp:Update*",
+        "cognito-idp:Create*",
+        "cognito-idp:Admin*",
+        "cognito-idp:Set*",
+        "cognito-idp:Add*",
+        "cognito-idp:Start*",
+        "cognito-idp:Stop*",
+        "cognito-idp:TagResource",
+        "cognito-idp:UntagResource"
+      ],
+      "NotResource": "arn:aws:cognito-idp:us-east-1:843645575621:userpool/us-east-1_5vfqfRKzQ"
+    },
+    {
+      "Sid": "NoIdentityPools",
+      "Effect": "Deny",
+      "Action": "cognito-identity:*",
+      "Resource": "*"
+    },
+    {
+      "Sid": "SesOnlyAerobeatDomain",
+      "Effect": "Deny",
+      "Action": [
+        "ses:CreateAddonInstance",
+        "ses:CreateAddonSubscription",
+        "ses:CreateAddressList",
+        "ses:CreateAddressListImportJob",
+        "ses:CreateArchive",
+        "ses:CreateConfigurationSet",
+        "ses:CreateConfigurationSetEventDestination",
+        "ses:CreateConfigurationSetTrackingOptions",
+        "ses:CreateContact",
+        "ses:CreateContactList",
+        "ses:CreateCustomVerificationEmailTemplate",
+        "ses:CreateDedicatedIpPool",
+        "ses:CreateDeliverabilityTestReport",
+        "ses:CreateEmailIdentity",
+        "ses:CreateEmailIdentityPolicy",
+        "ses:CreateEmailTemplate",
+        "ses:CreateExportJob",
+        "ses:CreateImportJob",
+        "ses:CreateIngressPoint",
+        "ses:CreateMultiRegionEndpoint",
+        "ses:CreateReceiptFilter",
+        "ses:CreateRelay",
+        "ses:CreateRuleSet",
+        "ses:CreateTemplate",
+        "ses:CreateTenant",
+        "ses:CreateTenantResourceAssociation",
+        "ses:CreateTrafficPolicy",
+        "ses:Delete*",
+        "ses:Put*",
+        "ses:UpdateAccountSendingEnabled",
+        "ses:UpdateArchive",
+        "ses:UpdateConfigurationSet",
+        "ses:UpdateConfigurationSetEventDestination",
+        "ses:UpdateConfigurationSetReputationMetricsEnabled",
+        "ses:UpdateConfigurationSetSendingEnabled",
+        "ses:UpdateConfigurationSetTrackingOptions",
+        "ses:UpdateContact",
+        "ses:UpdateContactList",
+        "ses:UpdateCustomVerificationEmailTemplate",
+        "ses:UpdateEmailIdentityPolicy",
+        "ses:UpdateEmailTemplate",
+        "ses:UpdateIngressPoint",
+        "ses:UpdateRelay",
+        "ses:UpdateReputationEntityCustomerManagedStatus",
+        "ses:UpdateReputationEntityPolicy",
+        "ses:UpdateRuleSet",
+        "ses:UpdateTemplate",
+        "ses:UpdateTrafficPolicy",
+        "ses:SendEmail",
+        "ses:SendRawEmail",
+        "ses:SendTemplatedEmail",
+        "ses:SendBulkEmail",
+        "ses:TagResource",
+        "ses:UntagResource"
+      ],
+      "NotResource": [
+        "arn:aws:ses:us-east-1:*:identity/aerobeat-workouts.com",
+        "arn:aws:ses:us-east-1:*:identity/*@aerobeat-workouts.com",
+        "arn:aws:ses:us-east-1:*:configuration-set/aerobeat-*"
+      ]
+    },
+    {
+      "Sid": "NoEditingAuthPolicy",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreatePolicyVersion",
+        "iam:DeletePolicyVersion",
+        "iam:SetDefaultPolicyVersion",
+        "iam:DeletePolicy",
+        "iam:DetachUserPolicy"
+      ],
+      "Resource": "arn:aws:iam::*:policy/aerobeat-agent-auth"
+    },
+    {
+      "Sid": "DmcaReceivingSetupUsEast1",
+      "Effect": "Allow",
+      "Action": [
+        "ses:DescribeActiveReceiptRuleSet",
+        "ses:DescribeReceiptRuleSet",
+        "ses:DescribeReceiptRule",
+        "ses:CreateReceiptRuleSet",
+        "ses:CreateReceiptRule",
+        "ses:UpdateReceiptRule",
+        "ses:SetActiveReceiptRuleSet",
+        "ses:VerifyDomainIdentity",
+        "ses:GetIdentityVerificationAttributes"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    }
+  ]
+}

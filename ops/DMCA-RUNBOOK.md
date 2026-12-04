@@ -27,4 +27,20 @@ The existing `aerobeat-nightly` rule invokes main Lambda `{job:"nightly"}`; it p
 
 The sender test uses the matching-source dispatcher on Pico against real owned AWS queue entries, SES and the deployed private receiver. It is not evidence that the main Lambda transmitted those test messages. Never log/store rendered postal footers, tokens, passwords, signed URLs, recipient contacts or message bodies in source/results/screenshots. Source credentials stay on Pico; do not transfer them to browsers or Sparks.
 
-Actual installed result: `ops/evidence/dmca-installed-proof-a157c3d.json` (143 checks, four actual correlated deliveries, all registered cleanup operations absent). Separate incoming-mail/watchdog setup is owned by the approved inbound plan and is not implied complete by these four checks. Public policy publication is separately pinned by the website owner.
+Actual installed result: `ops/evidence/dmca-installed-proof-a157c3d.json` (143 checks, four actual correlated deliveries, all registered cleanup operations absent). These remain results of that pinned build, not a claim that the suite reran on every later release. Public policy publication is separately pinned by the website owner.
+
+## Incoming mail and the delegated watch
+
+The published registered-agent Gmail remains the contact. Derrick confirmed Google forwarding and created the new keyword filter there, keeping originals; the optional AeroBeat Gmail was not used. The private receiving alias is only the forwarding destination. Root MX and the registered public contact were not changed.
+
+Actual subdomain MX/SES identity/rule and private receiver are live. Normal mail stores only opaque incomingId/receivedAt, then stops before the body action. The setup-only Google original.eml exception was disabled immediately after human confirmation: DMCA_INBOUND_SETUP_RELAY=off. Do not turn it on again unless Derrick is present and explicitly ready for another setup. A narrowly scoped Raw-send grant is required for that exception; SESv2 Raw uses ses:SendRawEmail, not the Simple-send action.
+
+The actual Query-only profile aerobeat-inbox-readonly assumes aerobeat-dmca-reader and can Query only dmca-inbound/dmca on the social table. No Scan, mutation, mailbox or other-partition permission. For an ad-hoc metadata-only read from this repo:
+
+```sh
+AWS_PROFILE=aerobeat-inbox-readonly node ops/query-dmca-inbound.mjs
+```
+
+Coordinator43415 delegated the15-minute native poll to DMCA Lead8f8. It alerts the Coordinator with only IDs/time, then acknowledges exact local snapshot IDs only after confirmed relay or review. Do not run a competing watcher, auto-baseline unresolved notices or reset its state. Keyword matching is best-effort; Derrick also checks originals/spam. Target review remains two business days, not staffed24x7. No automatic legal decisions are introduced.
+
+Installed proof: ops/evidence/dmca-inbound-installed-20261203.json. After relay OFF, exactly one authorized tagged test sent to the published Gambit Gmail forwarded to the private receiver; the real full DynamoDB item had only pk/sk/d and d only incomingId/receivedAt. No body/header/attachment/code was captured in evidence. Human IAM changes were verified against the complete JSON files; the agent never bypassed the initial explicit denies.

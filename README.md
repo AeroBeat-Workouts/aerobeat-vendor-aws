@@ -380,9 +380,14 @@ working Gmail filter, DNS, SES receipt rule or staffed response process.
 private local ID-only state file. It prints `checkedAt`, `newWebNotices` (ID/time),
 `newIncomingMail` (opaque ID/time) and counts. It does not send alerts or advance
 state during a poll: a failed phone/Coordinator handoff must not lose an alert.
-The Coordinator owns the native15-minute timer and phone relay. Do not arm it
-until bsgen verifies the Query-only profile; `aerobeat-inbox-readonly` below is a
-profile to configure/verify, not a claim that credentials already exist.
+The Coordinator owns the Derrick relay and delegated the native15-minute timer,
+polls and exact-snapshot acknowledgment to DMCA Lead8f8 on Dec3. The actual
+Query-only profile `aerobeat-inbox-readonly` is configured and verified; it stores
+only a role/source-profile reference, no copied keys. Use the owning Lead's state
+and never create a competing timer or acknowledgment stream. Installed receiving,
+human Google confirmation, relay-OFF and one actual published-Gmail filter test
+are recorded in `ops/evidence/dmca-inbound-installed-20261203.json`; see
+`ops/DMCA-RUNBOOK.md` for the current operation. These results do not imply24x7 staffing.
 
 From this repo, with the approved read-only profile:
 

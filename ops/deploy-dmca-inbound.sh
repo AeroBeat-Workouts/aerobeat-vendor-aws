@@ -90,7 +90,7 @@ $AWS iam put-role-permissions-boundary --role-name "$NAME" --permissions-boundar
 $AWS iam tag-role --role-name "$NAME" --tags "$TAG"
 POLICY="{\"Version\":\"2012-10-17\",\"Statement\":[
  {\"Effect\":\"Allow\",\"Action\":\"dynamodb:PutItem\",\"Resource\":\"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-social\",\"Condition\":{\"ForAllValues:StringEquals\":{\"dynamodb:LeadingKeys\":[\"dmca-inbound\"]}}},
- {\"Effect\":\"Allow\",\"Action\":\"ses:SendEmail\",\"Resource\":[\"arn:aws:ses:us-east-1:$ACCT:identity/aerobeat-workouts.com\",\"arn:aws:ses:us-east-1:$ACCT:configuration-set/$CONFIG\"],\"Condition\":{\"StringEquals\":{\"ses:FromAddress\":\"notifications@aerobeat-workouts.com\"},\"ForAllValues:StringEquals\":{\"ses:Recipients\":[\"gambitgamesllc@gmail.com\"]},\"Null\":{\"ses:Recipients\":\"false\"}}},
+ {\"Effect\":\"Allow\",\"Action\":\"ses:SendRawEmail\",\"Resource\":[\"arn:aws:ses:us-east-1:$ACCT:identity/aerobeat-workouts.com\",\"arn:aws:ses:us-east-1:$ACCT:configuration-set/$CONFIG\"],\"Condition\":{\"StringEquals\":{\"ses:FromAddress\":\"notifications@aerobeat-workouts.com\"},\"ForAllValues:StringEquals\":{\"ses:Recipients\":[\"gambitgamesllc@gmail.com\"]},\"Null\":{\"ses:Recipients\":\"false\"}}},
  {\"Effect\":\"Allow\",\"Action\":\"ses:GetSuppressedDestination\",\"Resource\":\"*\"},
  {\"Effect\":\"Allow\",\"Action\":[\"logs:CreateLogStream\",\"logs:PutLogEvents\"],\"Resource\":\"arn:aws:logs:us-east-1:$ACCT:log-group:$LOG_GROUP:*\"}
 ]}"
