@@ -1,0 +1,64 @@
+{
+  "at": "2026-12-04T14:22:37.201Z",
+  "stackStatus": "CREATE_COMPLETE",
+  "compute": {
+    "status": "VALID",
+    "type": "FARGATE",
+    "maxVcpus": 3,
+    "idleRunningTasks": 0
+  },
+  "image": "843645575621.dkr.ecr.us-east-1.amazonaws.com/aerobeat-recording-analysis@sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791",
+  "analysis": {
+    "vcpu": 2,
+    "memoryMiB": 4096,
+    "runningTimeoutSec": 3900,
+    "analyzerMaxElapsedMs": 3600000,
+    "attempts": 1,
+    "costScope": "recording-analysis"
+  },
+  "nonmodel": {
+    "vcpu": 1,
+    "memoryMiB": 2048,
+    "runningTimeoutSec": 600,
+    "priority": 100,
+    "outsideAnalysisCap": true,
+    "costScope": "recording-finalize"
+  },
+  "budget": {
+    "usd": 10,
+    "period": "MONTHLY",
+    "filter": {
+      "Service": [
+        "Amazon Elastic Container Service"
+      ],
+      "TagKeyValue": [
+        "user:cost_scope$recording-analysis"
+      ],
+      "UsageType": [
+        "USE1-Fargate-vCPU-Hours:perCPU",
+        "USE1-Fargate-GB-Hours"
+      ]
+    },
+    "notifications": [
+      {
+        "NotificationType": "ACTUAL",
+        "ComparisonOperator": "GREATER_THAN",
+        "Threshold": 80,
+        "NotificationState": "OK"
+      },
+      {
+        "NotificationType": "FORECASTED",
+        "ComparisonOperator": "GREATER_THAN",
+        "Threshold": 100,
+        "NotificationState": "OK"
+      }
+    ],
+    "tagActivated": true,
+    "advisory": true
+  },
+  "privateBucketBlock": true,
+  "noIngressTlsOnly": true,
+  "allFourRoleBoundariesMatch": true,
+  "schedulerGroupActive": true,
+  "noJobSubmittedYet": true
+}

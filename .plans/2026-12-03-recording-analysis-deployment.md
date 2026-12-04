@@ -1,6 +1,18 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,09:15 ET
+## Current execution — December4,09:23 ET
+
+Fresh stack CREATE_COMPLETE; actual Batch environment VALID/FARGATE/max3 with zero idle running tasks. Actual definitions/queues verify fixed image, one attempt, analysis2CPU/4GiB/3900s/3600000ms, nonmodel1CPU/2GiB/600s/priority100, propagated distinct cost tags, private bucket/no ingress/TLS egress, four mandatory role boundaries and active Scheduler group. Actual USD10 monthly analysis-only budget has80% actual/100% forecast notifications bothOK. Evidence: ops/evidence/recording-cloud-provisioned-20261204.json.
+
+Driver bash-399 exited09:24 at cloud-stack-preflight BEFORE admission, SubmitJob or S3 upload. Provider/coverage/assertion arrays are empty; no model charge or uncertain submission exists. Production API/client remain unchanged.
+
+### Diagnosed local CLI input defect —09:30 ET
+
+Observed failure: Node execFile gives AWSCLI2.42.6 a socket stdin; loading file:///dev/stdin fails Errno6/No such device. An ordinary pipe instead fails Invalid JSON because cli-input-json reads twice. Expected: identifier-only JSON remains private memory input and the same-principal stack read succeeds. Execution: Node socket→CLI paramfile reopen→local parse failure, before the AWS operation. Root cause is the nonseekable stdin contract, not IAM/region/image. Same identity/region normal-argument DescribeStacks returns CREATE_COMPLETE. Known upstream context: https://github.com/aws/aws-cli/issues/5982 .
+
+Alternatives: permission/region hypotheses contradicted by that genuine successful read; CLIv1/unsupported-flag hypothesis contradicted by actualv2.42.6. Previous attempt: real shell pipe removes Errno6 but double-read reaches EOF; no code fix has yet landed. Unknown: later Scheduler/runtime paths remain unproved. Minimal reproduction is the exact describe-stacks cli-input-json call with Node stdin, then ordinary stdin.
+
+Proposed verification already passed: Python reads stdin into an anonymous seekable RAM descriptor and execs the SAME CLI/PID; actual DescribeStacks returns CREATE_COMPLETE with no payload argv/environment/disk. Smallest correction is that thin Linux input adapter, retaining same principal, one attempt, timeout, error redaction and all admission/deadline/cleanup rules. Add the observed double-read case to the existing offline self-test, then rerun the owned driver; no model image change. Debug record: problem=CLI input incompatible with stream; evidence=Errno6/EOF plus RAM-fd actual success; failed=ordinarypipe; action=anonymous RAM-fd adapter; verification=offline double-read +actual stack read/run; uncertainty=later runtime only.
 
 Derrick applied compact admin policy v9; C4 confirmed09:07:56 and explicitly authorized fresh normal provisioning and the approved60-minute/two-view cost run. Actual default/readback matched the original5a93 proposal semantically:24 statements,6085 compact characters. Sids/order were ignored; inert policy/instance-profile ARN patterns were normalized ONLY in the new PassRole-only deny. All other effects/actions/resources/conditions match. Both repo policy snapshots now mirror actualv9; evidence is ops/evidence/recording-admin-v9-readback-20261204.json. No agent IAM write occurred. Human dependency9i5rc is satisfied.
 
