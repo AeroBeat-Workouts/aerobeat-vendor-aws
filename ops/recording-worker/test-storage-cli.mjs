@@ -207,7 +207,14 @@ try {
       assert.ok(analyzed.sampling.sampledBurstFrames > 0);
       assert.ok(analyzed.sampling.sampledBaselineFrames >= Math.floor(durationMs / 500) - 1);
       assert.ok(analyzed.sampling.lastTimestampSec >= durationMs / 1000 - 0.6);
-      assert.equal(analyzed.sampling.truncated, false);
+      // ffprobe's video-stream duration may include a sub-frame/container tail
+      // beyond the authoritative logical end. Honest end-limit is not a prefix cap.
+      if (analyzed.sampling.truncated) {
+        assert.equal(analyzed.sampling.stopReason, 'analysis_end_limit');
+        assert.equal(analyzed.reason, 'analysis_end_limit');
+        assert.equal(analyzed.sampling.analysisEndMs, durationMs);
+        assert.ok(analyzed.sampling.lastDecodedTimestampSec > durationMs / 1000);
+      } else assert.equal(analyzed.sampling.stopReason, null);
       assert.equal(analyzed.sampling.maxWallSeconds, 3595);
       Object.assign(benchmarkViews.find(view => view.target.deviceId === target.deviceId), { analysis: analyzed,
         rawDurationMs: saved.durationMs, timing: saved.timing });
