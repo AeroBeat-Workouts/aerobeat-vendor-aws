@@ -1,6 +1,10 @@
 # Deploy capped private recording analysis
 
-## Current execution — December4,12:27 ET
+## Current execution — December4,13:16 ET
+
+First confirmation model SUCCEEDED:1673 actual billed-wall seconds,46844microUSD conservatively settled (nominal Fargate$0.0458866722, not invoice). The second model is actually RUNNING alone from13:13, which proves the first model passed the driver's complete-target and finite-metrics checks before the next dispatch. Actual global ledger now110824microUSD charged (including63980 previous),201600 reserved,one active. No reset or duplicate job. Unit remains healthy. Final two-view coverage facts, total recording price, post-model playback and owned deletion remain pending; do not claim completion yet.
+
+## Earlier execution — December4,12:27 ET
 
 The one further full confirmation approved by C4 after diagnosis is LIVE as USERunit aerobeat-recording-cost-confirmation-20261204.service, initialPID2651996,Restart=no/isolatedapp.slice. Read .tmp/recording-cloud-cost-confirmation-20261204.safe.log and actual unit state. Preserve the failed old unit/log; do not confuse its result with this run or duplicate a healthy process. Same immutable4a image, source09a8/CLI7c85, profile/account/region, real cap/deadlines. Prior63980microUSD charged history remains retained.
 
