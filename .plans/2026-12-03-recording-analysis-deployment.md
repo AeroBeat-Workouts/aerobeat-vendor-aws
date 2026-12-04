@@ -1,5 +1,13 @@
 # Deploy capped private recording analysis
 
+## Current execution — December4,09:15 ET
+
+Derrick applied compact admin policy v9; C4 confirmed09:07:56 and explicitly authorized fresh normal provisioning and the approved60-minute/two-view cost run. Actual default/readback matched the original5a93 proposal semantically:24 statements,6085 compact characters. Sids/order were ignored; inert policy/instance-profile ARN patterns were normalized ONLY in the new PassRole-only deny. All other effects/actions/resources/conditions match. Both repo policy snapshots now mirror actualv9; evidence is ops/evidence/recording-admin-v9-readback-20261204.json. No agent IAM write occurred. Human dependency9i5rc is satisfied.
+
+Actual billing tag cost_scope was Inactive. Authorized activation returned no errors and actual readback is Active at09:11:26. Billing propagation remains delayed/advisory; the real atomic USD10 analysis-only ledger is the hard limit. Next: create a FRESH normal stack with3900s RUNNING/3600000ms analyzer/600s nonmodel limits, fixedimage4a69974 and no-idle max3vCPU; verify Valid resources/advisory budget/disabledScheduler probes, then execute the already-reviewed owned benchmark driver. Preserve globalone/7200s reservation/28microUSDpersecond and5400s durable deadlines. Finalize/cleanup remain outside the cap. No production API/client activation is included.
+
+Earlier hold/restart/provisioning notes below are HISTORICAL and superseded by this human-confirmed release. Existing paid cap, exact principal/role boundaries and stop-on-new-IAM-denial requirements remain. The failed owned-empty stack/bucket/logs were already removed; do not repeat cleanup.
+
 ## Service-restart checkpoint — December3,23:21 ET
 
 Coordinator43415 held deployments/AWS mutations from23:21, then explicitly confirmed the Pico DSH restart complete and RELEASED the hold23:52 ET. Approved order is now: first publish C19 Boxing comparison4c6bfd08 folder-only; second publish transition cue v3; third execute the recording worst-case cost run under the USD10 cap using BackendLead2's measured two-view results. Do not infer paid readiness from an image alone; obtain the measured benchmark/timeouts. The following restart inventory is historical; publisher210 has now resumed the first ordered publication.

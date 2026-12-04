@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-04T14:09:33.286Z",
+  "humanConfirmation": "Coordinator43415 reports Derrick applied default policy09:07:56ET",
+  "actualDefaultVersion": "v9",
+  "semanticEquivalent": true,
+  "expectedStatements": 24,
+  "actualStatements": 24,
+  "normalization": "Ignore Sid/statement and set ordering/scalar-set spelling; drop inert policy/instance-profile ARN patterns ONLY from PassRole-only Deny NotResource containing exact Batch SLR; all other effect/action/resource/condition semantics compared.",
+  "allActualSidsAbsent": true,
+  "compactCharacters": 6085,
+  "referenceCommit": "5a93ef5",
+  "noIamMutationByAgent": true,
+  "costAllocationTag": {
+    "tagKey": "cost_scope",
+    "status": "Active",
+    "providerUpdatedAt": "2026-12-04T14:11:26Z",
+    "activationErrors": [],
+    "billingPropagationDelayed": true,
+    "alarmAdvisoryOnly": true
+  }
+}

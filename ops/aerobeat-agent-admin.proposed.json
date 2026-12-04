@@ -2,20 +2,16 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "Allow1",
       "Effect": "Allow",
       "Action": "*",
       "Resource": "*",
       "Condition": {
         "StringEquals": {
-          "aws:RequestedRegion": [
-            "us-east-1"
-          ]
+          "aws:RequestedRegion": "us-east-1"
         }
       }
     },
     {
-      "Sid": "AllowGlobal",
       "Effect": "Allow",
       "Action": [
         "iam:GetRole",
@@ -54,7 +50,6 @@
       "Resource": "*"
     },
     {
-      "Sid": "NoBilling",
       "Effect": "Deny",
       "Action": [
         "organizations:*",
@@ -66,7 +61,6 @@
       "Resource": "*"
     },
     {
-      "Sid": "NoUsers",
       "Effect": "Deny",
       "Action": "iam:*",
       "Resource": [
@@ -75,7 +69,6 @@
       ]
     },
     {
-      "Sid": "S3Own",
       "Effect": "Deny",
       "Action": [
         "s3:Delete*",
@@ -86,12 +79,9 @@
         "s3:Bypass*",
         "s3:Update*"
       ],
-      "NotResource": [
-        "arn:aws:s3:::aerobeat-*"
-      ]
+      "NotResource": "arn:aws:s3:::aerobeat-*"
     },
     {
-      "Sid": "DdbOwn",
       "Effect": "Deny",
       "Action": [
         "dynamodb:Delete*",
@@ -102,17 +92,13 @@
         "dynamodb:TagResource",
         "dynamodb:UntagResource"
       ],
-      "NotResource": [
-        "arn:aws:dynamodb:us-east-1:*:table/aerobeat-*"
-      ]
+      "NotResource": "arn:aws:dynamodb:us-east-1:*:table/aerobeat-*"
     },
     {
-      "Sid": "IamOwn",
       "Effect": "Deny",
       "Action": [
         "iam:CreateRole",
         "iam:DeleteRole",
-        "iam:PassRole",
         "iam:UpdateRole*",
         "iam:AttachRolePolicy",
         "iam:DetachRolePolicy",
@@ -137,7 +123,6 @@
       ]
     },
     {
-      "Sid": "TagOwn",
       "Effect": "Deny",
       "Action": [
         "ec2:Terminate*",
@@ -193,7 +178,6 @@
       }
     },
     {
-      "Sid": "Ec2Retag",
       "Effect": "Deny",
       "Action": [
         "ec2:CreateTags",
@@ -210,7 +194,6 @@
       }
     },
     {
-      "Sid": "Retag",
       "Effect": "Deny",
       "Action": [
         "lambda:TagResource",
@@ -230,7 +213,6 @@
       }
     },
     {
-      "Sid": "OwnPolicy",
       "Effect": "Deny",
       "Action": [
         "iam:CreatePolicyVersion",
@@ -241,7 +223,6 @@
       "Resource": "arn:aws:iam::*:policy/aerobeat-agent-admin"
     },
     {
-      "Sid": "Boundary",
       "Effect": "Deny",
       "Action": [
         "iam:CreateRole",
@@ -255,19 +236,16 @@
       }
     },
     {
-      "Sid": "KeepBoundary",
       "Effect": "Deny",
       "Action": "iam:DeleteRolePermissionsBoundary",
       "Resource": "*"
     },
     {
-      "Sid": "NoAssumeExceptDmcaReader",
       "Effect": "Deny",
       "Action": "sts:AssumeRole",
       "NotResource": "arn:aws:iam::843645575621:role/aerobeat-dmca-reader"
     },
     {
-      "Sid": "NoBulkTag",
       "Effect": "Deny",
       "Action": [
         "tag:TagResources",
@@ -276,7 +254,6 @@
       "Resource": "*"
     },
     {
-      "Sid": "Ec2NewTag",
       "Effect": "Deny",
       "Action": [
         "ec2:RunInstances",
@@ -295,7 +272,6 @@
       }
     },
     {
-      "Sid": "NewTag",
       "Effect": "Deny",
       "Action": [
         "lambda:CreateFunction",
@@ -317,7 +293,6 @@
       }
     },
     {
-      "Sid": "DnsZone",
       "Effect": "Deny",
       "Action": [
         "route53:Change*",
@@ -333,7 +308,6 @@
       ]
     },
     {
-      "Sid": "DnsNames",
       "Effect": "Deny",
       "Action": "route53:ChangeResourceRecordSets",
       "Resource": "arn:aws:route53:::hostedzone/Z07303922KHTETSJJ538U",
@@ -347,7 +321,6 @@
       }
     },
     {
-      "Sid": "DnsZoneLevel",
       "Effect": "Deny",
       "Action": [
         "route53:DeleteHostedZone",
@@ -359,7 +332,6 @@
       "Resource": "*"
     },
     {
-      "Sid": "DnsNoNsSoa",
       "Effect": "Deny",
       "Action": "route53:ChangeResourceRecordSets",
       "Resource": "*",
@@ -373,10 +345,27 @@
       }
     },
     {
-      "Sid": "AssumeDmcaReaderOnly",
       "Effect": "Allow",
       "Action": "sts:AssumeRole",
       "Resource": "arn:aws:iam::843645575621:role/aerobeat-dmca-reader"
+    },
+    {
+      "Effect": "Deny",
+      "Action": "iam:PassRole",
+      "NotResource": [
+        "arn:aws:iam::*:role/aerobeat-*",
+        "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch"
+      ]
+    },
+    {
+      "Effect": "Deny",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+      "Condition": {
+        "StringNotEquals": {
+          "iam:PassedToService": "batch.amazonaws.com"
+        }
+      }
     }
   ]
 }

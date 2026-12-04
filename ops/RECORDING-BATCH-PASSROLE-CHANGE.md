@@ -1,5 +1,11 @@
 # Human-only Batch role permission change
 
+## Applied and independently verified — December4,09:09 ET
+
+Derrick applied default adminv9; Coordinator confirmed09:07:56. Actual default/version readback is semantically equivalent to the original5a93 proposal:24 statements,6085 compact characters. The human removed all Sid fields and inert policy/instance-profile ARN patterns only from the new PassRole-only NotResource. Every other effect/action/resource/condition matches. Both ops policy snapshots now contain the actual applied copy; comparison evidence is ops/evidence/recording-admin-v9-readback-20261204.json. Agent performed NO IAM policy write. C4 explicitly released fresh normal provisioning and the approved capped cloud test after this verification.
+
+The original diagnosis/proposal below is historical, not a continuingv8 hold. Later infrastructure/Scheduler/runtime permissions and actual cost still require the planned real execution; this policy readback alone is not runtime acceptance.
+
 The recording runtime did not launch. AWS rejected environment creation because the operator policy blocks passing the exact AWS-managed Batch service role. No model job ran. Source driver work can continue; this is a permission dependency, not a terminal task failure.
 
 Do not apply this policy as an agent, remove the role field to evade the denial, switch principals, or widen all IAM permissions. A human must approve/apply the narrow policy change before the denied operation is retried.
