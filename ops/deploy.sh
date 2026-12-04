@@ -95,7 +95,7 @@ cat > /tmp/aerobeat-api-role.json << EOF
  {"Effect":"Allow","Action":["dynamodb:GetItem","dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:DeleteItem","dynamodb:Query","dynamodb:Scan","dynamodb:DescribeTable"],"Resource":"arn:aws:dynamodb:us-east-1:$ACCT:table/aerobeat-*"},
  {"Effect":"Allow","Action":"ses:SendEmail","Resource":["arn:aws:ses:us-east-1:$ACCT:identity/aerobeat-workouts.com","arn:aws:ses:us-east-1:$ACCT:configuration-set/aerobeat-notifications"],"Condition":{"StringEquals":{"ses:FromAddress":"notifications@aerobeat-workouts.com"}}},
  {"Effect":"Allow","Action":"ses:GetSuppressedDestination","Resource":"*"},
- {"Effect":"Allow","Action":"cognito-idp:AdminDeleteUser","Resource":"arn:aws:cognito-idp:us-east-1:$ACCT:userpool/$USER_POOL_ID"},
+ {"Effect":"Allow","Action":["cognito-idp:AdminGetUser","cognito-idp:AdminDeleteUser"],"Resource":"arn:aws:cognito-idp:us-east-1:$ACCT:userpool/$USER_POOL_ID"},
  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":["$SECRET_ARN"$STRIPE_RES,"$SESSION_ARN"]},
  {"Effect":"Allow","Action":["ec2:RunInstances","ec2:CreateTags"],"Resource":"*"},
  {"Effect":"Allow","Action":["ec2:DescribeInstances","ec2:DescribeSubnets"],"Resource":"*"},

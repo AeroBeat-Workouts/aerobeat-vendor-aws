@@ -13,6 +13,23 @@ itself never imports AWS; this package supplies the stores it runs on in product
 Tables are pay-per-request and tagged `project=aerobeat`. `ensureTables` creates
 them; `ensureBucket` creates the bucket (for emulators or first setup).
 
+## Current-user check before account bootstrap
+
+Lambda requires every verified Cognito ID token to pass an uncached AdminGetUser
+lookup before resolving or creating an athlete. The provider requires an enabled
+user with the same signed subject. Deleted users receive401; provider errors stop
+the request without account writes. Ordinary first sign-in still creates a free
+athlete. Public-key caching remains unchanged; user-existence results are not cached.
+The pool-scoped API-role policy template in `ops/deploy.sh` includes AdminGetUser.
+
+Use provider commit `aa5f21c190624b4ea1712026a459337d45a6557b` or its descendant
+alongside this wiring. `test/identity-erasure.test.js` exercises the actual provider,
+Dynamo athlete adapter, Friends domain and API handler with locally signed tokens
+and fake SDK transports. It covers under-13 erasure followed by original-token
+replay, adult-age retry, deleted abs1 sessions, ordinary sign-in and provider errors.
+This offline suite does not establish installed Cognito/Dynamo behavior. See
+`.plans/2026-12-04-under13-jwt-erasure.md` for source pins and deployment results.
+
 Transient YouTube audio lives under `transient-audio/`. In production, add an S3
 lifecycle rule that expires that prefix after 1 day, as a backstop to the service's
 own sweeper.
