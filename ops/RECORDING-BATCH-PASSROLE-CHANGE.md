@@ -28,7 +28,7 @@ Wrong credentials/account, missing service role and malformed task resources are
 
 The opt-in cloud driver remains under source implementation. Exact image4a69974 is privately published, the owned60-minute fixture is prepared, and measured local two-view results are available. Later Scheduler/PassRole/runtime permissions are not yet proven. Do not infer that changing this one policy will make every later operation succeed.
 
-The failed stack retained only its new private bucket aerobeat-recordings-843645575621 and log group /aws/batch/aerobeat-recording-analysis. Read-only checks found bucket KeyCount0 and log storedBytes0. No deletion has been performed. Record/check ownership and retained data again before any explicit recovery; do not adopt or delete foreign resources. A ROLLBACK_COMPLETE stack cannot simply be updated as a healthy stack.
+The failed stack initially retained only its new private bucket aerobeat-recordings-843645575621 and log group /aws/batch/aerobeat-recording-analysis. Coordinator approved their owned-empty cleanup00:28 ET. Actual stack/resource mapping, expected bucket owner, project/component tags, no objects/versions/multipart uploads and no log streams were checked before deletion. At00:33 the failed stack, bucket and group were removed and actual absence verified. Evidence is ops/evidence/recording-failed-stack-cleanup-20261204.json. ECR image and outside-stack Batch role were left unchanged. After the human decision, create a fresh normal stack; do not repeat cleanup or adopt foreign resources.
 
 ## Minimal reproduction and verification
 

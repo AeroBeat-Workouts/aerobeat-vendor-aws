@@ -1,0 +1,12 @@
+{
+  "at": "2026-12-04T05:33:32.486Z",
+  "authority": "Coordinator43415 routine approval00:28ET: exact failed stack and owned empty retained bucket/log group only.",
+  "status": "PASS",
+  "ownership": "Exact CFN stack/resource mapping plus expected bucket owner/project/component tags. CFN reserved stack-id tag is not present and was not assumed.",
+  "stackAbsent": true,
+  "emptyBucketAbsent": true,
+  "emptyLogGroupAbsent": true,
+  "imageRetained": "sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791",
+  "noModelJobSubmitted": true,
+  "permissionUnchanged": true
+}
