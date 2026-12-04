@@ -34,7 +34,7 @@
   "globalActiveClearedByRealSettlement": true,
   "ledgerRetained": true,
   "noNewSubmission": true,
-  "ownedMedia": "RETAINED_PENDING_AUTHORIZED_CLEANUP",
+  "ownedMedia": "ABSENT",
   "scheduler": {
     "actualCloudTrailSubmit": "AccessDenied",
     "eventTime": "2026-12-04T14:53:44Z",
@@ -52,5 +52,17 @@
     "wrongProject": "implicitDeny",
     "sameBoundary": true,
     "hypotheticalNotGrant": true
+  },
+  "ownedSnapshot": "ABSENT",
+  "fixedSchedulerCleanup": {
+    "at": "2026-12-04T15:53:00.097Z",
+    "actualRoleInvocation": true,
+    "status": "SUCCEEDED",
+    "billedWallSeconds": 60,
+    "outsideAnalysisCap": true,
+    "chargedAnalysisHistoryRetained": 10696,
+    "schedulesAbsent": true,
+    "exactResourceScope": true,
+    "agentAdminUnchanged": true
   }
 }

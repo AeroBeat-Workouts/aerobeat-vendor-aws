@@ -1,6 +1,12 @@
 # Deploy capped private recording analysis
 
-## Current recovery — December4,10:42 ET
+## Current execution — December4,10:53 ET
+
+Source417a91c (69 offline checks) redeployed normally through CloudFormation; exact queue/definition revision/job resource permissions are now effective under unchanged adminv9 boundary. Actual normal owned forget and FIXED-ROLE Scheduler cleanup PASSED: real cleanup job SUCCEEDED/60 billed seconds outside the analysis cap. Old owned media and snapshot plus recovery/deadline schedules are actually ABSENT. The real monthly ledger retains10696microUSD charged,0 reserved, activeNULL; no reset. Evidence is updated in ops/evidence/recording-cloud-attempt1-20261204.json.
+
+C4's one approved full retry is LIVE as managed job bash-482 from10:53, same4a image/60min2views/real global cap and deadlines. Do not duplicate or kill a healthy run. Actual model coverage/timing/cost remains pending. Prior453/475 redeploys and477 real cleanup are collected; failed418/458 are settled/reconciled, not left active.
+
+## Earlier recovery — December4,10:42 ET
 
 First narrow tagging fix1490a72 redeployed normally/UPDATE_COMPLETE. Actual role readback and two disabled probes passed; normal owned forget passed. Real Scheduler invocation15:29:50Z still AccessDenied with project=aerobeat. No cleanup job was accepted; own poller458 was stopped/collected, no resubmission/model charge.
 
