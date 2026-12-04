@@ -16,18 +16,20 @@ Provisioning creates one dedicated, tagged runtime in us-east-1:
 - Private `aerobeat-recordings-ACCOUNT` bucket: blocked public access, owner-enforced objects, AES256 encryption and TLS-only access. No media expiration policy is invented: Backend2 owns retention and deletion.
 - Uses the **existing** immutable ECR repository `aerobeat-recording-analysis` named in `--image`; the stack does not create or own it. Parent bootstraps this repository separately and pushes the final adaptive image before running the helper. No build, login, image upload or pull by this helper.
 - `/aws/batch/aerobeat-recording-analysis` logs, retained14days. Worker stdout must remain identifier-free; the dispatcher must not log manifests.
-- Two narrowly scoped task roles, each bounded by the **existing** `aerobeat-agent-admin` policy. Task role can list only this dedicated bucket (also makes missing keys return404), and read/write/delete only `workout-recordings/*` and `workout-recording-state/*`. Execution role can pull this ECR repository and write this log group; ECR authorization requires Resource`*`. No DynamoDB, API mutation, model-provider or secret permissions.
+- Two narrowly scoped task roles, each bounded by the **existing** `aerobeat-agent-admin` policy. Two additional Scheduler target roles use the same mandatory boundary; details below. Task role can list only this dedicated bucket (also makes missing keys return404), and read/write/delete only `workout-recordings/*` and `workout-recording-state/*`. Execution role can pull this ECR repository and write this log group; ECR authorization requires Resource`*`. No DynamoDB, API mutation, model-provider or secret permissions.
 - Dedicated no-ingress security group in the existing default VPC; outbound TCP443. Default public subnets must already have public IP assignment and an active Internet Gateway route. Fargate tasks have ephemeral public network addresses but no incoming access. No NAT, load balancer, new VPC or idle EC2 worker is created.
 - One shared on-demand Fargate compute environment, **maximum3vCPU**, with two queues/job definitions using the **same immutable image**. `aerobeat-recording-analysis`: priority1, **2vCPU/4096MiB**. `aerobeat-recording-finalize`: priority100, **1vCPU/2048MiB**, handles both nonmodel finalize and cleanup. Each has one attempt and its own explicit timeout. Two analysis jobs cannot fit (2+2>3); one analysis leaves1vCPU for finalize. Priority favors queued finalize work; it is not preemption or an absolute latency promise. No Spot/persistent worker: empty queues have no idle compute. This bounds these dedicated queues, not other account environments.
 - USD10 monthly advisory budget: us-east-1 Linux/x86 Fargate CPU/memory usage types, ECS service and activated **`cost_scope=recording-analysis`** cost tag only. Both job definitions use `PropagateTags:true`: analysis has `cost_scope=recording-analysis`; finalize/cleanup has `cost_scope=recording-finalize` and is excluded from this budget. Trusted dispatch must not override these cost tags. Track finalize/cleanup CPU/memory separately. Actual80% and forecast100% notifications go only to the existing AWS account's registered business contact, supplied privately by the parent. Do not introduce a new recipient or copy the address into reports. Storage, ECR, logs, public IPv4 and network/playback charges are **not** included; track separately. Billing tags can lag and must be activated/verified by the parent. The budget is not a kill switch or spending guarantee.
 
-The helper never submits jobs, creates a queue poller, schedules cleanup, changes the product Lambda, enables client controls or implements monthly reservations. Infrastructure readiness is not a working consumer.
+- Project Scheduler group `aerobeat-recording-analysis` and two bounded target roles. No individual schedules are created. These support the runtime's durable end-to-end termination deadline and cheap cleanup, not a generic watchdog.
+
+The helper never submits jobs, creates individual schedules or a queue poller, changes the product Lambda, enables client controls or implements monthly reservations. Infrastructure readiness is not a working consumer.
 
 ## Required parent inputs and prerequisites
 
-Do not use the old5fps image or a local image ID. Backend2 must finish adaptive2fps baseline plus10fps merged actual-hit-window analysis and the full one/two-view benchmark. Freeze an **own-account immutable ECR digest** for the final linux/amd64 image.
+Backend2's measured handoff `92bea260` records final local image `sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791`, service product `09a8f03`, vendor product `7c85f64`. Parent inspected Linux/amd64, UID10001, **no ENTRYPOINT**, default Node CLI CMD; actual stdin and Batch Command override passed locally. The actual small gate passed logical cutoff, unchanged raw playback, paused-yet-playable replacement and separate finalize/analyze behavior. Packaging/split-phase gaps from earlier images are resolved at the **LOCAL-built** level, not AWS.
 
-**Important image packaging seam:** the current portable Dockerfile has a Node CLI `ENTRYPOINT`. Batch's `Command` replaces CMD, not ENTRYPOINT. This job definition deliberately uses a safe shell→stdin wrapper, so the final image must have **empty ENTRYPOINT**, with an optional default CMD for direct CLI use. Backend2 owns that packaging change. Parent checks this packaging in the final image's actual full-workload run. There is no separate Boolean, receipt or confirmation flag: the required immutable digest and parent's actual full-workload check bind the final image.
+Actual paired30-minute pipeline was1227.976s; sequential model phases530.741/495.211s, finalize12.875/57.866s. Both logical targets covered0–1800s with18001 unique samples and0.1s maximum gap. The honest `analysis_end_limit` raw-tail result is not a resource-prefix pass or raw EOF. These results are not measured60-minute AWS billing. Parent freezes the corresponding **own-account ECR immutable digest** after authorized push; a local image ID is not an ECR URI. No old5fps/dummy image or manual confirmation/receipt flag is accepted as proof.
 
 Required options (no timeout defaults):
 
@@ -36,16 +38,34 @@ Required options (no timeout defaults):
 | `--account` | Existing authorized AWS account,12digits; compared to caller account before writes |
 | `--bucket` | Exactly `aerobeat-recordings-ACCOUNT`; dedicated new/stack-owned bucket |
 | `--image` | `ACCOUNT.dkr.ecr.us-east-1.amazonaws.com/aerobeat-recording-analysis@sha256:64_lowercase_hex` |
-| `--job-timeout-seconds` | Measured analysis-job ceiling60–86400seconds, including its startup/model/one-two-view overhead |
+| `--job-timeout-seconds` | Analysis Batch RUNNING ceiling60–86400seconds; does **not** cover STARTING/image pull |
 | `--analysis-timeout-ms` | Positive integer up to2147483647; strictly below analysis-job ceiling, leaving measured overhead allowance |
 | `--finalize-timeout-seconds` | Independently measured nonmodel finalize/cleanup ceiling60–86400seconds; no default, never constrained by remaining analysis dollars |
 | `--budget-email` | Existing account's registered business contact, supplied privately by parent; no new recipient |
 
-A timeout is an operator resource bound, **not** a workout-duration/sampling cap. Choose it from actual full-workout measurements and current pricing; do not substitute an arbitrary ten-minute limit. Parent owns the approved worst-case60minute high-hit-density one/two-view test and priced cloud result. A timeout above the available compute budget does not authorize a run.
+For the approved next cloud slice parent supplies `--job-timeout-seconds 3900`, `--analysis-timeout-ms 3600000`, `--finalize-timeout-seconds 600`. The helper retains explicit required inputs, not guessed defaults. Trusted model reservation is7200 billed seconds ×28microUSD/second =201600microUSD ($0.2016) per model; two model jobs run sequentially. This includes startup/stopping margin, not a claim of measured AWS completion. Finalize/cleanup are outside this ledger.
+
+## Durable provider deadline and cleanup interface
+
+**Batch RUNNING timeout does not cover STARTING/image pull.** The opt-in driver must immediately arm a durable one-time Scheduler `batch:terminateJob` target for5400seconds after accepted submission; remove it when the job reaches a terminal state. If scheduling fails after submission, terminate the accepted job and hold its reservation until trusted provider completion. Never settle using synthetic0/1000seconds or Python CPU. Use actual ECS pullStartedAt→stoppedAt, rounded billed seconds/minimum60; absent timing fails closed. Stopping has provider latency, so the7200second reservation retains margin. Actual deadline invocation/stopping behavior is parent cloud proof, not an offline guarantee.
+
+Exact stack outputs for the driver:
+
+| Output | Meaning |
+|---|---|
+| `ScheduleGroup` | Project group name `aerobeat-recording-analysis` |
+| `DeadlineRoleArn` | Scheduler target role; only `batch:TerminateJob` on this region/account's `job/*`, conditioned on `aws:ResourceTag/project=aerobeat` |
+| `CleanupRoleArn` | Scheduler target role; only `batch:SubmitJob` on exact `FinalizeQueue` ARN and exact registered `FinalizeJobDefinition` revision ARN |
+
+Both roles trust only `scheduler.amazonaws.com`, with exact `aws:SourceAccount` and `aws:SourceArn` of this **schedule group**, and use the existing `aerobeat-agent-admin` boundary. The runtime must set **Batch job tags** `project=aerobeat` and the correct `cost_scope` at submission; propagation to ECS tasks alone is not a Batch job's resource tag. Deadline targeting uses the SDK universal target `arn:aws:scheduler:::aws-sdk:batch:terminateJob` with private job ID and a generic reason. Parent must validate Batch job resource-tag authorization with actual IAM/target invocation; the condition is not silently dropped if it denies.
+
+Cleanup uses `arn:aws:scheduler:::aws-sdk:batch:submitJob` at/after positive `nextCleanupAtMs`, exact finalize queue/definition, project/finalize cost tags and identifier-only cleanup manifest override. It bypasses analysis admission. Both schedules are one-time with `FlexibleTimeWindow: {Mode:"OFF"}`; runtime owns create/delete and terminal/failure handling. Use Scheduler's `ActionAfterCompletion:"DELETE"` for completed one-time schedules, without replacing explicit terminal deadline removal. The helper provisions **only the group/roles**, no schedules, jobs or product Lambda.
+
+No `iam:PassRole` is granted to `CleanupRole`: it submits the already-registered fixed definition without overriding task/execution roles. Parent validates the actual API path; if AWS demonstrates an additional PassRole dependency, report it and scope any authorized addition to these exact task/execution roles with `iam:PassedToService=ecs-tasks.amazonaws.com`. Do not pregrant a wildcard. Driver's own schedule creation does need `iam:PassRole` for the two Scheduler target roles, restricted to `scheduler.amazonaws.com`, plus Create/Get/DeleteSchedule on this group's schedule ARNs. Existing boundary effective permissions must admit the same actions; no policy edit or alternate principal is part of this work.
 
 Use only the existing authorized principal/SDK chain. Do not switch principal, change agent-auth/admin policies or bypass the boundary on a denial. Required preexisting resources: boundary `arn:aws:iam::ACCOUNT:policy/aerobeat-agent-admin`, Batch service-linked role `AWSServiceRoleForBatch`, default VPC/public subnets/Internet Gateway. This helper never creates the service-linked role or networking foundations. If the Batch role is absent, parent may inspect/create it through actually allowed APIs and retry. Do not infer a permission refusal from absence; if AWS actually denies an operation, report that exact denial without changing principals or agent policies.
 
-Cloud permissions needed by the provisioning principal: STS caller read; IAM GetPolicy/GetRole and CloudFormation-managed create/update/tag/pass of **these two bounded roles** and their inline policies; ECR describe-repositories/list-tags/describe-images for this exact existing repository; EC2 VPC/subnet/route reads and this security group lifecycle; CloudFormation describe/create/update/change-set/stack operations; S3 bucket/CORS/encryption/ownership/public-block/TLS policy operations; Batch compute environment/queue/job-definition operations; this log group's setup; Budgets creation/update/notification. CloudFormation may need rollback permissions for its own new resources. No policy/boundary editing, submit-job or media access by the operator is part of this helper. Actual boundary grants have **not** been verified; report exact denials to the parent.
+Cloud permissions needed by the provisioning principal: STS caller read; IAM GetPolicy/GetRole and CloudFormation-managed create/update/tag/pass of **these four bounded roles** and their inline policies; ECR describe-repositories/list-tags/describe-images for this exact existing repository; EC2 VPC/subnet/route reads and this security group lifecycle; CloudFormation describe/create/update/change-set/stack operations; S3 bucket/CORS/encryption/ownership/public-block/TLS policy operations; Batch compute environment/queue/job-definition operations; this log group's setup; Budgets creation/update/notification; `scheduler:CreateScheduleGroup`, `GetScheduleGroup`, `DeleteScheduleGroup`, `TagResource`, `UntagResource`, `ListTagsForResource` for this project group only. CloudFormation may need rollback permissions for its own new resources. No policy/boundary editing, submit-job or media access by the operator is part of this helper. Actual boundary grants have **not** been verified; report exact denials to the parent.
 
 ## Safe source and provisioning sequence
 
@@ -61,15 +81,16 @@ Cloud permissions needed by the provisioning principal: STS caller read; IAM Get
 
 Authoritative envelope contract: sibling `.backend2-vendor-integrated/ops/recording-worker/README.md` and `src/recording-worker.js`.
 
-**Split-phase integration gap:** the previously inspected CLI combined finalization and model analysis. Backend2 must update the actual final image/manifest routing so nonmodel finalize/cleanup on `FinalizeQueue` publish playable media without entering the analyzer, while model-only work runs on `AnalyzeQueue`. Both definitions retain the same safe stdin command and image; queue names alone do not change application behavior. The helper invents no env switch, analyzer-skip flag or new manifest kind. Backend2 owns the exact analyze envelope extension and the parent binds trusted dispatch to it. Do not submit the old combined CLI on the cheaper finalize definition or claim that this infrastructure alone implements the split.
+Verified **LOCAL** split-phase image4a implements nonmodel finalize/cleanup separately from admitted model-only analyze. Parent binds the same final immutable image and trusted queue selection to these exact envelopes; cloud dispatch remains unproven. No env switch or framework is added here.
 
-Existing finalize stdin envelope (phase behavior must match the new ruling in final image):
+Finalize/analyze stdin schemas:
 
 ```json
-{"schemaVersion":1,"athleteId":"…","sessionId":"…","deviceId":"…"}
+{"schemaVersion":1,"kind":"finalize","athleteId":"…","sessionId":"…","deviceId":"…"}
+{"schemaVersion":1,"kind":"analyze","athleteId":"…","sessionId":"…","deviceId":"…"}
 ```
 
-`kind:"finalize"` is optional. Cleanup stdin schema:
+Missing kind defaults to finalize. Cleanup accepts only the athlete identifier, **not** session/device:
 
 ```json
 {"schemaVersion":1,"kind":"cleanup","athleteId":"…"}
@@ -91,10 +112,10 @@ Bucket CORS is only public apex/www and existing `http://localhost:5173`; no wil
 
 Source checks do not validate AWS CloudFormation service schemas, IAM permissions, Batch startup, CORS in a browser, media deletion, paid dispatch/admission, cleanup scheduling or actual spend. These are parent-owned gaps. No installed acceptance or working consumer is claimed here.
 
-## Source-only validation — December3
+## Source-only validation — December4 scheduler follow-up
 
 - `bash -n ops/deploy-recording-analysis.sh`: passed.
 - Default, `--help` and synthetic `--render` with `AWS=/must-not-run` and no credential configuration: passed, no AWS executable invoked.
--44 temporary offline source/template/input/shell-data assertions: passed after the binding analysis-only ruling and KISS corrections. Checked separate queues and cost scopes, finalize1vCPU/2GiB and higher priority, analyze2vCPU/4GiB, same image, shared max3 (two analyses cannot fit), propagated cost tags, analysis-only budget filter, independent required finalize timeout, no confirmation flags, existing repository/digest reads only, immutable digest, boundary, private bucket/exact CORS, no dispatch resources, unsafe/missing input rejection and literal shell-data handling. Test files are local temporary outputs `/tmp/recording-analysis-source-contract.mjs` and `/tmp/recording-analysis-source-template.json`, not shipped runtime components. Synthetic7200s/3600000ms values and dummy digest are test data only, **not approved runtime inputs**.
+-60 temporary offline source/template/input/shell-data assertions: passed, including group-only provisioning, exact output keys, restricted Scheduler trust, both role boundaries, project-tagged own-account termination and exact registered cleanup SubmitJob resources (no PassRole), plus the binding analysis-only/KISS checks. Checked separate queues and cost scopes, finalize1vCPU/2GiB and higher priority, analyze2vCPU/4GiB, same image, shared max3 (two analyses cannot fit), propagated cost tags, analysis-only budget filter, independent required finalize timeout, no confirmation flags, existing repository/digest reads only, immutable digest, boundary, private bucket/exact CORS, no dispatch resources, unsafe/missing input rejection and literal shell-data handling. Test files are local temporary outputs `/tmp/recording-analysis-source-contract.mjs` and `/tmp/recording-analysis-source-template.json`, not shipped runtime components. Rendered timeout values3900s/3600000ms/600s match the parent-selected cloud slice; synthetic account/bucket/digest/contact remain test data, not deployment inputs. Parent accepted the earlier template with AWS CloudFormation before these scheduler additions; **new resources still require actual parent schema/IAM/runtime validation**.
 - `git diff --check`: passed. No AWS, Docker, auth, provisioning, submission, image push, live request or paid runtime was executed by the source author.
 

@@ -73,7 +73,15 @@ R.FinalizeJob.Properties.Timeout.AttemptDurationSeconds=finalizeTimeout;
 R.FinalizeJob.Properties.Tags.cost_scope='recording-finalize';
 R.FinalizeJob.Properties.ContainerProperties.ResourceRequirements=[{Type:'VCPU',Value:'1'},{Type:'MEMORY',Value:'2048'}];
 R.FinalizeJob.Properties.ContainerProperties.Environment=R.FinalizeJob.Properties.ContainerProperties.Environment.filter(e=>e.Name!=='AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS');
-console.log(JSON.stringify({AWSTemplateFormatVersion:'2010-09-09',Description:'Provision only: private AeroBeat recording CPU runtime; no dispatch or monthly admission',Parameters:{VpcId:{Type:'AWS::EC2::VPC::Id'},SubnetIds:{Type:'List<AWS::EC2::Subnet::Id>'}},Resources:R,Outputs:{Bucket:{Value:ref('MediaBucket')},MediaOrigin:{Value:`https://${bucket}.s3.${region}.amazonaws.com`},AnalyzeQueue:{Value:ref('Queue')},AnalyzeJobDefinition:{Value:ref('Job')},FinalizeQueue:{Value:ref('FinalizeQueue')},FinalizeJobDefinition:{Value:ref('FinalizeJob')},TaskRole:{Value:att('WorkerRole','Arn')},ExecutionRole:{Value:att('ExecutionRole','Arn')}}},null,2));
+// Only the group and narrowly bounded Scheduler target roles are provisioned.
+// The opt-in runtime creates/deletes individual one-time schedules, never here.
+R.ScheduleGroup={Type:'AWS::Scheduler::ScheduleGroup',Properties:{Name:name,Tags:tags}};
+R.DeadlineRole=role('deadline',[{...allow('batch:TerminateJob',arn('batch','job/*')),Condition:{StringEquals:{'aws:ResourceTag/project':'aerobeat'}}}]);
+R.CleanupRole=role('cleanup',[allow('batch:SubmitJob',[ref('FinalizeQueue'),ref('FinalizeJob')])]);
+for(const id of ['DeadlineRole','CleanupRole']) {
+  R[id].Properties.AssumeRolePolicyDocument=policy([{Effect:'Allow',Principal:{Service:'scheduler.amazonaws.com'},Action:'sts:AssumeRole',Condition:{StringEquals:{'aws:SourceAccount':account},ArnEquals:{'aws:SourceArn':att('ScheduleGroup','Arn')}}}]);
+}
+console.log(JSON.stringify({AWSTemplateFormatVersion:'2010-09-09',Description:'Provision only: private AeroBeat recording CPU runtime; no dispatch or monthly admission',Parameters:{VpcId:{Type:'AWS::EC2::VPC::Id'},SubnetIds:{Type:'List<AWS::EC2::Subnet::Id>'}},Resources:R,Outputs:{Bucket:{Value:ref('MediaBucket')},MediaOrigin:{Value:`https://${bucket}.s3.${region}.amazonaws.com`},AnalyzeQueue:{Value:ref('Queue')},AnalyzeJobDefinition:{Value:ref('Job')},FinalizeQueue:{Value:ref('FinalizeQueue')},FinalizeJobDefinition:{Value:ref('FinalizeJob')},TaskRole:{Value:att('WorkerRole','Arn')},ExecutionRole:{Value:att('ExecutionRole','Arn')},ScheduleGroup:{Value:ref('ScheduleGroup')},DeadlineRoleArn:{Value:att('DeadlineRole','Arn')},CleanupRoleArn:{Value:att('CleanupRole','Arn')}}},null,2));
 NODE
 if [[ "$mode" == --render ]]; then cat "$work/template.json"; exit 0; fi
 
