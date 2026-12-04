@@ -36,9 +36,72 @@ Dynamo acceptance remain with the bsgen Lead; no new infrastructure is required.
 `src/workout-recording-storage.js` adds conditional S3 athlete snapshots and private
 worker-side streaming media storage. It is not exported by the package index or
 wired into Lambda. No CPU consumer, queue or cloud runtime is launched. Production
-composition, playable capacity and real video pose analysis remain separate work.
+composition and whole-playlist capacity remain runtime-owner work. The actual
+one-shot CPU analysis CLI and container checks are documented in
+`ops/recording-worker/README.md`; they do not configure a production consumer.
 See `docs/workout-recording-storage.md` for the exact interface, CAS-safe callback
 requirements, awaited deletion and late chunk cleanup after signed PUT expiry.
+
+## Friends ghosts (source/local build, not deployed)
+
+Lambda composes the service's `createGhosts` with the existing social store,
+blob store, capture presigner and current Friends graph, and passes it to
+`createApi`. Ghosts use their own `ghosts/` object namespace, not diagnostic
+captures. The service owns per-run consent, numeric-format validation, owner
+listing/withdrawal, current paid-Friend authorization and under-13 account cleanup.
+Private upload/download URLs retain the existing one-hour expiry; withdrawal
+cannot recall already issued URLs or downloaded recordings.
+
+This isolated review was built against service commit
+`87ddd2b65948d28fefdfba4e8ec72ffc24388c6f` in `../.backend2-ghosts`, including owner
+listing and under-13 cleanup. No service handler/store, worker, IAM or deployment
+changes are included. No live AWS call or deployed acceptance is claimed.
+
+`ops/deploy.sh` has no build-only option: do not run it for offline validation.
+Its bundle options are Node 22, bundled ESM and the `createRequire` banner. For an
+isolated service worktree, esbuild's CLI alias flag cannot remap relative imports.
+Use this temporary build-process resolver instead, without editing sibling trees:
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+mkdir -p dist/lambda .tmp # existing watchdog test needs this temporary parent
+SERVICE_SOURCE="$PWD/../.backend2-ghosts" node --input-type=module <<'JS'
+import { build } from 'esbuild';
+import { resolve } from 'node:path';
+import { writeFileSync } from 'node:fs';
+const result = await build({
+  entryPoints: ['src/lambda.js'], bundle: true, platform: 'node',
+  target: 'node22', format: 'esm', outfile: 'dist/lambda/index.mjs',
+  banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  logLevel: 'warning', metafile: true,
+  plugins: [{ name: 'explicit-service-source', setup(b) {
+    b.onResolve({ filter: /^\.\.\/\.\.\/aerobeat-bsgen-service\// }, args => ({
+      path: resolve(process.env.SERVICE_SOURCE, args.path.replace('../../aerobeat-bsgen-service/', ''))
+    }));
+  }}]
+});
+writeFileSync('dist/lambda/metafile.json', JSON.stringify(result.metafile, null, 2));
+JS
+node --check dist/lambda/index.mjs
+(cd dist/lambda && zip -qX ../lambda.zip index.mjs)
+npm test
+```
+
+The ignored bundle is `dist/lambda/index.mjs` (archive `dist/lambda.zip`);
+`dist/lambda/metafile.json` records the actual inputs. The normal vendor suite
+retains its existing sibling-service test imports and explicitly skips unavailable
+AWS emulators. Local builds and offline tests do not establish S3/DynamoDB or
+installed Friends-ghost behavior; the owner must run approved deployment and
+live acceptance separately.
+
+Offline validation on 2026-12-03: normal `npm test` passed all 107 cases after
+creating the existing watchdog test's `.tmp` prerequisite. The unchanged suite
+also passed all 107 cases with a temporary Node resolver redirecting sibling
+service imports to the pinned worktree. Both runs explicitly skipped unavailable
+AWS-emulator cases. The actual bundle contains 41 pinned service inputs, including
+`domain/ghosts.js`, and no canonical sibling-service inputs. Syntax validation,
+built Lambda OPTIONS preflight (204), and `bash -n ops/deploy.sh` passed. These are
+source/local-build checks only, not an authenticated ghost flow or deployment.
 
 ## Tests
 
