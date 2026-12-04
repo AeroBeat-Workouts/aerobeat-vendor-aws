@@ -18,12 +18,13 @@
  */
 const mode = process.argv[2];
 if (!mode || mode === '--help' || mode === '-h') {
-  console.log('Usage: AWS_PROFILE=aerobeat node ops/run-recording-cloud-benchmark.mjs --run-owned');
+  console.log('Usage: AWS_PROFILE=aerobeat node ops/run-recording-cloud-benchmark.mjs --run-owned [--fixture PREPARED_60MIN_MP4]');
   console.log('Offline: node ops/run-recording-cloud-benchmark.mjs --self-test');
   console.log('One owned60min/two-view AWS run; real project ledger retained; no live-auth/invoice claim.');
   process.exit(0);
 }
-if (!['--run-owned', '--self-test'].includes(mode) || process.argv.length !== 3) { console.error('Unsupported arguments'); process.exit(2); }
+const preparedFixture = process.argv.length === 5 && mode === '--run-owned' && process.argv[3] === '--fixture' && process.argv[4].startsWith('/') ? process.argv[4] : null;
+if (!['--run-owned', '--self-test'].includes(mode) || (process.argv.length !== 3 && !preparedFixture)) { console.error('Unsupported arguments'); process.exit(2); }
 const { createHash, randomUUID } = await import('node:crypto');
 const { execFile } = await import('node:child_process');
 const { createServer } = await import('node:http');
@@ -37,6 +38,7 @@ const LOGICAL_MS = 3600000, MAX_RAW_MS = 3615000, CHUNK = 8 * 1024 ** 2, AGGREGA
 const RATE = 28, RESERVE_SECONDS = 7200, MONTH_LIMIT = 10000000, DEADLINE_SECONDS = 5400;
 const PREFIX = 'workout-recording-state/', PROJECT = '__private_recording_analysis_compute__';
 const REGION = 'us-east-1', STACK = 'aerobeat-recording-analysis';
+const IMAGE = '843645575621.dkr.ecr.us-east-1.amazonaws.com/aerobeat-recording-analysis@sha256:4a69974fcac6798031f10f6a6bcb47bdfd900d97c25a09e2d2bc71909126c791';
 const rateSettings = { rateMicrousdPerBilledSecond: RATE, worstCaseBilledSeconds: RESERVE_SECONDS, monthlyLimitMicrousd: MONTH_LIMIT };
 function requireThat(ok, code) { if (!ok) { const e = new Error(); e.name = code; throw e; } }
 function strictManifest(value) {
@@ -90,7 +92,8 @@ if (mode === '--self-test') {
   assert.equal(billedSeconds({ lastStatus: 'STOPPED', pullStartedAt: '2026-12-04T00:00:00Z', stoppedAt: '2026-12-04T00:00:01Z' }), 60);
   assert.equal(billedSeconds({ lastStatus: 'STOPPED', pullStartedAt: '2026-12-04T00:00:00Z', stoppedAt: '2026-12-04T00:01:00.001Z' }), 61);
   for (const task of [{}, { lastStatus: 'RUNNING', pullStartedAt: '2026-12-04T00:00:00Z', stoppedAt: '2026-12-04T00:01:00Z' }]) assert.throws(() => billedSeconds(task));
-  validateCapacity(1486000000, 3600067); assert.throws(() => validateCapacity(AGGREGATE, 3600067));
+  validateCapacity(1486000000, 3600067); validateCapacity(1485703760, 3600167); assert.equal(1485703760 * 2, 2971407520);
+  assert.throws(() => validateCapacity(AGGREGATE, 3600067));
   assert.throws(() => validateCapacity(1000, MAX_RAW_MS + 1));
   assert.equal(atExpression(Date.parse('2026-12-04T00:00:00.001Z')), 'at(2026-12-04T00:00:01)');
   assert.equal(RATE * RESERVE_SECONDS, 201600); assert.ok(2 * RATE * RESERVE_SECONDS < MONTH_LIMIT);
@@ -107,7 +110,7 @@ if (mode === '--self-test') {
 }
 process.env.AWS_PROFILE ||= 'aerobeat';
 let phase = 'preflight', out, store, media, dispatcher, recordings, server, origin, client, s3Commands, scratch, sessionId;
-const athleteId = randomUUID(), runNonce = randomUUID().replaceAll('-', ''), jobs = [], schedules = [], targets = [], objectKeys = new Set(), playbackUrls = [];
+const athleteId = randomUUID(), runNonce = randomUUID().replaceAll('-', ''), jobs = [], schedules = [], disabledSchedules = new Set(), targets = [], objectKeys = new Set(), playbackUrls = [];
 const evidence = { status: 'PENDING', syntheticHTTPIdentityOnly: true, liveCognitoAcceptance: false, invoiceAcceptance: false,
   repeatedApprovedFootageOnly: true, independentCameraProof: false, syntheticDenseHits: true, bytePartitionsNotEncoderSegments: true,
   views: 2, logicalDurationMs: LOGICAL_MS, limits: { aggregateBytes: AGGREGATE, chunkBytes: CHUNK, chunksPerView: 8192 },
@@ -134,11 +137,12 @@ function execute(executable, argv, input, timeout = 120000, awsOperation) {
     child.stdin.on('error', () => {}); child.stdin.end(input ?? '');
   }); // Never forward child Error/stdout/stderr on failure.
 }
-async function aws(service, operation, input) {
+async function aws(service, operation, input, { allowMissing = false } = {}) {
   try {
     const text = await execute(process.env.AWS_CLI ?? 'aws', [service, operation, '--region', REGION, '--output', 'json', '--no-cli-pager', '--cli-input-json', 'file:///dev/stdin'], JSON.stringify(input), 120000, `${service}:${operation}`);
     return JSON.parse(text || '{}');
   } catch (e) {
+    if (allowMissing && e.awsCode === 'ResourceNotFoundException') return null;
     evidence.providerFailure = { operation: `${service}:${operation}`, status: e.awsCode ?? 'FAILED_DETAILS_WITHHELD' };
     throw e;
   }
@@ -150,9 +154,9 @@ function submitInput(job, name) {
     containerOverrides: { command: commandFor(job) }, propagateTags: true,
     tags: { project: 'aerobeat', component: 'recording-analysis', cost_scope: analyze ? 'recording-analysis' : 'recording-finalize' } };
 }
-async function createSchedule(name, time, targetArn, roleArn, input) {
+async function createSchedule(name, time, targetArn, roleArn, input, disabled = false) {
   await aws('scheduler', 'create-schedule', { Name: name, GroupName: out.ScheduleGroup, ScheduleExpression: atExpression(time), ScheduleExpressionTimezone: 'UTC',
-    FlexibleTimeWindow: { Mode: 'OFF' }, ActionAfterCompletion: 'DELETE', State: 'ENABLED',
+    FlexibleTimeWindow: { Mode: 'OFF' }, ActionAfterCompletion: 'DELETE', State: disabled ? 'DISABLED' : 'ENABLED',
     Target: { Arn: targetArn, RoleArn: roleArn, Input: JSON.stringify(input), RetryPolicy: { MaximumEventAgeInSeconds: 300, MaximumRetryAttempts: 0 } } });
   schedules.push(name);
 }
@@ -230,6 +234,7 @@ async function wait(handle, { success = true } = {}) {
     if (handle.kind !== 'cleanup') await observeCleanup();
     const reply = await aws('batch', 'describe-jobs', { jobs: [handle.id] });
     requireThat(reply.jobs?.length === 1, 'ProviderUncertain'); detail = reply.jobs[0];
+    check(detail.tags?.project === 'aerobeat', 'actual Batch JOB has project tag required by deadline role, not only propagated task tags');
     if (['SUCCEEDED', 'FAILED'].includes(detail.status)) { handle.terminal = true; break; }
     if (Date.now() > handle.acceptedAt + DEADLINE_SECONDS * 1000 + 120000 && !handle.terminationRequested) {
       await aws('batch', 'terminate-job', { jobId: handle.id, reason: 'Owned provider deadline reconciliation' }); handle.terminationRequested = true;
@@ -316,6 +321,28 @@ async function playback(role) {
   const actual = await digestStream(r.body);
   check(actual.bytes === sourceBytes && actual.hash === sourceHash, 'actual private playback byte-identical to approved repeated source'); playbackUrls.push(p.url);
 }
+async function schedulerPreflight() {
+  phase = 'disabled-Scheduler-and-PassRole-preflight';
+  const probes = [
+    { suffix: 'deadline', arn: 'arn:aws:scheduler:::aws-sdk:batch:terminateJob', role: out.DeadlineRoleArn,
+      input: { jobId: randomUUID(), reason: 'DISABLED permission probe; never executed' } },
+    { suffix: 'cleanup', arn: 'arn:aws:scheduler:::aws-sdk:batch:submitJob', role: out.CleanupRoleArn,
+      input: submitInput({ schemaVersion: 1, kind: 'cleanup', athleteId }, `ab-rec-disabled-${runNonce}`) },
+  ];
+  for (const p of probes) {
+    const name = `ab-rec-probe-${runNonce}-${p.suffix}`;
+    disabledSchedules.add(name); // Register before possibly uncertain Create.
+    await createSchedule(name, Date.now() + 86400000, p.arn, p.role, p.input, true);
+    const read = await aws('scheduler', 'get-schedule', { Name: name, GroupName: out.ScheduleGroup });
+    check(read.State === 'DISABLED' && read.Target?.Arn === p.arn && read.Target.RoleArn === p.role,
+      'own disabled Scheduler target and PassRole configuration read back before Submit');
+    await aws('scheduler', 'delete-schedule', { Name: name, GroupName: out.ScheduleGroup });
+    check(await aws('scheduler', 'get-schedule', { Name: name, GroupName: out.ScheduleGroup }, { allowMissing: true }) === null,
+      'own disabled Scheduler probe deleted and exact absence verified');
+    disabledSchedules.delete(name);
+  }
+  evidence.schedulerPreflight = { disabledTargetsChecked: 2, paidSubmissions: 0 };
+}
 async function preflight() {
   phase = 'cloud-stack-preflight';
   const response = await aws('cloudformation', 'describe-stacks', { StackName: STACK });
@@ -334,11 +361,12 @@ async function preflight() {
       && d?.retryStrategy?.attempts === 1 && d.timeout?.attemptDurationSeconds === (analyze ? 3900 : 600)
       && env.BUCKET === out.Bucket && (env.AEROBEAT_RECORDING_STATE_PREFIX === undefined || env.AEROBEAT_RECORDING_STATE_PREFIX === PREFIX)
       && (!analyze || env.AEROBEAT_RECORDING_ANALYSIS_TIMEOUT_MS === '3600000')
-      && /aerobeat-recording-analysis@sha256:[a-f0-9]{64}$/.test(d.containerProperties.image), 'InvalidCloudConfiguration');
+      && d.containerProperties.image === IMAGE, 'InvalidCloudConfiguration');
   }
 }
 async function run() {
   await preflight();
+  await schedulerPreflight(); // DISABLED only; no job or budget claim in permission probes.
   const [{ S3Client, ...commands }, { createS3WorkoutRecordingStore, createS3WorkoutRecordingMedia }, { createWorkoutRecordings }, { createRecordingAnalysisDispatcher }, { createApi }] = await Promise.all([
     import('@aws-sdk/client-s3'), import('../../.backend2-vendor-integrated/src/workout-recording-storage.js'),
     import('../../.backend2-integration/src/domain/workout-recordings.js'), import('../../.backend2-integration/src/domain/recording-analysis-dispatcher.js'), import('../../.backend2-integration/src/api/handler.js'),
@@ -349,9 +377,14 @@ async function run() {
   check((await dispatcher.preview()).status === 'available', 'actual project monthly ledger admits preview (no fake budget)');
   const fresh = await store.read(athleteId);
   check(Object.keys(fresh.sessions).length === 0 && fresh.slots.length === 0 && fresh.cleanup.length === 0, 'synthetic UUID owns no preexisting recording state');
-  phase = 'prepare-approved-sixty-minute-stream-copy'; scratch = await mkdtemp(join(tmpdir(), 'aerobeat-owned-cloud-recording-'));
-  const source = new URL('../../.backend2-pose-fixture/.tmp/repeated-fixture-30min.mp4', import.meta.url), video = join(scratch, 'owned-sixty-minute.mp4');
-  await execute('ffmpeg', ['-v', 'error', '-nostdin', '-stream_loop', '1', '-i', source.pathname, '-t', '3600', '-map', '0:v:0', '-an', '-c', 'copy', video], '', 600000);
+  phase = 'prepare-approved-sixty-minute-source';
+  let video = preparedFixture;
+  if (!video) {
+    scratch = await mkdtemp(join(tmpdir(), 'aerobeat-owned-cloud-recording-'));
+    const source = new URL('../../.backend2-pose-fixture/.tmp/repeated-fixture-30min.mp4', import.meta.url); video = join(scratch, 'owned-sixty-minute.mp4');
+    await execute('ffmpeg', ['-v', 'error', '-nostdin', '-stream_loop', '1', '-i', source.pathname, '-t', '3600', '-map', '0:v:0', '-an', '-c', 'copy', video], '', 600000);
+  }
+  // Supplied approved60min fixture is READ ONLY: never remux/trim/delete its raw tail.
   const probe = JSON.parse(await execute('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', video], '', 120000));
   requireThat(probe.streams?.length > 0 && probe.streams.every(s => s.codec_type === 'video'), 'CapacityOrRawTail');
   sourceBytes = (await stat(video)).size; rawDurationMs = Math.ceil(Number(probe.format.duration) * 1000); validateCapacity(sourceBytes, rawDurationMs);
@@ -429,6 +462,11 @@ async function run() {
   evidence.projectMonths = Object.values(ledger.months).map(m => ({ chargedMicrousd: m.charged, reservedMicrousd: m.reserved }));
 }
 async function cleanup() {
+  for (const Name of disabledSchedules) {
+    await aws('scheduler', 'delete-schedule', { Name, GroupName: out.ScheduleGroup }, { allowMissing: true });
+    check(await aws('scheduler', 'get-schedule', { Name, GroupName: out.ScheduleGroup }, { allowMissing: true }) === null,
+      'partially created own disabled permission probe absent');
+  }
   // On failure, terminate accepted own jobs and wait for trustworthy terminal
   // completion. Unknown Submit never frees admission or destroys in-use media.
   for (const handle of jobs.filter(j => !j.terminal && j.id)) {
