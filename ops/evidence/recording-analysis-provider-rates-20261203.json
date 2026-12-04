@@ -1,0 +1,58 @@
+{
+  "at": "2026-12-04T02:16:18.156Z",
+  "region": "us-east-1",
+  "source": "Actual AWS Pricing GetProducts AmazonECS",
+  "rates": [
+    {
+      "sku": "8CESGAFWKAJ98PME",
+      "attributes": {
+        "regionCode": "us-east-1",
+        "servicecode": "AmazonECS",
+        "tenancy": "Shared",
+        "usagetype": "USE1-Fargate-vCPU-Hours:perCPU",
+        "locationType": "AWS Region",
+        "location": "US East (N. Virginia)",
+        "servicename": "Amazon Elastic Container Service",
+        "cputype": "perCPU",
+        "operation": ""
+      },
+      "unit": "hours",
+      "usd": "0.0404800000",
+      "description": "AWS Fargate - vCPU - US East (N.Virginia)",
+      "effectiveDate": "2026-11-01T00:00:00Z"
+    },
+    {
+      "sku": "PBZNQUSEXZUC34C9",
+      "attributes": {
+        "regionCode": "us-east-1",
+        "servicecode": "AmazonECS",
+        "tenancy": "Shared",
+        "usagetype": "USE1-Fargate-GB-Hours",
+        "locationType": "AWS Region",
+        "location": "US East (N. Virginia)",
+        "servicename": "Amazon Elastic Container Service",
+        "memorytype": "perGB",
+        "operation": ""
+      },
+      "unit": "hours",
+      "usd": "0.0044450000",
+      "description": "AWS Fargate - Memory  - US East (N.Virginia)",
+      "effectiveDate": "2026-11-01T00:00:00Z"
+    }
+  ],
+  "boundary": "Actual AWS public price catalog, not an executed cloud job or invoice. Compute only; storage/playback and nonmodel finalization tracked separately.",
+  "profiles": {
+    "analysis": {
+      "vCpu": 2,
+      "memoryGiB": 4,
+      "usdPerHour": "0.09874",
+      "conservativeMicrousdPerBilledWallSecond": 28
+    },
+    "finalizeCleanup": {
+      "vCpu": 1,
+      "memoryGiB": 2,
+      "usdPerHour": "0.04937",
+      "insideAnalysisMonthlyCap": false
+    }
+  }
+}

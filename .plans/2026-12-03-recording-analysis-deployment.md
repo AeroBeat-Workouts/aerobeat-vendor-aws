@@ -1,6 +1,8 @@
 # Deploy capped private recording analysis
 
-Status: approved bounds; source infrastructure helper next. API Lead6364 owns runtime and actual cost proof, Bead aerobeat-web-assembly-9bpmg. BackendLead2 owns image, adaptive analysis, private S3 adapters and monthly admission; clientAEA owns actual scored-hit metadata, consent and controls.
+Status: infrastructure source complete (09f8a01,44 offline checks). Actual private immutable ECR repository and AWS-managed Batch service role were bootstrapped21:14; default VPC is available. No image was pushed, job submitted or inference compute launched. Actual AWS Pricing GetProducts confirms us-east-1 x86 CPU0.04048/vCPU-hour and memory0.004445/GB-hour: analysis2CPU/4GiB costs0.09874/hour, with a conservative28microUSD per billed wall second for admission. Finalization1CPU/2GiB costs0.04937/hour outside the analysis cap. Cost-allocation key cost_scope is not yet visible in actual billing tags; do not claim an active analysis-only billing backstop before its activation/filter check.
+
+Next executable dependency: Backend2 reports the final split/adaptive image is NOT yet built, and its full30-minute one/two-view benchmark has not started. Worker3 is implementing actual separate durable finalize/analyze dispatch and paused-fourth-video playable S3 proof; the image owner is packaging CMD/empty ENTRYPOINT. Parent must receive that exact tuple/manifest contract and observed benchmark before image push and the one controlled60-minute worst-case cloud run. No preliminary447+11 source pin or old5fps image is an installed runtime. No additional approval is needed unless cost exceeds the agreed cap. API Lead6364 owns runtime and actual cost proof, Bead aerobeat-web-assembly-9bpmg. BackendLead2 owns image, adaptive analysis, private S3 adapters and monthly admission; clientAEA owns actual scored-hit metadata, consent and controls.
 
 ## Approved decision
 
