@@ -92,9 +92,14 @@ export async function main({ args = process.argv.slice(2), stdin = process.stdin
     const result = await runtime.process(job);
     const key = job.kind === "cleanup" ? "cleaned" : "processed";
     if (typeof result?.[key] !== "boolean" || (key === "cleaned" && result.cleaned !== true)) throw new Error("Invalid result");
+    const output = { [key]: result[key] };
+    if (result.nextCleanupAtMs !== undefined) {
+      if (!Number.isSafeInteger(result.nextCleanupAtMs) || result.nextCleanupAtMs <= 0) throw new Error("Invalid result");
+      output.nextCleanupAtMs = result.nextCleanupAtMs;
+    }
     await runtime.close?.();
     runtime = undefined;
-    stdout.write(JSON.stringify({ [key]: result[key] }) + "\n");
+    stdout.write(JSON.stringify(output) + "\n");
     return 0;
   } catch {
     try { await runtime?.close?.(); } catch { /* Never expose provider diagnostics. */ }

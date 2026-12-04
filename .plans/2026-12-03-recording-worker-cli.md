@@ -1,6 +1,6 @@
 # Integrated recording worker CLI
 
-Status: source and actual local container integration complete; parent verification pending. Beads: aerobeat-web-assembly-ejzjm / aerobeat-web-assembly-z3ofc (assembly ledger). Parent owns service processor and expired-PUT cleanup semantics; this Lead owns vendor CLI/integrated local CPU image only.
+Status: final cleanup scheduling-hint capture COMPLETE; ready parent handoff. Final image a60ddb32e3171b1763a16778f5e850d9fcf8867cdfd2c1ef8a726bd6d35e038c against frozen9f CPU closure. Nine CLI tests and full132-case normal vendor runner PASS. Actual offline negative PASS; actual S3Mock positive PASS with4 finite metrics/414 decoded/69 sampled, duplicatefalse/cleanuptrue/oldGET404, and cleanupSchedulingHintRetained:true. Finalize, duplicate and pre-due cleanup preserve exact positive safe-integer nextCleanupAtMs; durable S3 cleanup journal retains instruction. No5min wait: due-cleanup fake-clock regression remains parent's. Initial bootstrap reset reproduced by immediate HTTP probe; bounded test-only HTTP-ready backoff fixed it and fresh cold-emulator real flow passed. No production retry/change beyond safe hint output. Logs /tmp/backend2-recording-worker-finalhint-{build,negative,storage,vendor}.log. Emulator removed, dependencies/.tmp removed before handoff, image retained. No active child/jobs, no further audit.6364 must schedule same private cleanup job at/after returned deadline; no consumer is configured here. Preserve optional positive safe integer nextCleanupAtMs from real processor stdout; no private fields. Ordinary existing coder owns CLI+same9 cases; parent owns actual storage harness/docs/build. Harness must prove positive/duplicate/pre-due cleanup retain hint and S3 cleanup journal remains durable, without waiting5min. Rebuild against frozen service CPU closure9f0eb57; actual storage-backed CLI and offline negative repeated once. No further audit or service edit. Earlier results below are historical until this final capture passes. Beads: aerobeat-web-assembly-ejzjm / aerobeat-web-assembly-z3ofc (assembly ledger). Parent owns service processor and expired-PUT cleanup semantics; this Lead owns vendor CLI/integrated local CPU image only.
 
 ## Decision and next check
 
@@ -24,6 +24,21 @@ Input: --manifest /private/job.json OR stdin JSON {schemaVersion:1,athleteId,ses
 ## Gates and evidence
 
 Nonvisual source/local container checks; screenshots N/A. Native row keys cli-contract, cpu-image, storage-cli. No claim of installed/cloud/runtime consumer readiness. Parent processor may change while this lane runs; record exact source PIN/dirty status used in image, do not alter it. Temporary local test containers/volumes/scratch are owned and removed; image intentionally retained for parent reuse.
+
+## Bootstrap reset diagnostic
+
+- Exact observed failure: final hint storage check exited1 with host SDK read ECONNRESET/TimeoutError,3 attempts/85ms retry delay; offline negative passed. Owned emulator was still running (normal stop succeeded), so not an exited server.
+- Expected behavior: emulator HTTP ready before test-only bucket bootstrap and real CLI flow.
+- Execution path: docker detach -> short offline smoke -> host S3 SDK bootstrap; Docker process-start did not imply HTTP readiness.
+- Most likely root cause: test bootstrap readiness race. Immediate fresh-container root HTTP probe independently returned UND_ERR_SOCKET before Java/S3 startup completed. Product CLI was not the reported failure.
+- Alternatives: transient network/load remains possible; actual AWS routing excluded by explicit loopback. Crash contradicted by live owned server. No product-code fault established.
+- Previous fixes: none; earlier runs had incidental tool/CPU startup delay, not an explicit ready condition.
+- Unknowns: exact readiness latency and exact SDK request location (network-only stack). Readiness response plus same real flow will distinguish startup from a repeatable product failure.
+- Minimal reproduction: start cached S3Mock and immediately GET its loopback root; observed false readiness/socket reset.
+- Proposed verification: bounded HTTP-ready wait, then unchanged real storage/CPU pipeline; retain startup/test logs. Do not add production retries or alter service.
+- Recommended fix: small bounded backoff in existing local test bootstrap only (observed failure justifies it), then repeat actual storage CLI once. No5min TTL wait or new audit.
+
+Debugging record: Problem=test emulator bootstrap; symptom=ECONNRESET before CLI result; cause=process-start/HTTP-ready race (supported by immediate probe); failed approaches=none; action=bounded test-only ready wait; verification=same real flow; related=ops/recording-worker/test-storage-cli.mjs; uncertainty=exact startup timing until rerun.
 
 ## Results
 

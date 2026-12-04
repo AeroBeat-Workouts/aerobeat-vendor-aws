@@ -34,6 +34,11 @@ test("stdin finalize forwards only identifiers and strips all private result fie
   } });
   assert.deepEqual(result, { code: 0, stdout: '{"processed":true}\n', stderr: "" });
   assert.equal(closed, 1);
+  for (const nextCleanupAtMs of [1, 1700000000000, Number.MAX_SAFE_INTEGER]) {
+    const withHint = await invoke({ factory: async () => ({ process: async () => ({ processed: true, nextCleanupAtMs,
+      athleteId: job.athleteId, path: "/private/video", metrics: { secret: 123 } }) }) });
+    assert.deepEqual(withHint, { code: 0, stdout: JSON.stringify({ processed: true, nextCleanupAtMs }) + "\n", stderr: "" });
+  }
 });
 
 test("manifest file is actually read and explicit finalize preserves false", async () => {
@@ -47,6 +52,9 @@ test("manifest file is actually read and explicit finalize preserves false", asy
       return { processed: false, mediaPath: "/private/media" };
     } }) });
     assert.deepEqual(result, { code: 0, stdout: '{"processed":false}\n', stderr: "" });
+    const withHint = await invoke({ args: ["--manifest", manifest], factory: async () => ({ process: async () => ({
+      processed: false, nextCleanupAtMs: 1700000000000, mediaPath: "/private/media" }) }) });
+    assert.deepEqual(withHint, { code: 0, stdout: '{"processed":false,"nextCleanupAtMs":1700000000000}\n', stderr: "" });
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -60,6 +68,9 @@ test("cleanup needs no pose configuration and returns only cleaned true", async 
       } };
     } });
   assert.deepEqual(result, { code: 0, stdout: '{"cleaned":true}\n', stderr: "" });
+  const withHint = await invoke({ value: { schemaVersion: 1, kind: "cleanup", athleteId: job.athleteId }, environment: { BUCKET: env.BUCKET },
+    factory: async () => ({ process: async () => ({ cleaned: true, nextCleanupAtMs: 1700000000000, keys: ["private-key"] }) }) });
+  assert.deepEqual(withHint, { code: 0, stdout: '{"cleaned":true,"nextCleanupAtMs":1700000000000}\n', stderr: "" });
 });
 
 test("strict manifest shape rejects invalid jobs before runtime construction", async () => {
@@ -120,6 +131,12 @@ test("runtime/import/provider/close failures are sanitized and close owned runti
   failed(await invoke({ factory: async () => ({ process: async () => ({ processed: true }), close: () => { throw new Error("secret close failure"); } }) }));
   assert.equal(closes, 1);
   for (const result of [{ processed: "yes" }, {}, null]) failed(await invoke({ factory: async () => ({ process: async () => result }) }));
+  for (const nextCleanupAtMs of [0, -1, 1.5, "1700000000000", null, Number.MAX_SAFE_INTEGER + 1, Infinity, -Infinity, NaN]) {
+    for (const value of [job, { schemaVersion: 1, kind: "cleanup", athleteId: job.athleteId }]) {
+      failed(await invoke({ value, factory: async () => ({ process: async () => ({ processed: true, cleaned: true, nextCleanupAtMs,
+        athleteId: job.athleteId, mediaPath: "/private/media" }) }) }));
+    }
+  }
 });
 
 test("actual child CLI sanitizes unknown flags, malformed/oversize stdin, config and missing files", async () => {

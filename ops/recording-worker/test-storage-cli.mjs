@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { S3Client, CreateBucketCommand } from '@aws-sdk/client-s3';
 import { createS3WorkoutRecordingStore, createS3WorkoutRecordingMedia } from '../../src/workout-recording-storage.js';
 
@@ -27,7 +28,7 @@ const { createWorkoutRecordings } = await import(pathToFileURL(resolve(args['--s
 const bytes = await readFile(resolve(args['--fixture']));
 const durationMs = Math.ceil(Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', resolve(args['--fixture'])], { encoding: 'utf8' }).trim()) * 1000);
 assert.ok(Number.isSafeInteger(durationMs) && durationMs > 0);
-let clock = Date.now(), dispatched = 0;
+let clock = Date.now(), dispatched = 0, nextCleanupAtMs;
 function runJob(job) {
   const result = spawnSync('docker', ['run', '--rm', '-i', '--network', 'host', '--read-only', '--cpus', '2', '--memory', '1g', '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
     '-e', `BUCKET=${bucket}`, '-e', 'AWS_REGION=us-east-1', '-e', `AWS_ENDPOINT_URL_S3=${endpoint}`, '-e', `AEROBEAT_RECORDING_STATE_PREFIX=${prefix}`,
@@ -36,14 +37,33 @@ function runJob(job) {
   assert.equal(result.status, 0, 'Actual one-shot container CLI must exit successfully');
   assert.equal(result.stderr, '', 'Successful CLI must not log diagnostics/identity/media paths');
   const body = JSON.parse(result.stdout);
-  assert.deepEqual(Object.keys(body), [job.kind === 'cleanup' ? 'cleaned' : 'processed']);
+  const resultKey = job.kind === 'cleanup' ? 'cleaned' : 'processed';
+  assert.deepEqual(Object.keys(body).sort(), [resultKey, ...(body.nextCleanupAtMs === undefined ? [] : ['nextCleanupAtMs'])].sort());
+  if (body.nextCleanupAtMs !== undefined) assert.ok(Number.isSafeInteger(body.nextCleanupAtMs) && body.nextCleanupAtMs > 0, 'Only a positive safe scheduling epoch is public');
   return body;
 }
 const recordings = createWorkoutRecordings({ store, media, now: () => clock,
   settings: { all: async () => ({ 'recordings.maxSessionBytes': 3 * 1024 ** 3 }) },
-  enqueueFinalization: async job => { assert.deepEqual(runJob(job), { processed: true }); dispatched++; } });
+  enqueueFinalization: async job => {
+    const result = runJob(job);
+    assert.equal(result.processed, true);
+    assert.ok(result.nextCleanupAtMs > Date.now(), 'S3 chunk PUT expiry must survive as an actual CLI scheduling hint');
+    nextCleanupAtMs = result.nextCleanupAtMs; dispatched++;
+  } });
 let id, cameraId;
 try {
+  // A detached Java process can reset sockets until its HTTP listener is ready.
+  const readyUntil = Date.now() + 30000;
+  let backoffMs = 100;
+  for (;;) {
+    try {
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(2000) });
+      await response.body?.cancel();
+      if (response.status < 500) break;
+    } catch { /* Only the owned test emulator is warming up. */ }
+    if (Date.now() >= readyUntil) throw new Error('Owned loopback emulator did not become ready');
+    await delay(backoffMs); backoffMs = Math.min(backoffMs * 2, 2000);
+  }
   try { await client.send(new CreateBucketCommand({ Bucket: bucket })); } catch (error) {
     if (!['BucketAlreadyOwnedByYou', 'BucketAlreadyExists'].includes(error.name)) throw error;
   }
@@ -71,11 +91,14 @@ try {
   const playback = await media.presignGet(saved.videoKey, 'video/mp4');
   const downloaded = await fetch(playback.url);
   assert.equal(downloaded.status, 200); assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
-  assert.deepEqual(runJob({ athleteId, sessionId: id, deviceId: cameraId }), { processed: false }, 'Actual duplicate CLI is terminal/idempotent');
+  assert.deepEqual(runJob({ athleteId, sessionId: id, deviceId: cameraId }), { processed: false, nextCleanupAtMs }, 'Actual duplicate CLI is terminal/idempotent and retains cleanup instruction');
   await recordings.delete(athleteId, id);
   assert.equal((await fetch(playback.url)).status, 404, 'Prior final GET stops after actual deletion');
-  assert.deepEqual(runJob({ athleteId, kind: 'cleanup' }), { cleaned: true });
-  console.log(JSON.stringify({ storageBackedCli: true, processed: true, duplicateProcessed: false, cleaned: true, analysisStatus: saved.analysis.status, finiteMetrics: measurable, sampledFrames: saved.analysis.sampling?.sampledFrames, decodedFrames: saved.analysis.sampling?.decodedFrames, byteIdenticalPlayback: true, priorPlaybackRevoked: true }));
+  assert.ok(nextCleanupAtMs > Date.now(), 'Do not wait five minutes for expiry in this local check');
+  assert.deepEqual(runJob({ athleteId, kind: 'cleanup' }), { cleaned: true, nextCleanupAtMs }, 'Pre-due cleanup must keep the scheduling instruction');
+  const pending = await store.read(athleteId);
+  assert.ok(pending.cleanup.some(key => pending.cleanupTiming?.[key]?.retryAfter === nextCleanupAtMs), 'Actual S3 journal remains durable before the due epoch');
+  console.log(JSON.stringify({ storageBackedCli: true, processed: true, duplicateProcessed: false, cleaned: true, analysisStatus: saved.analysis.status, finiteMetrics: measurable, sampledFrames: saved.analysis.sampling?.sampledFrames, decodedFrames: saved.analysis.sampling?.decodedFrames, byteIdenticalPlayback: true, priorPlaybackRevoked: true, cleanupSchedulingHintRetained: true }));
 } finally {
   if (id) await recordings.delete(athleteId, id);
   client.destroy();
