@@ -1,6 +1,12 @@
 # Deploy capped private recording analysis
 
-## Current recovery — December4,10:13 ET
+## Current recovery — December4,10:42 ET
+
+First narrow tagging fix1490a72 redeployed normally/UPDATE_COMPLETE. Actual role readback and two disabled probes passed; normal owned forget passed. Real Scheduler invocation15:29:50Z still AccessDenied with project=aerobeat. No cleanup job was accepted; own poller458 was stopped/collected, no resubmission/model charge.
+
+Read-only diagnosis now isolates exact missing resources, with actual role boundary v9 included: SubmitJob allows exact queue/definition revision but denies new job ARN; TagResource allows job ARN but denies exact queue/definition. All boundary decisions are ALLOWED, so agent-admin is not the cause. The official AWS Batch authorization table marks job and job-queue required for SubmitJob. First fix covered only one dependent action/resource. C4 explicitly10:38 approved SubmitJob/TagResource solely on this exact queue, definition revision and own-account/region job/* for the one Scheduler role. Smallest correction extends the existing project-conditioned statement to these exact resources/actions; existing Submit queue/definition allowance stays unchanged. Hypothetical combined simulation allows all six decisions; actual invocation must still prove it. No boundary/admin/PassRole/principal change. Remaining uncertainty is actual fixed-role invocation, not the diagnosed resource gap. Previous normal owned forget may have removed media; state/charged ledger must be verified, not assumed.
+
+## Earlier recovery — December4,10:13 ET
 
 Run418 failed closed: actual Scheduler cleanup-role SubmitJob was AccessDenied (CloudTrail14:53:44Z). Its inline policy allows only SubmitJob on exact queue/definition; tagged submissions also require batch:TagResource. The missing scheduled cleanup triggered the existing ten-minute guard, so driver cleanup terminated its one admitted analysis. No coverage pass is claimed. Both nonmodel finalizers115/85s and two actual byte-identical private playback checks passed.
 
