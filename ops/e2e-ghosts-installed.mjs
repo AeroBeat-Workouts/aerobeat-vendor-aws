@@ -165,7 +165,7 @@ async function run() {
   register('social', { pk: `ath#${owner.aid}`, sk: `ghost#${id}` });
   phase = 'normal-per-run-consent-create';
   const created = await api(owner, 'POST', '/v1/ghosts', { requestId, shareWithFriends: true, completed: true,
-    format: 'aerobeat/play_movement_recording', schemaVersion: 2, byteSize: bytes.length, compatibleIdentity, score: 123 });
+    format: 'aerobeat/play_movement_recording', schemaVersion: 2, byteSize: bytes.length, compatibleIdentity, score: 123 }, 201);
   const uploadUrl = created.uploadUrl; // Never logged or persisted.
   const parsed = new URL(uploadUrl); ghost.bucket = parsed.hostname.split('.')[0];
   check(created.ghostId === id && created.expiresIn === 3600 && /^aerobeat-charts-\d+$/.test(ghost.bucket)

@@ -1,0 +1,578 @@
+{
+  "status": "PASS",
+  "service": "87ddd2b",
+  "vendor": "88a7813",
+  "template": 63,
+  "lambdaCodeSha256": "aJIrpcGdel84Uc8iweDiUvcKwJuu8p0sg0LisgNfC38=",
+  "recordedAt": "2026-12-04T01:48:43.347400+00:00",
+  "boundary": "Actual deployed API/Cognito/Dynamo/private S3 on TWO fresh suppressed actors and explicitly synthetic camera numeric protocol data. Normal adult/Friends consent/request/accept, real private PUT/complete/byte read, current paid gate, Free denial, unfriend/withdrawal and supported account erasure. No existing fixture mutations, video/audio/model/physical athlete/gameplay/renderer/anti-cheat/Stripe claim.",
+  "urlLifetimeCaveat": "Existing signed GET remains valid within normal one-hour TTL until physical object deletion. Test did not wait an hour, did not replay PUT after cleanup and does not claim grants revoked retroactively.",
+  "initialHarnessFailure": "First run correctly received201 on create but operator expected200. Only exact create expectation corrected; no product API change.",
+  "assertionCount": 54,
+  "cleanupCheckCount": 36,
+  "result": {
+    "caseId": "ghosts-690253d9a7fad588c2f8eb76",
+    "status": "PASS",
+    "assertions": [
+      {
+        "assertion": "verify-no-generic-delivery HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "generic mail/SMS remain OFF, never dispatched or changed",
+        "pass": true
+      },
+      {
+        "assertion": "fresh Cognito sub registered",
+        "pass": true
+      },
+      {
+        "assertion": "fresh actor identity registered and real Free",
+        "pass": true
+      },
+      {
+        "assertion": "adult-Friends-owner HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "normal adult setup enables Friends",
+        "pass": true
+      },
+      {
+        "assertion": "fresh Cognito sub registered",
+        "pass": true
+      },
+      {
+        "assertion": "fresh actor identity registered and real Free",
+        "pass": true
+      },
+      {
+        "assertion": "adult-Friends-friend HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "normal adult setup enables Friends",
+        "pass": true
+      },
+      {
+        "assertion": "normal-owner-handle HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "normal searchable owner handle registered",
+        "pass": true
+      },
+      {
+        "assertion": "normal-Friend-request HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "normal-Friend-accept HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "both fresh actors consent through supported Friends routes",
+        "pass": true
+      },
+      {
+        "assertion": "normal-per-run-consent-create HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "normal upload grant matches registered own private object and one-hour lifetime",
+        "pass": true
+      },
+      {
+        "assertion": "actual size-locked private PUT accepted synthetic numeric bytes",
+        "pass": true
+      },
+      {
+        "assertion": "normal-complete HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "actual installed validator publishes numeric fixture",
+        "pass": true
+      },
+      {
+        "assertion": "owner lists real published ID/identity without movement URL",
+        "pass": true
+      },
+      {
+        "assertion": "Free-Friend-denied HTTP403",
+        "pass": true
+      },
+      {
+        "assertion": "Free-Friend-denied HTTP403",
+        "pass": true
+      },
+      {
+        "assertion": "own-tier-friend-paid HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own-tier-friend-paid HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "same bearer resolves authoritative current tier",
+        "pass": true
+      },
+      {
+        "assertion": "current-paid-Friend-find HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "current paid Friend finds compatible ghost metadata only",
+        "pass": true
+      },
+      {
+        "assertion": "current-paid-Friend-read HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "paid current-Friend read issues private one-hour grant",
+        "pass": true
+      },
+      {
+        "assertion": "actual private S3 bytes equal original synthetic numeric fixture",
+        "pass": true
+      },
+      {
+        "assertion": "pending PUT grant remains valid before normal expiry",
+        "pass": true
+      },
+      {
+        "assertion": "late PUT cannot replace separate validated published bytes",
+        "pass": true
+      },
+      {
+        "assertion": "supported-current-unfriend HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "current-paid-Friend-find HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "removed Friend no longer finds ghost",
+        "pass": true
+      },
+      {
+        "assertion": "removed-Friend-read-denied HTTP404",
+        "pass": true
+      },
+      {
+        "assertion": "normal-Friend-request HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "normal-Friend-accept HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "both fresh actors consent through supported Friends routes",
+        "pass": true
+      },
+      {
+        "assertion": "current-paid-Friend-find HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "normal request/accept restores current-Friend eligibility",
+        "pass": true
+      },
+      {
+        "assertion": "normal-owner-withdrawal HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "withdrawn-new-read-denied HTTP404",
+        "pass": true
+      },
+      {
+        "assertion": "withdrawn-new-read-denied HTTP404",
+        "pass": true
+      },
+      {
+        "assertion": "current-paid-Friend-find HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "withdrawal removes new discovery",
+        "pass": true
+      },
+      {
+        "assertion": "previous GET grant still valid before expiry; NOT a revocation claim",
+        "pass": true
+      },
+      {
+        "assertion": "supported fresh-account erasure succeeds",
+        "pass": true
+      },
+      {
+        "assertion": "supported erasure removed own account",
+        "pass": true
+      },
+      {
+        "assertion": "supported erasure removed ghost metadata/pointer before fallback",
+        "pass": true
+      },
+      {
+        "assertion": "erasure removes bytes behind previously issued GET URL now (not expiry proof)",
+        "pass": true
+      },
+      {
+        "assertion": "supported fresh-account erasure succeeds",
+        "pass": true
+      },
+      {
+        "assertion": "supported erasure removed own account",
+        "pass": true
+      }
+    ],
+    "http": [
+      {
+        "role": "admin",
+        "operation": "verify-no-generic-delivery",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "authenticate-owner",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "adult-Friends-owner",
+        "method": "PUT",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "authenticate-friend",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "adult-Friends-friend",
+        "method": "PUT",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "normal-owner-handle",
+        "method": "PUT",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "normal-Friend-request",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "normal-Friend-accept",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "normal-per-run-consent-create",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "role": "owner",
+        "operation": "normal-complete",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "own-private-list",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "Free-Friend-denied",
+        "method": "POST",
+        "status": 403
+      },
+      {
+        "role": "friend",
+        "operation": "Free-Friend-denied",
+        "method": "GET",
+        "status": 403
+      },
+      {
+        "role": "admin",
+        "operation": "own-tier-friend-paid",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "own-tier-friend-paid",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "current-paid-Friend-find",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "current-paid-Friend-read",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "supported-current-unfriend",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "current-paid-Friend-find",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "removed-Friend-read-denied",
+        "method": "GET",
+        "status": 404
+      },
+      {
+        "role": "friend",
+        "operation": "normal-Friend-request",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "normal-Friend-accept",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "current-paid-Friend-find",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "normal-owner-withdrawal",
+        "method": "DELETE",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "withdrawn-new-read-denied",
+        "method": "GET",
+        "status": 404
+      },
+      {
+        "role": "friend",
+        "operation": "withdrawn-new-read-denied",
+        "method": "GET",
+        "status": 404
+      },
+      {
+        "role": "friend",
+        "operation": "current-paid-Friend-find",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "role": "owner",
+        "operation": "under13-ONLY-fresh-owner",
+        "method": "PUT",
+        "status": 200
+      },
+      {
+        "role": "friend",
+        "operation": "under13-ONLY-fresh-friend",
+        "method": "PUT",
+        "status": 200
+      }
+    ],
+    "cleanup": [
+      {
+        "scope": "discover-owner",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "supported-erasure-owner",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "post-erasure-discovery-owner",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "discover-friend",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "supported-erasure-friend",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "post-erasure-discovery-friend",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-athletes",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-athletes",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-usage",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-social",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-athletes",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-athletes",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "delete-own-usage",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "own-object-absence",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "own-object-absence",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "identity-absence-owner",
+        "status": "CHECKED"
+      },
+      {
+        "scope": "identity-absence-friend",
+        "status": "CHECKED"
+      }
+    ],
+    "urlLifetimeSeconds": 3600,
+    "counts": {
+      "actors": 2,
+      "ghosts": 1,
+      "syntheticCompressedBytes": 915
+    },
+    "ids": {
+      "actors": [
+        {
+          "role": "owner",
+          "id": "96373be3-a7da-477c-9eca-aa36d0a76693"
+        },
+        {
+          "role": "friend",
+          "id": "0cb7133f-4cb6-4a8e-91f4-d8c6d0329507"
+        }
+      ],
+      "ghosts": [
+        "feb365f0177e7e37078f6d6f748975bcccaca280ec0613a21a59a27d4ec16f9c"
+      ]
+    }
+  }
+}
