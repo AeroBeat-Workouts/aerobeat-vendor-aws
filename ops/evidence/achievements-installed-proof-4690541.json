@@ -1,0 +1,671 @@
+{
+  "status": "PASS",
+  "service": "4690541",
+  "vendor": "1a81875",
+  "template": 62,
+  "lambdaCodeSha256": "UmoXWPzCL9SSmcxgqZ2Vow8UzmdY15EK+ayWnjvIUsk=",
+  "recordedAt": "2026-12-04T00:32:51.144861+00:00",
+  "boundary": "Actual deployed API/Cognito/Dynamo on ONE fresh suppressed synthetic actor and its normal private saved playlist. No borrowed fixture mutations, physical workout or host completion-producer claim; no seasonal live clock change, theme-rendering or Stripe claim. Source/local UTC-window tests are separate. All registered own data/identity cleanup verified.",
+  "assertionCount": 82,
+  "cleanupCount": 35,
+  "result": {
+    "caseId": "achievements-4547aa5afb5059a4463dd6f6",
+    "status": "PASS",
+    "assertions": [
+      {
+        "assertion": "fresh Cognito identity registered",
+        "pass": true
+      },
+      {
+        "assertion": "authenticate-fresh-actor HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "fresh actor starts real Free",
+        "pass": true
+      },
+      {
+        "assertion": "guest-collection-denied HTTP401",
+        "pass": true
+      },
+      {
+        "assertion": "admin-secret-not-athlete HTTP401",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements private/no-store",
+        "pass": true
+      },
+      {
+        "assertion": "four real catalog achievements",
+        "pass": true
+      },
+      {
+        "assertion": "fresh own collection has no guessed awards",
+        "pass": true
+      },
+      {
+        "assertion": "fresh separate achievements partition empty",
+        "pass": true
+      },
+      {
+        "assertion": "read-known-public-workout-refs HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "actual known public refs available; no invented fallback",
+        "pass": true
+      },
+      {
+        "assertion": "normal Save uses actual eligible public refs",
+        "pass": true
+      },
+      {
+        "assertion": "fresh private playlist ID registered",
+        "pass": true
+      },
+      {
+        "assertion": "normal private Save preserves refs with no shares",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP400",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements private/no-store",
+        "pass": true
+      },
+      {
+        "assertion": "four real catalog achievements",
+        "pass": true
+      },
+      {
+        "assertion": "incomplete preview test replay legacy contexts grant nothing",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "unique normal workout counted",
+        "pass": true
+      },
+      {
+        "assertion": "actual award has current server timestamp without supplied clock",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements private/no-store",
+        "pass": true
+      },
+      {
+        "assertion": "four real catalog achievements",
+        "pass": true
+      },
+      {
+        "assertion": "first valid completion earns only first threshold",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "retry or negative context not counted",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements private/no-store",
+        "pass": true
+      },
+      {
+        "assertion": "four real catalog achievements",
+        "pass": true
+      },
+      {
+        "assertion": "retry preserves exact collection and immutable completion row",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "unique normal workout counted",
+        "pass": true
+      },
+      {
+        "assertion": "actual award has current server timestamp without supplied clock",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "unique normal workout counted",
+        "pass": true
+      },
+      {
+        "assertion": "actual award has current server timestamp without supplied clock",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "unique normal workout counted",
+        "pass": true
+      },
+      {
+        "assertion": "actual award has current server timestamp without supplied clock",
+        "pass": true
+      },
+      {
+        "assertion": "normal activity HTTP201",
+        "pass": true
+      },
+      {
+        "assertion": "unique normal workout counted",
+        "pass": true
+      },
+      {
+        "assertion": "actual award has current server timestamp without supplied clock",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements private/no-store",
+        "pass": true
+      },
+      {
+        "assertion": "four real catalog achievements",
+        "pass": true
+      },
+      {
+        "assertion": "five unique normal completions earn Aero while Free cannot equip",
+        "pass": true
+      },
+      {
+        "assertion": "exactly five actual durable conditional award rows",
+        "pass": true
+      },
+      {
+        "assertion": "set-own-tier-paid HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "set-own-tier-paid HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "same bearer resolves current own server tier",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements private/no-store",
+        "pass": true
+      },
+      {
+        "assertion": "four real catalog achievements",
+        "pass": true
+      },
+      {
+        "assertion": "supported paid tier enables equip without changing earned collection",
+        "pass": true
+      },
+      {
+        "assertion": "set-own-tier-free HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "set-own-tier-free HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "same bearer resolves current own server tier",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "own achievements private/no-store",
+        "pass": true
+      },
+      {
+        "assertion": "four real catalog achievements",
+        "pass": true
+      },
+      {
+        "assertion": "downgrade retains complete earned collection and durable rows",
+        "pass": true
+      },
+      {
+        "assertion": "cleanup-under13-fresh-actor-only HTTP200",
+        "pass": true
+      },
+      {
+        "assertion": "supported fresh-account removal invoked",
+        "pass": true
+      },
+      {
+        "assertion": "supported removal deleted own account",
+        "pass": true
+      },
+      {
+        "assertion": "supported removal clears separate achievements partition",
+        "pass": true
+      }
+    ],
+    "http": [
+      {
+        "operation": "authenticate-fresh-actor",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "guest-collection-denied",
+        "method": "GET",
+        "status": 401
+      },
+      {
+        "operation": "admin-secret-not-athlete",
+        "method": "GET",
+        "status": 401
+      },
+      {
+        "operation": "read-own-achievements",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "read-known-public-workout-refs",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "create-own-private-playlist",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 400
+      },
+      {
+        "operation": "read-own-achievements",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "read-own-achievements",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "read-own-achievements",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "post-own-playlist-activity",
+        "method": "POST",
+        "status": 201
+      },
+      {
+        "operation": "read-own-achievements",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "set-own-tier-paid",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "operation": "set-own-tier-paid",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "read-own-achievements",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "set-own-tier-free",
+        "method": "POST",
+        "status": 200
+      },
+      {
+        "operation": "set-own-tier-free",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "read-own-achievements",
+        "method": "GET",
+        "status": 200
+      },
+      {
+        "operation": "cleanup-under13-fresh-actor-only",
+        "method": "PUT",
+        "status": 200
+      }
+    ],
+    "cleanup": [
+      {
+        "scope": "supported-account-removal-and-achievements",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-social",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-activity",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-athletes",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-athletes",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-usage",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-row-meta",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-email-index-and-Cognito",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-social-partition",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-social-partition",
+        "status": "ABSENT"
+      },
+      {
+        "scope": "own-activity-partition",
+        "status": "ABSENT"
+      }
+    ],
+    "counts": {
+      "completedWorkouts": 5,
+      "durableCompletions": 5,
+      "activityRequests": 13,
+      "ownPlaylists": 1
+    },
+    "ids": {
+      "actor": "fb25f4e3-4a5c-4155-8930-ab040d9034fd",
+      "playlists": [
+        "b8649dc42a1c"
+      ],
+      "activities": [
+        "2026-12-04T00:30:26.521Z#dmnmp8",
+        "2026-12-04T00:30:26.604Z#h3iqcj",
+        "2026-12-04T00:30:26.680Z#9ica2w",
+        "2026-12-04T00:30:26.762Z#4pc2qs",
+        "2026-12-04T00:30:26.839Z#kfcxaa",
+        "2026-12-04T00:30:26.921Z#xbrwm8",
+        "2026-12-04T00:30:27.006Z#jdt677",
+        "2026-12-04T00:30:27.239Z#4smjl6",
+        "2026-12-04T00:30:27.469Z#r4dqos",
+        "2026-12-04T00:30:27.662Z#kvmpde",
+        "2026-12-04T00:30:27.778Z#31v2ua",
+        "2026-12-04T00:30:27.912Z#9zhhtq",
+        "2026-12-04T00:30:28.028Z#hpelcm"
+      ]
+    }
+  }
+}
