@@ -1,5 +1,15 @@
 # Bounded real free/paid fixture access
 
+## Current readiness — December4,03:42 ET
+
+Bead k80eh: Coordinator43415 at03:38 directed Integration467 to coordinate the same existing Free/dev2 paid fixture workflow. This is PREPARATION/READINESS ONLY. The03:45–04:05 ET window is GUEST FLAT ONLY/no authentication. A later authenticated window, runner and dependency approval must be separately granted by C4; candidate publication or auth/account/privacy/birthday UI success is not implied.
+
+The unchanged helper's default metadata mode actually authenticated both existing identities with real Cognito and read the live API: exact expected Free/paid tier and Friends profile200 for each. It reported expiry09:42:03Z for Free and09:42:04Z for paid (04:42 ET). Those default-mode tokens were discarded, not retained or handed off. No passwords, identity strings or raw tokens were printed; no files, account/profile/age/tier/privacy/Friends writes or new identities were made. Preserve the existing intentional mutual friendship.
+
+Secure handoff is the SAME Pico helper path below, never a credential file or a new broker. Only in the separately authorized auth window,467 captures explicit --token output through its existing private SSH/execFileSync in-memory pipe into the normal auth provider. Mint fresh at that window's start; tokens last one hour, and467 checks expiry privately. Never run token mode through visible tool output or store tokens in logs, files, environment or chat. Source passwords/AWS credentials stay Pico.467 owns browser/context/provider-state cleanup and discarding token memory at window end; the helper exits and leaves no credential file/server. API deployment and other fixture changes must respect C4's capture/dependency hold.
+
+## Original December3 authorization and result (historical)
+
 Coordinator14:36 authorized existing synthetic fixtures for Integration467's0.1.3 signed-free Home and paid Fixed3 captures. Slot: December3,2026,14:50–15:20 ET; keep live API f088ab9 stable until completion or early release. No deployed code, credentials or tier/global setting changes are part of this support task.
 
 ## Procedure and actual check
