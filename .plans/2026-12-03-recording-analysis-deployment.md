@@ -1,6 +1,12 @@
 # Deploy capped private recording analysis
 
-## Current recovery — December4,12:17 ET
+## Current execution — December4,12:27 ET
+
+The one further full confirmation approved by C4 after diagnosis is LIVE as USERunit aerobeat-recording-cost-confirmation-20261204.service, initialPID2651996,Restart=no/isolatedapp.slice. Read .tmp/recording-cloud-cost-confirmation-20261204.safe.log and actual unit state. Preserve the failed old unit/log; do not confuse its result with this run or duplicate a healthy process. Same immutable4a image, source09a8/CLI7c85, profile/account/region, real cap/deadlines. Prior63980microUSD charged history remains retained.
+
+Driver-onlyf363d97 passed syntax/expanded existing self-test/diff checks and independent BackendLead2 read-only contract review (GO). Exact full36001target/sample/burst counts,7201baseline,zero coalescing and endpoint3600 replace the unsupported native100ms-gap assumption. Full-cap sample_limit is accepted ONLY after those full-work checks plus matching reason/decoded endpoint; actual prefixes remain rejected. Whitelisted operational facts are saved BEFORE validation, never pose measurements/hits/IDs/URLs. No worker/image/product/admission change. Actual fresh two-model cost/coverage/playback/cleanup remains PENDING.
+
+## Earlier recovery — December4,12:17 ET
 
 The durable unit finished FAIL on the operator's IncompleteLogicalCoverage assertion after ONE real model SUCCEEDED/1903 billed seconds/53284microUSD settled. Cumulative analysis charge is actually63980microUSD,0reserved/activeNULL, with raw objects/snapshot absent and no active ECS tasks verified. No second model was submitted. Evidence ops/evidence/recording-cloud-attempt2-20261204.json. The old service remains failed, Restart=no; do not treat it as live.
 

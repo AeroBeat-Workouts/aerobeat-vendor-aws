@@ -1,6 +1,6 @@
 # Diagnose cloud coverage rejection
 
-Status: DIAGNOSIS COMPLETE12:17; driver-only correction implemented/offline checked12:25, independently read-only reviewed by BackendLead2 (GO/no in-scope defect). Case(a): a driver contract error is reproduced. No worker/image change or further paid model has started yet. Checkpointcf9efc8 preceded code; the expanded existing self-test passed with no AWS calls and retains prefix rejection.
+Status: DIAGNOSIS COMPLETE12:17; driver-only correction implemented/offline checked12:25, independently read-only reviewed by BackendLead2 (GO/no in-scope defect). Case(a): a driver contract error is reproduced. No worker/image change. Sourcef363d97 is pushed; checkpointcf9efc8 preceded code and expanded existing self-test passed with no AWS calls/prefix rejection retained. C4's one further confirmation driver started12:27 in its new durable user unit; actual model results remain pending.
 
 Exact frozen-image/fixture decode-only result:36001 selected native frames,7201 baseline,36001 burst,zero coalesced,all36001 targets,first0,last3600. Max native sample gap0.13333333333321207 makes ONLY the old gap predicate false. Full-target loop then classifies sample_limit at lastDecoded3600. No inference was run. This demonstrates both operator-contract defects without claiming recovery of the erased paid DTO's other fields. Evidence ops/evidence/recording-coverage-decode-only-20261204.json.
 Owner: API6364 / Bead9bpmg. C4 approved one further full retry after a diagnosed fix, within the existing cap.
