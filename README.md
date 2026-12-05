@@ -60,6 +60,10 @@ analysis history remains in that same store, not a new ledger.
 
 The factory receives real flat settings but enforces approved capacity: 4 GiB
 aggregate bytes, 8 MiB per chunk, 8192 chunks per view and 60 minutes logical duration.
+The API shares the runtime's settings wrapper so existing admin settings match the
+recording limit DTOs while unrelated settings and settings methods remain intact.
+Ordinary clients read capacity from recording list/create responses; no public
+settings endpoint is added.
 Each session freezes its limits. The domain retains three private slots, keeps old
 playback during replacement uploads, and removes recordings on account erasure,
 not on a Friends-only reset. Playback grants expire after five minutes.

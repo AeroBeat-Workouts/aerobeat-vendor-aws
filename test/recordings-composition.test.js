@@ -70,8 +70,13 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
           case 'SubmitJobCommand': {
             const jobId = `synthetic-job-${submissions.length + 1}`;
             submissions.push({ ...structuredClone(x), jobId });
+            // SDK provider facts match the approved existing Batch definitions.
+            const analyze = x.parameters.kind === 'analyze';
             providerJobs.set(jobId, { ...structuredClone(x), jobId, status: 'SUBMITTED',
-              container: { command: structuredClone(x.containerOverrides.command) } });
+              container: { command: structuredClone(x.containerOverrides.command), resourceRequirements: [
+                { type: 'VCPU', value: analyze ? '2' : '1' },
+                { type: 'MEMORY', value: analyze ? '4096' : '2048' },
+              ] } });
             return { jobId, jobName: x.jobName };
           }
           case 'DescribeJobsCommand': return { jobs: x.jobs.map(id => providerJobs.get(id)).filter(Boolean).map(j => structuredClone(j)) };
@@ -467,7 +472,7 @@ test('real provider event admits analysis once and missing trusted ECS timing ke
   assert.deepEqual(await h.terminal(analyze.jobId), { handled: true, held: 'missing_trusted_timing' });
   const taskArn = 'arn:aws:ecs:us-east-1:000000000000:task/synthetic-recordings/task-one';
   h.providerJobs.get(analyze.jobId).container.taskArn = taskArn;
-  h.tasks.set(taskArn, { taskArn, lastStatus: 'STOPPED' }); // Deliberately NO provider timing, never manufacture a bill.
+  h.tasks.set(taskArn, { taskArn, lastStatus: 'STOPPED', cpu: '2048', memory: '4096' }); // Legitimate resources, deliberately NO provider timing; never manufacture a bill.
   assert.deepEqual(await h.terminal(analyze.jobId), { handled: true, held: 'missing_trusted_timing' });
   const describe = h.cloudCommands.find(c => c.constructor.name === 'DescribeTasksCommand');
   assert.equal(describe.input.cluster, 'arn:aws:ecs:us-east-1:000000000000:cluster/synthetic-recordings');
@@ -485,18 +490,28 @@ test('locked runtime capacity cannot be overridden by stored settings and remain
   const { jwt, id: athleteId } = await h.account('configured');
   const expected = { maxSessionBytes: 4 * 1024 ** 3, maxChunkBytes: 8 * 1024 ** 2, maxChunks: 8192, maxDurationMs: 3600000 };
   const setup = await h.ok('POST', `${BASE}/sessions`, { requestId: 'configured' }, jwt);
-  for (const [key, value] of Object.entries(expected)) assert.equal(setup.limits[key], value, 'stored settings cannot lower locked runtime capacity');
-  await h.settings.set({ 'recordings.maxSessionBytes': 8 * 1024 ** 3, 'recordings.maxChunkBytes': 16 * 1024 ** 2,
-    'recordings.maxChunks': 16384, 'recordings.maxDurationMs': 7200000 });
+  const adminSettings = await h.ok('GET', '/v1/admin/settings', undefined, 'synthetic-admin');
+  for (const [key, value] of Object.entries(expected)) {
+    assert.equal(setup.limits[key], value, 'stored settings cannot lower locked runtime capacity');
+    assert.equal(adminSettings[`recordings.${key}`], setup.limits[key], 'admin settings match actual controller limits');
+  }
+  const updated = await h.ok('PUT', '/v1/admin/settings', { reason: 'Synthetic recording settings regression',
+    changes: { 'recordings.maxSessionBytes': 8 * 1024 ** 3, 'recordings.maxChunkBytes': 16 * 1024 ** 2,
+      'recordings.maxChunks': 16384, 'recordings.maxDurationMs': 7200000, 'tiers.paid.dailyNewSongs': 23 } }, 'synthetic-admin');
+  assert.equal(updated['tiers.paid.dailyNewSongs'], 23, 'runtime wrapper preserves original settings.set and unrelated settings');
   const player = await h.ok('POST', `${sessionPath(setup.sessionId)}/devices`, { role: 'front', kind: 'player', ready: true, consentVersion: 1 }, jwt);
   const started = await h.ok('POST', `${sessionPath(setup.sessionId)}/start`, { requestId: 'configured-start', deviceId: player.deviceId, fullPlaylist: true, playlistId: 'synthetic-playlist', queue: [{ songKey: 'synthetic:one' }] }, jwt);
   const listed = await h.ok('GET', BASE, undefined, jwt);
   await h.coldStart();
   await h.ok('GET', BASE, undefined, jwt);
+  const currentAdminSettings = await h.ok('GET', '/v1/admin/settings', undefined, 'synthetic-admin');
+  assert.equal(currentAdminSettings['tiers.paid.dailyNewSongs'], 23, 'unrelated setting survives cold init');
   const persisted = (await h.workerStore.read(athleteId)).sessions[setup.sessionId];
   for (const [key, value] of Object.entries(expected)) {
     assert.equal(started.limits[key], value, 'existing session remains fixed after settings change');
     assert.equal(listed.limits[key], value, 'stored settings cannot raise locked runtime capacity');
+    assert.equal(updated[`recordings.${key}`], value, 'admin settings response uses the same fixed profile');
+    assert.equal(currentAdminSettings[`recordings.${key}`], listed.limits[key], 'admin settings still match controller after stored changes and cold init');
     assert.equal(persisted.limits[key], value, 'accepted limits persist across Lambda cold init');
   }
 }, { 'recordings.maxSessionBytes': 777777777, 'recordings.maxChunkBytes': 123456, 'recordings.maxChunks': 333, 'recordings.maxDurationMs': 1800000 }));
