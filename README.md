@@ -34,6 +34,24 @@ Transient YouTube audio lives under `transient-audio/`. In production, add an S3
 lifecycle rule that expires that prefix after 1 day, as a backstop to the service's
 own sweeper.
 
+## Portable calibration and self-account data (0.1.4 source/local)
+
+Lambda now composes the service's strict native measurement preferences and real
+`GET /v1/me/data` / `DELETE /v1/me` helpers over the existing stores. Exports include
+actual private-file downloads, not inline audio. Removal cleans owned application
+data, cancels only owned AeroBeat-plan subscriptions through the existing Stripe
+adapter, then minimizes the athlete row before identity invalidation. No refunds,
+new charges, customer creation or unrelated-product cancellation are added.
+
+If final identity removal fails, `202 deletionPending` is truthful: application data
+is gone, credentials/updates are denied, and the existing nightly retries the minimal
+marker. The current-user check and independent under13 cleanup order remain intact.
+Store tests cover actual paginated SDK commands and atomic alias/update guards;
+local HTTP tests and a Node22 build/import exercise the composed source. These do
+not establish installed permissions or provider behavior. Production still needs a
+separate coordinated GO. The exact API, legal retention and outstanding one-hour
+PUT-grant limitations are in the service's `docs/account-data.md`.
+
 ## Account achievements (source integration, not deployment)
 
 The social adapter supplies `putIfAbsent(pk, sk, data)`: a native conditional

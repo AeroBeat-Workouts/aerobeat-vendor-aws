@@ -31,6 +31,8 @@ import { createReferrals } from "../../aerobeat-bsgen-service/src/domain/referra
 import { createFriendActivity } from "../../aerobeat-bsgen-service/src/domain/friend-activity.js";
 import { ratingView } from "../../aerobeat-bsgen-service/src/domain/rating.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
+import { createAccountData } from "../../aerobeat-bsgen-service/src/domain/account-data.js";
+import { createAccountRemoval } from "../../aerobeat-bsgen-service/src/domain/account-removal.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
 import { createAwsStores } from "./index.js";
@@ -166,9 +168,25 @@ async function init() {
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
-  const api = createApi({ ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const achievements = meta.social ? createAchievements({ social: meta.social }) : undefined;
+  // Ordinary self-deletion finishes application cleanup first, then minimizes the
+  // account before invalidating identities. The existing nightly retries that last step.
+  const accountRemoval = meta.social ? createAccountRemoval({ athletes: meta.athletes,
+    cancelBilling: billingProvider ? athlete => billingProvider.cancelAccount(athlete) : undefined,
+    removeIdentity: async identity => {
+      if (!String(identity).startsWith("cognito:")) return;
+      if (!env.USER_POOL_ID) throw Object.assign(new Error("Account identity removal is not configured"), { code: "provider_unavailable" });
+      await cognito.send(new AdminDeleteUserCommand({ UserPoolId: env.USER_POOL_ID, Username: String(identity).slice(8) })).catch(e => { if (e.name !== "UserNotFoundException") throw e; });
+    },
+  }) : undefined;
+  const accountData = meta.social ? createAccountData({ athletes: meta.athletes, social: meta.social,
+    activity: meta.activity, ratings: meta.ratings, picks: meta.picks, usage: stores.usage, kv: meta.kv,
+    blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts,
+    removeAccount: athleteId => accountRemoval.finish(athleteId),
+  }) : undefined;
+  const api = createApi({ accountData, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
-  const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
+  const nightly = async () => ({ accountRemovals: accountRemoval ? await accountRemoval.resume() : null, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };
 }
 
