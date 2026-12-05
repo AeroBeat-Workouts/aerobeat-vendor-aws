@@ -37,12 +37,10 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
   const media = createS3WorkoutRecordingMedia({ bucket: env.RECORDINGS_BUCKET, client: s3, signer: clients.signer, now });
   const capacitySettings = { async all() {
     const values = { ...(await settings?.all?.() ?? {}) };
-    // Production maxima also supply defaults, rather than the domain's local-test
-    // 128MiB default. Valid smaller flat settings remain supported and freeze per session.
-    for (const [key, maximum] of Object.entries(CAPS)) {
-      const value = values[`recordings.${key}`];
-      values[`recordings.${key}`] = Number.isSafeInteger(value) && value > 0 ? Math.min(value, maximum) : maximum;
-    }
+    // v1 production uses the approved whole-playlist profile, advertised through
+    // flat settings and frozen per session. The domain supports generic smaller
+    // limits, but those are not production knobs for this fixed profile.
+    for (const [key, value] of Object.entries(CAPS)) values[`recordings.${key}`] = value;
     return values;
   } };
   function submitInput(job, name) {

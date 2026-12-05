@@ -102,7 +102,9 @@ async function fixture(flatSettings = { 'recordings.maxSessionBytes': 99 * 1024 
     advance: ms => { time += ms; }, now: () => time };
 }
 
-test('production maxima default missing/invalid settings, clamp upper bounds and preserve smaller frozen settings', async () => {
+// Generic trusted lower settings remain supported by the domain, not by the
+// approved v1 production profile, which advertises the chosen whole-playlist limits.
+test('fixed production profile ignores missing, invalid, smaller and larger generic settings', async () => {
   const maxima = { maxSessionBytes: 4 * 1024 ** 3, maxChunkBytes: 8 * 1024 ** 2, maxChunks: 8192, maxDurationMs: 3600000 };
   const flat = values => Object.fromEntries(Object.entries(values).map(([key, value]) => [`recordings.${key}`, value]));
   for (const values of [{}, ...[0, -1, 1.5, '100', null, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(value => flat(Object.fromEntries(Object.keys(maxima).map(key => [key, value])))), flat(Object.fromEntries(Object.entries(maxima).map(([key, value]) => [key, value * 2])))]) {
@@ -112,10 +114,10 @@ test('production maxima default missing/invalid settings, clamp upper bounds and
   const smaller = { maxSessionBytes: 777777777, maxChunkBytes: 1234567, maxChunks: 2048, maxDurationMs: 900000 };
   const values = flat(smaller), f = await fixture(values);
   const created = await f.recordings.create('capacity-owner', 'paid', { requestId: 'smaller' });
-  for (const [key, value] of Object.entries(smaller)) assert.equal(created.limits[key], value);
-  Object.assign(values, flat(maxima));
+  for (const [key, value] of Object.entries(maxima)) assert.equal(created.limits[key], value, 'generic lower settings cannot replace the production profile');
+  Object.assign(values, flat(Object.fromEntries(Object.entries(maxima).map(([key, value]) => [key, value * 2]))));
   const frozen = (await f.recordings.get('capacity-owner', created.sessionId)).limits;
-  for (const [key, value] of Object.entries(smaller)) assert.equal(frozen[key], value, 'existing session retains its smaller capacity');
+  for (const [key, value] of Object.entries(maxima)) assert.equal(frozen[key], value, 'existing session retains its chosen production capacity');
   const current = await f.recordings.limits();
   for (const [key, value] of Object.entries(maxima)) assert.equal(current[key], value);
 });
