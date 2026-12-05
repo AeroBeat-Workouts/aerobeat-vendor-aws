@@ -473,8 +473,13 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
   /** @param {string} id @param {string} expr @param {Record<string, unknown>} values */
   const update = async (id, expr, values, names = undefined) => {
     await doc.send(new UpdateCommand({ TableName: table, Key: { athleteId: id }, UpdateExpression: `SET ${expr}, updatedAt = :u`,
-      ConditionExpression: "attribute_exists(athleteId)", ExpressionAttributeValues: { ...values, ":u": iso() }, ...(names ? { ExpressionAttributeNames: names } : {}) }))
+      ConditionExpression: "attribute_exists(athleteId) AND (attribute_not_exists(deleting) OR deleting = :notDeleting)", ExpressionAttributeValues: { ...values, ":u": iso(), ":notDeleting": false }, ...(names ? { ExpressionAttributeNames: names } : {}) }))
       .catch((e) => { if (e.name === "ConditionalCheckFailedException") throw Object.assign(new Error("no such athlete"), { code: "provider_not_found" }); throw e; });
+  };
+  // Alias writes/deletes must never seize another account's lookup key.
+  const deleteAlias = async (key, id) => {
+    try { await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: key }, ConditionExpression: "attribute_not_exists(athleteId) OR #target = :id", ExpressionAttributeNames: { "#target": "target" }, ExpressionAttributeValues: { ":id": id } })); }
+    catch (e) { if (e.name !== "ConditionalCheckFailedException") throw e; }
   };
   return {
     /** @param {string} identity @param {string} [email] */
@@ -507,17 +512,49 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
       const link = (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: `email#${email.toLowerCase()}` } }))).Item;
       return link ? get(link.target) : null;
     },
-    /** Remove an athlete and its identity/email links (under-13 at the age step). @param {string} id */
+    /** Minimize the row and remove its email alias atomically. Identity aliases
+     * remain until provider removal succeeds, so auth can see the deleting flag. */
+    async prepareRemoval(id) {
+      const a = await get(id); if (!a || a.deleting) return a;
+      const t = iso();
+      const marker = { athleteId: id, kind: "athlete", tier: "free", identities: a.identities, deleting: true, deletionRequestedAt: t, updatedAt: t };
+      const items = [{ Put: { TableName: table, Item: marker, ConditionExpression: "attribute_exists(athleteId) AND (attribute_not_exists(deleting) OR deleting = :no) AND identities = :ids", ExpressionAttributeValues: { ":no": false, ":ids": a.identities } } }];
+      if (a.email) {
+        const key = `email#${a.email.toLowerCase()}`;
+        const alias = (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: key }, ConsistentRead: true }))).Item;
+        if (alias?.target === id) items.push({ Delete: { TableName: table, Key: { athleteId: key }, ConditionExpression: "#target = :id", ExpressionAttributeNames: { "#target": "target" }, ExpressionAttributeValues: { ":id": id } } });
+      }
+      await doc.send(new TransactWriteCommand({ TransactItems: items }));
+      const { kind: _k, ...out } = marker; return out;
+    },
+    /** IDs only, including every scan page; no sensitive data in retry reports. */
+    async pendingRemovals() {
+      const out = []; let start;
+      do {
+        const page = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "#kind = :kind AND deleting = :yes", ExpressionAttributeNames: { "#kind": "kind" }, ExpressionAttributeValues: { ":kind": "athlete", ":yes": true }, ProjectionExpression: "athleteId", ExclusiveStartKey: start }));
+        out.push(...(page.Items ?? []).map(a => a.athleteId)); start = page.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+    /** Remove an athlete and only aliases still targeting this athlete. Under-13
+     * keeps its existing ordering; ordinary removal calls prepareRemoval first. */
     async remove(id) {
       const a = await get(id);
       if (!a) return;
-      for (const ident of a.identities ?? []) await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: `ident#${ident}` } }));
-      if (a.email) await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: `email#${a.email}` } }));
-      await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: id } }));
+      for (const ident of a.identities ?? []) await deleteAlias(`ident#${ident}`, id);
+      if (a.email) await deleteAlias(`email#${a.email.toLowerCase()}`, id);
+      await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: id }, ConditionExpression: "identities = :ids", ExpressionAttributeValues: { ":ids": a.identities } }));
     },
-    /** Link an existing athlete to another identity (migration / account linking). @param {string} id @param {string} identity */
+    /** Linking is an athlete mutation too: atomically guard the deletion flag and
+     * keep the saved identity list complete for a later provider-removal retry. */
     async linkIdentity(id, identity) {
-      await doc.send(new PutCommand({ TableName: table, Item: { athleteId: `ident#${identity}`, kind: "identity", target: id } }));
+      const a = await get(id);
+      if (!a || a.deleting) throw Object.assign(new Error("no active athlete"), { code: "provider_not_found" });
+      const identities = [...new Set([...a.identities, identity])];
+      await doc.send(new TransactWriteCommand({ TransactItems: [
+        { Update: { TableName: table, Key: { athleteId: id }, UpdateExpression: "SET identities = :ids, updatedAt = :u", ConditionExpression: "attribute_exists(athleteId) AND (attribute_not_exists(deleting) OR deleting = :no) AND identities = :old", ExpressionAttributeValues: { ":ids": identities, ":u": iso(), ":no": false, ":old": a.identities } } },
+        { Put: { TableName: table, Item: { athleteId: `ident#${identity}`, kind: "identity", target: id }, ConditionExpression: "attribute_not_exists(athleteId) OR #target = :id", ExpressionAttributeNames: { "#target": "target" }, ExpressionAttributeValues: { ":id": id } } },
+      ] }));
     },
   };
 }
