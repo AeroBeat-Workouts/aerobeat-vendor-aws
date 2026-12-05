@@ -498,6 +498,33 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
       if (a.email) await doc.send(new PutCommand({ TableName: table, Item: { athleteId: `email#${a.email}`, kind: "email", target: a.athleteId } }));
       return /** @type {any} */ (a);
     },
+    // Consent is checked by the caller. Atomically install the private account and
+    // identity alias: ordinary auth can never observe a child without its binding.
+    async createChildByIdentity(identity, { enrollmentId, parentAthleteId } = {}) {
+      if (![identity, enrollmentId, parentAthleteId].every(v => typeof v === "string" && v.trim())) throw Object.assign(new Error("identity, enrollment and parent are required"), { code: "invalid_request" });
+      const readLink = async () => (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: `ident#${identity}` }, ConsistentRead: true }))).Item;
+      const existing = async link => {
+        const a = await get(link.target);
+        if (!a || a.deleting) throw Object.assign(new Error("identity is unavailable or being removed"), { code: "unauthenticated" });
+        if (link.kind !== "identity" || !a.identities?.includes(identity) || a.prefs?.childEnrollmentId !== enrollmentId || a.prefs?.managingParentId !== parentAthleteId) throw Object.assign(new Error("identity already has another account binding"), { code: "input_stale" });
+        return a;
+      };
+      const link = await readLink(); if (link) return existing(link);
+      const t = iso();
+      const a = { athleteId: randomUUID(), tier: "free", identities: [identity], prefs: { childEnrollmentId: enrollmentId, managingParentId: parentAthleteId, captureOptOut: true }, createdAt: t, updatedAt: t };
+      try {
+        await doc.send(new TransactWriteCommand({ TransactItems: [
+          { Put: { TableName: table, Item: { ...a, kind: "athlete" }, ConditionExpression: "attribute_not_exists(athleteId)" } },
+          { Put: { TableName: table, Item: { athleteId: `ident#${identity}`, kind: "identity", target: a.athleteId }, ConditionExpression: "attribute_not_exists(athleteId)" } },
+        ] }));
+      } catch (e) {
+        if (e.name === "TransactionCanceledException") {
+          const winner = await readLink(); if (winner) return existing(winner);
+        }
+        throw e;
+      }
+      return a;
+    },
     get,
     /** @param {string} id @param {string} tier */
     async setTier(id, tier) { await update(id, "tier = :t", { ":t": tier }); },
