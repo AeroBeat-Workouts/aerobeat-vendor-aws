@@ -51,13 +51,15 @@ async function fixture(flatSettings = { 'recordings.maxSessionBytes': 99 * 1024 
     if (command.constructor.name === 'TerminateJobCommand') return {};
     assert.equal(command.constructor.name, 'SubmitJobCommand');
     assert.equal(x.retryStrategy.attempts, 1);
-    const job = { ...structuredClone(x), jobId: `job-${jobs.length}`, status: 'SUBMITTED', container: { ...x.containerOverrides } };
+    const analyze = x.parameters.kind === 'analyze';
+    const job = { ...structuredClone(x), jobId: `job-${jobs.length}`, status: 'SUBMITTED', container: { ...x.containerOverrides,
+      resourceRequirements: [{ type: 'VCPU', value: analyze ? '2' : '1' }, { type: 'MEMORY', value: analyze ? '4096' : '2048' }] } };
     jobs.push(job);
     if (controls.unknownSubmit && x.parameters.kind === 'analyze') throw Error('Lost acceptance response');
     return { jobId: job.jobId };
   } };
   const runtimeOptions = { env, now: () => time,
-    settings: { all: async () => ({ ...flatSettings }) },
+    settings: { all: async () => ({ ...flatSettings }), get: async key => flatSettings[key] },
     clients: { s3, batch, signer: async (_client, command) => `https://synthetic.invalid/${command.input.Key}`,
       scheduler: { async send(command) { if (controls.scheduleFailure && command.input.Target.Arn.endsWith(':terminateJob')) throw Error('schedule failure'); schedules.push(command.input); return {}; } },
       ecs: { async send(command) { calls.push(command); return { tasks: tasks.has(command.input.tasks[0]) ? [tasks.get(command.input.tasks[0])] : [] }; } } } };
@@ -87,13 +89,13 @@ async function fixture(flatSettings = { 'recordings.maxSessionBytes': 99 * 1024 
     }
     return { athleteId, sessionId: session.sessionId, views };
   }
-  async function terminal(job, { process = true, timing = true, failed = false, wallMs = 60001 } = {}) {
+  async function terminal(job, { process = true, timing = true, failed = false, wallMs = 60001, cpu = '2048', memory = '4096' } = {}) {
     if (process) await processor.process({ ...job.parameters });
     job.status = failed ? 'FAILED' : 'SUCCEEDED';
     if (job.parameters.kind === 'analyze') {
       const taskArn = `arn:aws:ecs:us-east-1:123:task/recording-cluster/${job.jobId}`;
       job.container.taskArn = taskArn; job.attempts = [{ container: { taskArn } }];
-      if (timing) tasks.set(taskArn, { taskArn, lastStatus: 'STOPPED', pullStartedAt: new Date(time), stoppedAt: new Date(time + wallMs) });
+      if (timing) tasks.set(taskArn, { taskArn, lastStatus: 'STOPPED', cpu, memory, pullStartedAt: new Date(time), stoppedAt: new Date(time + wallMs) });
     }
     return runtime.handleEvent({ source: 'aws.batch', 'detail-type': 'Batch Job State Change', detail: { jobId: job.jobId, status: job.status, billedWallSeconds: 0 } });
   }
@@ -120,6 +122,57 @@ test('fixed production profile ignores missing, invalid, smaller and larger gene
   for (const [key, value] of Object.entries(maxima)) assert.equal(frozen[key], value, 'existing session retains its chosen production capacity');
   const current = await f.recordings.limits();
   for (const [key, value] of Object.entries(maxima)) assert.equal(current[key], value);
+});
+
+test('shared flat settings advertise the fixed profile and preserve existing methods', async () => {
+  const f = await fixture({ 'recordings.maxSessionBytes': 777777777, unrelated: 'kept' });
+  const flat = await f.settings.all();
+  assert.equal(flat['recordings.maxSessionBytes'], 4 * 1024 ** 3);
+  assert.equal(flat['recordings.maxChunkBytes'], 8 * 1024 ** 2);
+  assert.equal(flat['recordings.maxChunks'], 8192);
+  assert.equal(flat['recordings.maxDurationMs'], 3600000);
+  assert.equal(flat.unrelated, 'kept');
+  assert.equal(await f.settings.get('unrelated'), 'kept');
+});
+
+test('abandoned uploads schedule persisted expiry before any cleanup intent or later user call', async () => {
+  const f = await fixture(), r = f.recordings;
+  const created = await r.create('abandoned', 'paid', { requestId: 'abandoned' });
+  const player = await r.register('abandoned', 'paid', created.sessionId, { role: 'player', ready: true, consentVersion: 1 });
+  const camera = await r.register('abandoned', 'paid', created.sessionId, { role: 'front', ready: true, consentVersion: 1 });
+  const started = await r.start('abandoned', 'paid', created.sessionId, { requestId: 'start', deviceId: player.deviceId, fullPlaylist: true, playlistId: 'playlist', queue: ['song'] });
+  f.advance(started.startAtMs - f.now() + 1000);
+  await r.declare('abandoned', created.sessionId, camera.deviceId, { index: 0, byteSize: 12, mimeType: 'video/webm', elapsedMs: 1000 });
+  const state = await f.store.read('abandoned');
+  assert.deepEqual(state.cleanup, []);
+  const due = state.sessions[created.sessionId].expiresAt + 1000;
+  const scheduled = f.schedules.find(s => Date.parse(s.ScheduleExpression.slice(3, -1) + 'Z') === due);
+  assert.ok(scheduled, 'no further user/terminal event is required to arm expiry');
+  assert.equal(JSON.parse(scheduled.Target.Input).Parameters.kind, 'cleanup');
+  assert.equal(f.jobs.length, 0, 'arming an expiry does not launch a model or idle worker');
+  f.advance(due - f.now());
+  await f.processor.process({ kind: 'cleanup', athleteId: 'abandoned' });
+  assert.equal((await f.store.read('abandoned')).sessions[created.sessionId].deleted, true);
+});
+
+test('actual Batch and ECS resource sizes are checked before fixed-price settlement', async () => {
+  const f = await fixture(); await f.capture();
+  const cheap = f.jobs[0];
+  cheap.container.resourceRequirements[0].value = '2';
+  assert.deepEqual(await f.terminal(cheap), { handled: false });
+  assert.equal(f.jobs.length, 1, 'wrong-size finalizer cannot dispatch a model');
+  cheap.container.resourceRequirements[0].value = '1';
+  await f.terminal(cheap, { process: false });
+  const model = f.jobs[1];
+  model.container.resourceRequirements[1].value = '8192';
+  assert.deepEqual(await f.terminal(model, { process: false }), { handled: false });
+  model.container.resourceRequirements[1].value = '4096';
+  assert.deepEqual(await f.terminal(model, { process: false, memory: '8192' }), { handled: true, held: 'unexpected_resources' });
+  const held = (await f.store.read(PROJECT)).analysisAdmission;
+  assert.equal(held.months['2026-12'].charged, 0);
+  assert.equal(held.months['2026-12'].reserved, 7200 * 28);
+  await f.terminal(model, { process: false });
+  assert.equal((await f.store.read(PROJECT)).analysisAdmission.months['2026-12'].charged, 61 * 28);
 });
 
 test('bounded capacity, cheap finalize, paired views progress one model at a time and settle once from ECS', async () => {
@@ -308,7 +361,7 @@ test('deadline creation failure terminates known accepted job but retains reserv
 test('late PUT cleanup and forget are durable without a model; late terminal cannot restore erased media', async () => {
   const f = await fixture(), capture = await f.capture();
   await f.recordings.forget('owner');
-  const cleanup = f.schedules.find(s => s.Target.Arn.endsWith(':submitJob'));
+  const cleanup = f.schedules.filter(s => s.Target.Arn.endsWith(':submitJob')).sort((a, b) => a.ScheduleExpression.localeCompare(b.ScheduleExpression))[0];
   assert.ok(cleanup);
   const input = JSON.parse(cleanup.Target.Input);
   assert.equal(input.Parameters.kind, 'cleanup'); assert.equal(input.Parameters.athleteId, 'owner');
@@ -318,7 +371,7 @@ test('late PUT cleanup and forget are durable without a model; late terminal can
   f.objects.set(key, { bytes: Buffer.from('late put'), etag: 'late' });
   f.advance(302000);
   const cleanupJob = { jobId: 'scheduled-cleanup', jobName: input.JobName, jobQueue: input.JobQueue, jobDefinition: input.JobDefinition,
-    parameters: input.Parameters, retryStrategy: { attempts: input.RetryStrategy.Attempts }, tags: input.Tags, container: { command: input.ContainerOverrides.Command } };
+    parameters: input.Parameters, retryStrategy: { attempts: input.RetryStrategy.Attempts }, tags: input.Tags, container: { command: input.ContainerOverrides.Command, resourceRequirements: [{ type: 'VCPU', value: '1' }, { type: 'MEMORY', value: '2048' }] } };
   f.jobs.push(cleanupJob);
   assert.deepEqual(await f.terminal(cleanupJob), { handled: true });
   assert.equal(f.objects.has(key), false); assert.deepEqual((await f.store.read('owner')).cleanup, []);

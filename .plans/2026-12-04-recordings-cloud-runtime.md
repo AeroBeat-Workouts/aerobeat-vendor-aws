@@ -1,14 +1,14 @@
 # Production recording cloud runtime
 
-Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. Current API m3yN remains under A QA; this lane must not mutate that code or race its deployment.
+Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. A QA passed; current API m3yN remains unchanged, and this lane must not mutate that code or race its deployment.
 
 ## Current decision and next check — December4,21:28ET
 
 The production profile is FIXED at4GiB aggregate,8MiB chunks,8192chunks/view and3600000ms. This supersedes the older queued suggestion to preserve smaller settings. Do not change that contract or its tests again. Keep the original settings methods and expose the same fixed flat values through factory.settings; no new settings endpoint.
 
-Source1e2224a builds and passes160checks, but is NOT deployment-ready until three existing requirements are fixed: schedule abandoned uncommitted-session expiry even with an empty cleanup list; verify actual provider CPU/memory before fixed-rate billing; return the shared settings wrapper for API composition. The same runtime coder owns this small follow-up. Earlier queued capacity messages are obsolete. No new worker or review chain is needed.
+The parent finished the three integration fixes after parking the obsolete worker queue: abandoned-session expiry is scheduled even before cleanup intent; Batch and ECS CPU/memory are checked before fixed-price settlement; factory.settings preserves methods and advertises the same four flat profile keys. All18runtime checks pass. Actual combined Lambda build passes477inputs/47reviewedservice inputs/OPTIONS204. Normal vendor suite is162/164: two API-owner SDK fixtures lack actual provider resource sizes and must be corrected by that owner, without weakening the runtime checks. Earlier156/160results are superseded. No further contract changes or reviewer chain.
 
-Operations0c84f60 passed9checks against the captured live template and preserves all15existing resources with only three additions. No AWS configuration has changed. The first CSP write failed client-side validation because the service returned empty optional header blocks; no request was applied. Reconcile that round-trip shape and the actual document-policy attachments before retrying. Backend2 alone owns API code deployment; A QA has passed and API m3yN remains unchanged.
+Operations0c84f60 passed9checks against the captured live template and preserves all15existing resources with only three additions. No AWS configuration has changed. The corrected CSP update reached AWS but was explicitly denied by aerobeat-agent-admin. No retry, cloned-policy workaround, principal switch or boundary change is allowed. C4 requested the ready human packet: ops/recording-worker/CSP-APPLY-2026-12-04.md plus its two JSON inputs. Both actual default425 and review601 policies need only the regional private media origin in connect-src/media-src. Await Derrick's authorized apply; continue source and narrow change-set preparation. Backend2 alone owns API code; A QA passed and API m3yN remains unchanged.
 
 Reuse frozen09a8/7c85/image4a, existing S3 conditional state/admission and Batch/Scheduler. Next: finish those three code fixes, rerun affected source/build checks once, then review/apply the narrow existing-cloud update and run the approved owned production flow. Do not repeat the paid benchmark or add another ledger/poller.
 
@@ -16,7 +16,7 @@ The old completed native goal has a human hold; do not override it. C4 directed 
 
 ## Stable API contract
 
-Async `createRecordingCloudRuntime({settings, env=process.env, clients?, now?})` from src/recording-cloud-runtime.js returns `{recordings, handleEvent}`. API calls only when RECORDINGS_BUCKET is set. The returned controller is the existing service controller with private store/media, enqueueFinalization and previewAnalysis wired. The same instance handles trusted AWS Batch terminal events before HTTP routing. No public billing callback or client price/time fields.
+Async `createRecordingCloudRuntime({settings, env=process.env, clients?, now?})` from src/recording-cloud-runtime.js returns `{recordings, handleEvent, settings}`. The settings wrapper preserves original methods and advertises the fixed profile through the existing admin settings route; it adds no HTTP endpoint. API calls only when RECORDINGS_BUCKET is set. The returned controller is the existing service controller with private store/media, enqueueFinalization and previewAnalysis wired. The same instance handles trusted AWS Batch terminal events before HTTP routing. No public billing callback or client price/time fields.
 
 Trusted env: RECORDINGS_BUCKET (never the existing chart BUCKET), RECORDINGS_ANALYZE_QUEUE_ARN, RECORDINGS_ANALYZE_JOB_DEFINITION_ARN, RECORDINGS_FINALIZE_QUEUE_ARN, RECORDINGS_FINALIZE_JOB_DEFINITION_ARN, RECORDINGS_SCHEDULE_GROUP, RECORDINGS_DEADLINE_ROLE_ARN, RECORDINGS_CLEANUP_ROLE_ARN. RECORDINGS_STATE_PREFIX defaults workout-recording-state/. If an ECS cluster setting is required by the actual SDK, coordinate it before integration. Production capacity is the chosen maximum4GiB aggregate/8MiB chunk/8192chunks per view/3600000ms logical duration through flat settings, not a minimum allowing arbitrary increases. Fixed model settings stay trusted.
 
@@ -43,4 +43,28 @@ The shared node_modules is a symlink to foreign working dependencies. Never inst
 
 Reference the existing root vendor ops/run-recording-cloud-benchmark.mjs and RECORDING-ANALYSIS-RUNBOOK.md as contracts, not production pollers or permission to run another benchmark. The actual bucket CORS is already adequate. Served CSP currently lacks the private recording regional origin in connect-src and media-src; add only that origin while preserving every existing directive. The bucket remains private.
 
-Independent conditional assignment: C19 will hand a definitive normal-base scored-knee payload for review/knee-strike-play/ and one root button. Do not publish its older wrong-base artifact or host audio/charts. That website work is separate from the API/cloud lane.
+Independent website delivery is now live: sealed integration37 proof cf03be0 and scored-knee wrapper8dcb proof1640779. C19 independently passed all46served files and root17/new-button/protected-route checks. Publication Beads6begy/nc07l await their scoped receipt bookkeeping; no owner47 or original knee-driver/human acceptance is claimed.
+
+## Debugging record — stale capacity messages,21:28ET
+
+**Observed failure.** The worker reported “Applying your authoritative MAX clarification now” after the fixed profile had already been agreed. It changed the factory back to smaller-value behavior. The normal suite then reported160pass/1fail; a foreign composition test also requested GET /v1/settings and received400, “no route for GET /v1/settings”.
+
+**Expected behavior.** Use the fixed production profile above and the existing /v1/admin/settings route. The domain's generic settings remain separate. Complete the three identified integration requirements without adding an endpoint.
+
+**Execution path.** Parent sent a smaller-value suggestion while the worker was busy. Parent later froze the fixed profile, and the API test owner aligned its test. Ordinary child messages are queued as later turns, not live steering. The old suggestion was delivered later and caused a reverse patch while the API test was already fixed.
+
+**Root cause.** Stale queued instructions, not another runtime capacity defect, caused the oscillation. The incorrect test route is a second concrete test error. The worker's own timestamped reports and the changed source/test expectations show both causes.
+
+**Alternatives.** Missing SDK dependencies were resolved by the owned island and actual build. Wrong service selection is contradicted by the reviewed47service inputs and OPTIONS204. Neither explains a nonexistent HTTP route or the worker explicitly reapplying an older instruction.
+
+**Previous attempts.** Repeated messages changed the interpretation faster than the queued worker could consume them. Matching whichever test was last visible treated the symptom rather than freezing the source contract.
+
+**Unknowns.** The interrupted turn may have committed the obsolete change; inspect current owned diff/history rather than resetting shared work. The three integration fixes still need their post-change checks.
+
+**Minimal reproduction.** Queue a smaller-setting instruction, then a fixed-setting instruction while a child is busy; let the older instruction execute after the foreign test owner has already aligned to the final contract.
+
+**Verification.** Read this current decision first. Verify the real factory always advertises/freezes the selected four values, the actual admin settings route agrees, abandoned uploads schedule expiry, and provider resources match before billing. Run the affected tests and actual combined build after the coherent patch.
+
+**Corrective action.** Stop the obsolete current turn, continue with the SAME worker and this checkpoint as the authority, and ignore older queued capacity suggestions. Preserve all foreign API edits. No new research, auditor or framework is needed.
+
+Problem: conflicting queued instructions and wrong test route. Root cause: asynchronous instruction staleness. Evidence: worker reports, source reversal and400route error. Failed approach: changing the contract per test failure. Fix: one pinned current decision plus the same bounded integration patch. Remaining uncertainty: post-fix source/build and genuine production acceptance.

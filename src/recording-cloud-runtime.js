@@ -35,7 +35,7 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
   const scheduler = clients.scheduler ?? new SchedulerClient(config);
   const store = createS3WorkoutRecordingStore({ bucket: env.RECORDINGS_BUCKET, client: s3, prefix: env.RECORDINGS_STATE_PREFIX ?? 'workout-recording-state/' });
   const media = createS3WorkoutRecordingMedia({ bucket: env.RECORDINGS_BUCKET, client: s3, signer: clients.signer, now });
-  const capacitySettings = { async all() {
+  const capacitySettings = { ...settings, async all() {
     const values = { ...(await settings?.all?.() ?? {}) };
     // v1 production uses the approved whole-playlist profile, advertised through
     // flat settings and frozen per session. The domain supports generic smaller
@@ -55,9 +55,13 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
   }
   function ownJob(job, ids) {
     const expected = submitInput(ids, job.jobName);
+    const container = job.container, analyze = ids.kind === 'analyze';
+    const cpu = container?.resourceRequirements?.find(value => value.type === 'VCPU')?.value ?? container?.vcpus;
+    const memory = container?.resourceRequirements?.find(value => value.type === 'MEMORY')?.value ?? container?.memory;
     return job.jobQueue === expected.jobQueue && job.jobDefinition === expected.jobDefinition &&
       Object.entries(expected.tags).every(([key, value]) => job.tags?.[key] === value) &&
-      JSON.stringify(job.container?.command) === JSON.stringify(expected.containerOverrides.command) && job.retryStrategy?.attempts === 1;
+      Number(cpu) === (analyze ? 2 : 1) && Number(memory) === (analyze ? 4096 : 2048) &&
+      JSON.stringify(container?.command) === JSON.stringify(expected.containerOverrides.command) && job.retryStrategy?.attempts === 1;
   }
   async function armDeadline(jobId, acceptedAt) {
     try {
@@ -79,11 +83,21 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
   }
   async function cleanupDue(athleteId) {
     const state = await store.read(athleteId);
-    if (!state.cleanup.length) return;
-    const due = Math.max(now() + 1000, Math.min(...state.cleanup.map(key => {
+    const earliest = now() + 1000;
+    const times = state.cleanup.map(key => {
       const timing = state.cleanupTiming?.[key];
-      return Math.max(timing?.retryAfter ?? 0, timing?.putExpiresAt ?? 0, now() + 1000);
-    })));
+      return Math.max(timing?.retryAfter ?? 0, timing?.putExpiresAt ?? 0, earliest);
+    });
+    // Abandoned uploads produce no terminal/user event. Arm their persisted expiry
+    // even before any cleanup intent exists. Sweep discards them, then retains and
+    // reschedules any chunk whose issued PUT capability can still arrive late.
+    for (const session of Object.values(state.sessions)) {
+      if (!session.deleted && !session.replaced && !session.committed && Number.isSafeInteger(session.expiresAt)) {
+        times.push(Math.max(earliest, session.expiresAt + 1000));
+      }
+    }
+    if (!times.length) return;
+    const due = Math.min(...times);
     const job = manifest('cleanup', { athleteId });
     const name = `ab-rec-clean-${hash([athleteId, due]).slice(0, 40)}`;
     const input = submitInput(job, name);
@@ -188,6 +202,7 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
       if (!match) return { handled: true, held: 'missing_trusted_timing' };
       const reply = await ecs.send(new DescribeTasksCommand({ cluster: `${match[1]}cluster/${match[2]}`, tasks: [taskArn] }));
       const task = reply.tasks?.find(value => value.taskArn === taskArn);
+      if ((task?.cpu !== undefined && Number(task.cpu) !== 2048) || (task?.memory !== undefined && Number(task.memory) !== 4096)) return { handled: true, held: 'unexpected_resources' };
       const start = task?.pullStartedAt instanceof Date ? task.pullStartedAt.getTime() : NaN;
       const stop = task?.stoppedAt instanceof Date ? task.stoppedAt.getTime() : NaN;
       if (task?.lastStatus !== 'STOPPED' || !Number.isFinite(start) || !Number.isFinite(stop) || stop < start || job.attempts?.length > 1) return { handled: true, held: 'missing_trusted_timing' };
@@ -216,5 +231,5 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
     await drain();
     return { handled: true };
   }
-  return { recordings, handleEvent };
+  return { recordings, handleEvent, settings: capacitySettings };
 }
