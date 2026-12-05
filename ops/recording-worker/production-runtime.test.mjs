@@ -79,7 +79,8 @@ test('Batch mutations retain exact revision resources and required job tags', ()
   assert.deepEqual(statement('RecordingTerminate').Condition, { StringEquals: { 'aws:ResourceTag/project': 'aerobeat' } });
   assert.equal(statement('RecordingTerminate').Resource, arn('batch', 'job/*'));
   // Wildcard resource is needed only by the resource-unscopable read action.
-  assert.deepEqual(statements().filter(s => s.Resource === '*').map(s => s.Action), ['batch:DescribeJobs']);
+  assert.deepEqual(statements().filter(s => s.Resource === '*').map(s => s.Action), [['batch:DescribeJobs', 'batch:ListJobs']]);
+  assert.ok(statements().every(s => !/DescribeComputeEnvironments|DescribeClusters/.test(JSON.stringify(s.Action))));
   assert.ok(statements().every(s => !JSON.stringify(s.Action).includes('*')));
 });
 

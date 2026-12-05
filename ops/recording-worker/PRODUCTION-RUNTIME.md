@@ -60,13 +60,21 @@ No new Lambda, role, queue, ledger, alarm, budget or poller is introduced.
   must not be reduced to job/* only. TerminateJob requires ResourceTag/project.
   The runtime must supply project and immutable appropriate cost_scope tags; only
   trusted server code can select the fixed queue/definition pair. No role overrides.
-- Provider reads: Batch DescribeJobs requires Resource `*` because it does not
-  support resource-level IAM authorization. This is the only Resource `*` grant
-  and is read-only. Runtime must validate returned project tags, queue, definition,
-  manifest and actual terminal/task facts before acting. ECS DescribeTasks is
-  limited to task/<actual-cluster>/* with exact `ecs:cluster` condition. The actual
-  runtime derives cleanup from retained S3 state, not worker stdout, so it needs no
-  log access. No ECS mutation, logs, ListJobs, cluster discovery or unsupported
+- Provider reads: Batch DescribeJobs and ListJobs require Resource `*` because
+  neither supports resource-level IAM authorization. ListJobs also has no queue
+  IAM condition; do not invent one. See the AWS Batch service authorization
+  reference: https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsbatch.html .
+  This is the only Resource `*` grant and is read-only. ListJobs is necessary for
+  one bounded recovery read when SubmitJob may have accepted a job but lost its
+  response/job ID: exact JOB_NAME nonce and own configured queue, then DescribeJobs
+  validates matching project tags, queue, definition, manifest and provider facts.
+  A known matching accepted job gets a deadline and termination; its reservation
+  remains held until trusted completion. Never resubmit uncertainty or turn this
+  read into a generic poller/loop. Runtime validates scope in code because IAM
+  cannot restrict this ListJobs read to a queue. ECS DescribeTasks is limited to
+  task/<actual-cluster>/* with exact `ecs:cluster` condition. The actual runtime
+  derives cleanup from retained S3 state, not worker stdout, so it needs no log
+  access. No ECS mutation, logs, compute-environment/cluster discovery or unsupported
   speculative read resource is granted.
 - Scheduler Create/Get/Delete/UpdateSchedule is restricted to the existing group
   `aerobeat-recording-analysis`. PassRole is only the existing deadline/cleanup
@@ -209,5 +217,11 @@ Source result, December4:9/9 tests passed with the synthetic current-template
 fixture and9/9 passed against the offline root source render (image4a,
 3900s/3600000ms/600s, synthetic contact). Both module syntax checks and
 `git diff --check` passed. The optional reference file was removed after testing.
+After adding the necessary bounded uncertain-submit ListJobs read,9/9 fixture
+checks and9/9 checks against the parent's privately captured current live template
+also passed. Offline rendering with the actual parent-supplied cluster preserved
+all15 existing resources and every other template field, adding only the three
+named logical resources. Rendered template/env remain private mode0600 scratch,
+never staged. No captured recipient or other private template content was printed.
 This does not prove live stack schema acceptance, effective IAM, event delivery,
 Lambda integration, actual billing, cleanup scheduling, or browser CSP behavior.

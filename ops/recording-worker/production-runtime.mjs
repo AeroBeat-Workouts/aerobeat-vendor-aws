@@ -77,8 +77,10 @@ export function renderRuntime(template, outputs, ecsClusterArn) {
           allow('RecordingTerminate', 'batch:TerminateJob', arn('batch', 'job/*'), {
             StringEquals: { 'aws:ResourceTag/project': 'aerobeat' },
           }),
-          // DescribeJobs has no resource-level IAM support. Runtime validates returned facts.
-          allow('RecordingJobFacts', 'batch:DescribeJobs', '*'),
+          // Neither read supports resource-level IAM authorization. ListJobs is
+          // one exact-name/own-queue recovery read after an uncertain SubmitJob,
+          // never a generic poller or permission to resubmit. Validate actual facts.
+          allow('RecordingJobFacts', ['batch:DescribeJobs', 'batch:ListJobs'], '*'),
           allow('RecordingTaskFacts', 'ecs:DescribeTasks',
             arn('ecs', `task/${ecsClusterArn.slice(clusterPrefix.length)}/*`), {
               ArnEquals: { 'ecs:cluster': ecsClusterArn },
