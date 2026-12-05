@@ -2,9 +2,17 @@
 
 Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. Current API m3yN remains under A QA; this lane must not mutate that code or race its deployment.
 
-## Decision and next check
+## Current decision and next check — December4,21:28ET
 
-Reuse frozen09a8/7c85/image4a, existing S3 conditional state and analysis dispatcher, existing Batch stack and fixed Scheduler roles. Missing behavior is the production connection between the API's recording controller, accepted provider jobs and durable terminal/cleanup/billing handling. Do not invent another ledger, worker, poller or recording implementation. Next check: the actual factory plus real domain/store fixtures must execute finalize→admit→trusted completion and preserve video when analysis is refused; then exercise the approved owned production flow after combined source/runtime review.
+The production profile is FIXED at4GiB aggregate,8MiB chunks,8192chunks/view and3600000ms. This supersedes the older queued suggestion to preserve smaller settings. Do not change that contract or its tests again. Keep the original settings methods and expose the same fixed flat values through factory.settings; no new settings endpoint.
+
+Source1e2224a builds and passes160checks, but is NOT deployment-ready until three existing requirements are fixed: schedule abandoned uncommitted-session expiry even with an empty cleanup list; verify actual provider CPU/memory before fixed-rate billing; return the shared settings wrapper for API composition. The same runtime coder owns this small follow-up. Earlier queued capacity messages are obsolete. No new worker or review chain is needed.
+
+Operations0c84f60 passed9checks against the captured live template and preserves all15existing resources with only three additions. No AWS configuration has changed. The first CSP write failed client-side validation because the service returned empty optional header blocks; no request was applied. Reconcile that round-trip shape and the actual document-policy attachments before retrying. Backend2 alone owns API code deployment; A QA has passed and API m3yN remains unchanged.
+
+Reuse frozen09a8/7c85/image4a, existing S3 conditional state/admission and Batch/Scheduler. Next: finish those three code fixes, rerun affected source/build checks once, then review/apply the narrow existing-cloud update and run the approved owned production flow. Do not repeat the paid benchmark or add another ledger/poller.
+
+The old completed native goal has a human hold; do not override it. C4 directed this new approved lane to continue through Beads, this plan and taskwatch schedule20.
 
 ## Stable API contract
 
@@ -14,8 +22,8 @@ Trusted env: RECORDINGS_BUCKET (never the existing chart BUCKET), RECORDINGS_ANA
 
 ## Work and ownership
 
-1. Runtime coder t4gxg: src/recording-cloud-runtime.js, src/recording-cloud-runtime.test.js and required Batch/ECS/Scheduler SDK dependencies/lock only. Reuse existing service factories and S3 media/store. Preserve split finalize/analyze, global-one, unknown-submit retention, provider billing, deletion and late-PUT cleanup. Use actual provider job metadata for context where practical rather than a new receipt layer. All provider mutations use one submission attempt; duplicate events/HTTP must not duplicate models or charges.
-2. Operations coder2qo29: new ops/recording-worker production runtime helper/docs/tests only. Reuse actual417-corrected stack and image. Prepare narrow API-role policy, Batch terminal event invocation and necessary existing CSP delta. Existing bucket CORS already supports www/apex and GET/PUT; do not change it without an observed missing requirement. Source/render only; parent retains actual AWS writes and rollback review.
+1. Runtime coder t4gxg (54166bb2-7abf-445d-bf7f-ca0afcbc5b39, launch verified running): src/recording-cloud-runtime.js, test/recording-cloud-runtime.test.js and required Batch/ECS/Scheduler SDK dependencies/lock only. Reuse existing service factories and S3 media/store. Preserve split finalize/analyze, global-one, unknown-submit retention, provider billing, deletion and late-PUT cleanup. Use actual provider job metadata for context where practical rather than a new receipt layer. All provider mutations use one submission attempt; duplicate events/HTTP must not duplicate models or charges.
+2. Operations coder2qo29 (4c6a6a27-1a8d-4a85-bfb3-26ffef983f93, launch verified running): new ops/recording-worker production runtime helper/docs/tests only. Reuse actual417-corrected stack and image. Prepare narrow API-role policy, Batch terminal event invocation and necessary existing CSP delta. Existing bucket CORS already supports www/apex and GET/PUT; do not change it without an observed missing requirement. Source/render only; parent retains actual AWS writes and rollback review.
 3. Parent: review the two diffs and existing checks once; coordinate exact env/factory with Backend2. Deploy narrow role/event/config/CSP changes with previous values retained. Backend2 alone deploys combined API code after A QA and runtime readiness. No broad deploy.sh, agent-boundary/principal change or competing Lambda update.
 4. Genuine production check: one approved owned private finalize/analysis/cleanup/trusted-billing flow, with model denial preserving save/replace/play/delete and charged history. No repeat60minute benchmark. Form owner handles its two installed UI rows. Close lane only when its required source and production boundary results pass, then document and hand off.
 
