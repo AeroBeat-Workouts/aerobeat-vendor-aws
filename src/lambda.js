@@ -24,6 +24,8 @@ import { createAchievements } from "../../aerobeat-bsgen-service/src/domain/achi
 import { createLibraryUploadProvider } from "../../aerobeat-bsgen-service/src/providers/library-upload.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createGhosts } from "../../aerobeat-bsgen-service/src/domain/ghosts.js";
+import { createWorkoutRecordings } from "../../aerobeat-bsgen-service/src/domain/workout-recordings.js";
+import { createS3WorkoutRecordingStore, createS3WorkoutRecordingMedia } from "./workout-recording-storage.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
 import { createNotify } from "../../aerobeat-bsgen-service/src/domain/notify.js";
 import { createSesEmail } from "./ses-email.js";
@@ -130,6 +132,21 @@ async function init() {
   const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
   const graph = meta.social ? createFriendGraph({ social: meta.social, settings: meta.settings }) : undefined;
   const ghosts = meta.social ? createGhosts({ social: meta.social, blobs: stores.blobs, files: captures, graph }) : undefined;
+  // Private recording metadata and media share the worker's existing S3 namespace.
+  // Flat settings override playable creation defaults; the domain freezes limits
+  // per session and keeps exactly three retained slots across Lambda cold starts.
+  const recordingS3 = new S3Client(env.AWS_ENDPOINT_URL_S3 ? { forcePathStyle: true } : {});
+  const recordingStore = createS3WorkoutRecordingStore({ bucket: String(env.BUCKET), client: recordingS3,
+    prefix: env.AEROBEAT_RECORDING_STATE_PREFIX ?? "workout-recording-state/" });
+  const recordingMedia = createS3WorkoutRecordingMedia({ bucket: String(env.BUCKET), client: recordingS3 });
+  const recordings = createWorkoutRecordings({ store: recordingStore, media: recordingMedia,
+    settings: { all: async () => ({ "recordings.maxSessionBytes": 4 * 1024 ** 3,
+      "recordings.maxChunkBytes": 8 * 1024 ** 2, "recordings.maxChunks": 8192,
+      "recordings.maxDurationMs": 3_600_000, ...await meta.settings.all() }) },
+    // Runtime owner supplies durable cheap-job dispatch. Never fall back to
+    // request-time assembly, and never gate saved video on model admission.
+    enqueueFinalization: async () => { throw Object.assign(new Error("Recording finalization dispatch is not configured"), { code: "compute_unavailable" }); },
+  });
   // Charted maps for the offline mirror; cached per Lambda instance for an hour.
   let catalogCache = { at: 0, rows: /** @type {any[]} */ ([]) };
   const catalogMaps = async () => {
@@ -166,7 +183,7 @@ async function init() {
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
-  const api = createApi({ ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ recordings, ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
   const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };

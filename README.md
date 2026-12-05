@@ -50,14 +50,30 @@ Dynamo acceptance remain with the bsgen Lead; no new infrastructure is required.
 
 ## Workout recording storage (source-only)
 
-`src/workout-recording-storage.js` adds conditional S3 athlete snapshots and private
-worker-side streaming media storage. It is not exported by the package index or
-wired into Lambda. No CPU consumer, queue or cloud runtime is launched. Production
-composition and whole-playlist capacity remain runtime-owner work. The actual
-one-shot CPU analysis CLI and container checks are documented in
-`ops/recording-worker/README.md`; they do not configure a production consumer.
-See `docs/workout-recording-storage.md` for the exact interface, CAS-safe callback
-requirements, awaited deletion and late chunk cleanup after signed PUT expiry.
+Lambda now composes the existing `src/workout-recording-storage.js` conditional S3
+athlete snapshots, private media adapter and service recording controller. It uses
+`BUCKET` and the worker's optional `AEROBEAT_RECORDING_STATE_PREFIX`. Recording limits
+come from flat settings: creation defaults are 4 GiB aggregate bytes, 8 MiB per chunk,
+8192 chunks per view and 60 minutes logical duration. Existing settings override these
+defaults; each session freezes its limits. The domain retains three private slots,
+keeps old playback during replacement uploads, and removes recordings on account
+erasure, not on a Friends-only reset. Playback grants expire after five minutes.
+
+This is source integration, not deployed recording acceptance. Durable finalization,
+cleanup scheduling and analysis dispatch remain the runtime owner's connection;
+without configured finalization dispatch the API returns an unavailable error, never
+assembles video inside Lambda. Model admission must not gate video publication or
+playback. No CPU consumer, queue or cloud runtime is launched by these adapters.
+The one-shot CPU CLI and container checks are documented in
+`ops/recording-worker/README.md`. See `docs/workout-recording-storage.md` for the
+storage interface, conditional-write callback requirements, awaited deletion and
+late chunk cleanup after signed PUT expiry.
+
+`test/recordings-composition.test.js` exercises the actual Lambda handler and its
+API/controller composition with signed synthetic identities and fake SDK transports.
+Run it with the reviewed service and Cognito inputs selected at module resolution,
+alongside `test/identity-erasure.test.js`. These offline checks are not installed S3,
+Cognito, worker dispatch or billing proof.
 
 ## Friends ghosts (source/local build, not deployed)
 
