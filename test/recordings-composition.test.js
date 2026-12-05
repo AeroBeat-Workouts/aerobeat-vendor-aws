@@ -35,18 +35,71 @@ function token(sub) {
   const input = `${header}.${claims}`;
   return `${input}.${createSign('RSA-SHA256').update(input).sign(privateKey).toString('base64url')}`;
 }
+const PROJECT = '__private_recording_analysis_compute__';
+const RUNTIME_ENV = {
+  RECORDINGS_BUCKET: 'synthetic-recordings',
+  RECORDINGS_ANALYZE_QUEUE_ARN: 'arn:aws:batch:us-east-1:000000000000:job-queue/recording-analysis',
+  RECORDINGS_ANALYZE_JOB_DEFINITION_ARN: 'arn:aws:batch:us-east-1:000000000000:job-definition/recording-analysis:1',
+  RECORDINGS_FINALIZE_QUEUE_ARN: 'arn:aws:batch:us-east-1:000000000000:job-queue/recording-finalize',
+  RECORDINGS_FINALIZE_JOB_DEFINITION_ARN: 'arn:aws:batch:us-east-1:000000000000:job-definition/recording-finalize:1',
+  RECORDINGS_SCHEDULE_GROUP: 'synthetic-recording-cleanup',
+  RECORDINGS_DEADLINE_ROLE_ARN: 'arn:aws:iam::000000000000:role/recording-deadline',
+  RECORDINGS_CLEANUP_ROLE_ARN: 'arn:aws:iam::000000000000:role/recording-cleanup',
+};
 let serial = 0;
-async function fixture(fn, configuration = {}) {
+async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'recording-lambda-'));
   const env = { ...process.env }, oldFetch = globalThis.fetch;
   const oldS3 = S3Client.prototype.send, oldCognito = CognitoIdentityProviderClient.prototype.send;
   const items = new Map(), objects = new Map(), commands = [], users = new Set();
   const globalKey = `__recordingCompositionStores${serial++}`;
   let hooks, lookups = 0;
+  const restoreCloud = [], submissions = [], schedules = [], providerJobs = new Map(), tasks = new Map();
+  const cloudCommands = [];
   try {
+    // Real SDK classes and runtime factory; only SDK send transports are replaced.
+    // Missing SDK dependencies are a real setup failure, never a fake module/skip.
+    const { BatchClient } = await import('@aws-sdk/client-batch');
+    const { ECSClient } = await import('@aws-sdk/client-ecs');
+    const { SchedulerClient } = await import('@aws-sdk/client-scheduler');
+    for (const [Client, send] of [
+      [BatchClient, async command => {
+        cloudCommands.push(command);
+        const x = command.input;
+        switch (command.constructor.name) {
+          case 'SubmitJobCommand': {
+            const jobId = `synthetic-job-${submissions.length + 1}`;
+            submissions.push({ ...structuredClone(x), jobId });
+            providerJobs.set(jobId, { ...structuredClone(x), jobId, status: 'SUBMITTED',
+              container: { command: structuredClone(x.containerOverrides.command) } });
+            return { jobId, jobName: x.jobName };
+          }
+          case 'DescribeJobsCommand': return { jobs: x.jobs.map(id => providerJobs.get(id)).filter(Boolean).map(j => structuredClone(j)) };
+          case 'TerminateJobCommand': return {};
+          default: throw Error(`Unexpected Batch transport operation ${command.constructor.name}`);
+        }
+      }],
+      [ECSClient, async command => {
+        cloudCommands.push(command);
+        assert.equal(command.constructor.name, 'DescribeTasksCommand');
+        return { tasks: command.input.tasks.map(id => tasks.get(id)).filter(Boolean).map(t => structuredClone(t)) };
+      }],
+      [SchedulerClient, async command => {
+        cloudCommands.push(command);
+        assert.equal(command.constructor.name, 'CreateScheduleCommand');
+        schedules.push(structuredClone(command.input));
+        return { ScheduleArn: 'arn:aws:scheduler:us-east-1:000000000000:schedule/synthetic' };
+      }],
+    ]) {
+      const original = Client.prototype.send;
+      restoreCloud.push(() => { Client.prototype.send = original; });
+      Client.prototype.send = send;
+    }
+    for (const key of Object.keys(process.env)) if (key.startsWith('RECORDINGS_')) delete process.env[key];
+    if (cloud) Object.assign(process.env, RUNTIME_ENV);
     // No credential/provider chain or network is permitted in this fixture.
     for (const key of ['ADMIN_SECRET_ARN', 'STRIPE_SECRET_ARN', 'SESSION_SECRET_ARN', 'WORKER_LAUNCH_TEMPLATE']) delete process.env[key];
-    Object.assign(process.env, { BUCKET: 'synthetic-recordings', USER_POOL_ID: POOL,
+    Object.assign(process.env, { BUCKET: 'synthetic-charts', USER_POOL_ID: POOL,
       USER_POOL_CLIENT_ID: CLIENT, AWS_REGION: 'us-east-1', AWS_ACCESS_KEY_ID: 'synthetic',
       AWS_SECRET_ACCESS_KEY: 'synthetic-not-a-live-key', AWS_EC2_METADATA_DISABLED: 'true', ADMIN_TOKEN: 'synthetic-admin' });
     globalThis.fetch = async url => {
@@ -62,7 +115,10 @@ async function fixture(fn, configuration = {}) {
     };
     S3Client.prototype.send = async function(command) {
       const x = command.input; commands.push(command);
-      assert.equal(x.Bucket, 'synthetic-recordings');
+      const key = x.Key ?? x.Prefix ?? '';
+      const privateRecording = key.startsWith('workout-recording-state/') || key.startsWith('workout-recordings/');
+      assert.equal(x.Bucket, privateRecording ? RUNTIME_ENV.RECORDINGS_BUCKET : 'synthetic-charts',
+        privateRecording ? 'all recording state/media must use private recording bucket, never chart bucket' : 'non-recording blobs remain in chart bucket');
       switch (command.constructor.name) {
         case 'GetObjectCommand': {
           const entry = objects.get(x.Key);
@@ -107,7 +163,7 @@ async function fixture(fn, configuration = {}) {
     const social = createLocalSocialStore({ root }), settings = createLocalSettingsStore({ root });
     await settings.set(configuration);
     const stores = { athletes, social, settings, playlistStore: createLocalPlaylistStore({ root }),
-      blobs: createS3BlobStore({ bucket: 'synthetic-recordings' }) };
+      blobs: createS3BlobStore({ bucket: 'synthetic-charts' }) };
     globalThis[globalKey] = stores;
     const lambdaUrl = new URL('../src/lambda.js', import.meta.url);
     const storeModule = `data:text/javascript,${encodeURIComponent(`export async function createAwsStores() { return globalThis[${JSON.stringify(globalKey)}]; }`)}`;
@@ -144,10 +200,27 @@ async function fixture(fn, configuration = {}) {
     const workerStore = createS3WorkoutRecordingStore({ bucket: 'synthetic-recordings', client: workerClient });
     const workerMedia = createS3WorkoutRecordingMedia({ bucket: 'synthetic-recordings', client: workerClient });
     const worker = () => createWorkoutRecordingProcessor({ store: workerStore, media: workerMedia });
+    if (exhaustedBudget) {
+      // Explicit synthetic PRIOR ledger fixture, not generated billing or a mocked
+      // budget decision. Real admission/preview must read and preserve this state.
+      await workerStore.transact(PROJECT, state => {
+        state.analysisAdmission = { months: { [new Date().toISOString().slice(0, 7)]: { charged: 10000000, reserved: 0 } }, jobs: {}, active: null, overrun: false };
+      });
+    }
+    async function terminal(jobId, status = 'SUCCEEDED') {
+      const job = providerJobs.get(jobId); assert.ok(job, 'provider knows submitted job');
+      job.status = status;
+      // Deliberately invalid HTTP JSON: private provider handling must precede HTTP.
+      return handler({ source: 'aws.batch', 'detail-type': 'Batch Job State Change', detail: { jobId, status },
+        rawPath: '/v1/workout-recordings', requestContext: { http: { method: 'POST' } },
+        headers: { 'content-type': 'application/json' }, body: 'not HTTP JSON' });
+    }
     await fn({ call, ok, account, athletes, social, settings, objects, commands, users, root,
-      worker, workerStore, workerClient, lookups: () => lookups,
+      worker, workerStore, workerClient, submissions, schedules, providerJobs, tasks, cloudCommands, terminal,
+      event: event => handler(event), lookups: () => lookups,
       async coldStart() { handler = await loadLambda(); } });
   } finally {
+    for (const restore of restoreCloud.reverse()) restore();
     hooks?.deregister(); delete globalThis[globalKey]; globalThis.fetch = oldFetch;
     S3Client.prototype.send = oldS3; CognitoIdentityProviderClient.prototype.send = oldCognito;
     for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
@@ -157,6 +230,16 @@ async function fixture(fn, configuration = {}) {
 }
 
 suite('recordings through actual Lambda composition (source-only)');
+test('absent runtime configuration leaves recording API503 without inventing a fallback controller', () => fixture(async h => {
+  const { jwt } = await h.account('unconfigured');
+  const before = h.commands.length;
+  const response = await h.call('GET', BASE, undefined, jwt);
+  assert.equal(response.status, 503);
+  assert.equal(response.body.code, 'compute_unavailable');
+  assert.equal(h.commands.length, before);
+  assert.equal(h.submissions.length, 0);
+  assert.deepEqual(await h.event({ source: 'aws.batch', 'detail-type': 'Batch Job State Change', detail: { jobId: 'unknown', status: 'SUCCEEDED' } }), { handled: false });
+}, {}, { cloud: false }));
 test('signed identity, current tier, age and ownership guard the actual composed routes', () => fixture(async h => {
   const owner = await h.account('owner'), other = await h.account('other');
   const noAge = await h.account('no-age', 'paid', null), child = await h.account('child', 'paid', 'under13');
@@ -224,7 +307,7 @@ test('flat production capacity reaches create/start and signed chunk admission',
   assert.equal((await h.call('POST', `${devicePath(id, camera.deviceId)}/chunks`, { index: 8192, byteSize: 1, elapsedMs: 0, mimeType: 'video/webm' }, jwt)).status, 400);
 }));
 
-test('unconfigured dispatch preserves manifests; manual real worker saves three slots, durable replacement, playback, delete and under-13 erasure', () => fixture(async h => {
+test('actual runtime SDK enqueue and monthly denial preserve manual-worker saves, three slots, replacement, playback, delete and under-13 erasure', () => fixture(async h => {
   const owner = await h.account('saved-owner'), other = await h.account('saved-other');
   const videoPath = join(h.root, 'synthetic-silent.webm');
   await promisify(execFile)('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x48:r=10',
@@ -238,6 +321,13 @@ test('unconfigured dispatch preserves manifests; manual real worker saves three 
     const start = await h.ok('POST', `${sessionPath(id)}/start`, { requestId: `start-${index}`, deviceId: player.deviceId,
       fullPlaylist: true, playlistId: 'synthetic-playlist', queue: [{ songKey: 'synthetic:one' }] }, owner.jwt);
     assert.equal(start.replacesId, index === 3 ? saved[0].id : null);
+    for (const response of [setup, start]) {
+      assert.equal(response.analysis.reason, 'monthly_compute_budget');
+      assert.equal(response.analysis.status, 'unavailable');
+      assert.equal(response.analysis.message, 'Analysis is paused this month.');
+      assert.ok(response.analysis.nextMonthAtMs > Date.now());
+      for (const field of ['charged', 'reserved', 'rate', 'providerId']) assert.equal(Object.hasOwn(response.analysis, field), false, 'budget warning contains no private ledger fields');
+    }
     const chunks = [];
     const split = Math.ceil(bytes.length / 2);
     for (let part = 0; part < 2; part++) {
@@ -254,19 +344,37 @@ test('unconfigured dispatch preserves manifests; manual real worker saves three 
       actualEndMs: start.startAtMs + 1000, elapsedMs: 1000, clockUncertaintyMs: 20, pauses: [] };
     const job = { athleteId: owner.id, sessionId: id, deviceId: front.deviceId, kind: 'finalize' };
     const before = h.commands.length;
+    const beforeSubmit = h.submissions.length;
     for (let retry = 0; retry < 2; retry++) {
-      const result = await h.call('POST', `${devicePath(id, front.deviceId)}/finalize`, manifest, owner.jwt);
-      assert.equal(result.status, 503, 'missing production consumer must not run inline assembly');
-      assert.equal(result.body.code, 'compute_unavailable');
+      const result = await h.ok('POST', `${devicePath(id, front.deviceId)}/finalize`, manifest, owner.jwt);
+      assert.equal(result.cameraCount, 0, 'Batch acceptance is not video finalization');
     }
+    assert.equal(h.submissions.length, beforeSubmit + 1, 'real runtime submits finalizer once despite duplicate manifest');
+    const submitted = h.submissions.at(-1);
+    assert.equal(submitted.jobQueue, RUNTIME_ENV.RECORDINGS_FINALIZE_QUEUE_ARN);
+    assert.deepEqual(submitted.parameters, { kind: 'finalize', athleteId: owner.id, sessionId: id, deviceId: front.deviceId });
+    assert.equal(submitted.retryStrategy.attempts, 1);
     assert.ok(h.commands.slice(before).every(c => c.input.Key.startsWith('workout-recording-state/')), 'request path never reads chunks or uploads assembled video');
     const pending = (await h.workerStore.read(owner.id)).sessions[id].devices[front.deviceId];
-    assert.deepEqual(pending.pendingFinalization.body, manifest, 'exact retryable manifest is durable despite dispatch503');
+    assert.deepEqual(pending.pendingFinalization.body, manifest, 'exact worker manifest is durable before successful enqueue acknowledgement');
+    assert.equal(pending.cloudFinalization.id, submitted.jobId);
     assert.equal(pending.finalized, undefined);
     assert.deepEqual((await h.ok('GET', BASE, undefined, owner.jwt)).slots.map(s => s.id), saved.map(s => s.id), 'old slots survive pending replacement');
     if (index === 3) assert.equal((await h.call('GET', `${BASE}/${saved[0].id}/playback?view=front`, undefined, owner.jwt)).status, 200, 'oldest video remains available before replacement finalization');
     assert.equal((await h.worker().process(job)).processed, true, 'separate actual processor assembles silent media with ffprobe');
     assert.equal((await h.worker().process(job)).processed, false, 'identifier replay does not process twice');
+    assert.deepEqual(await h.terminal(submitted.jobId), { handled: true }, 'real Lambda forwards authoritative Batch event before malformed HTTP body is parsed');
+    assert.deepEqual(await h.terminal(submitted.jobId), { handled: true }, 'terminal delivery is replay-safe');
+    assert.equal(h.submissions.length, beforeSubmit + 1, 'monthly-denied analysis never submits while cheap save succeeds');
+    const feedback = await h.ok('GET', `${BASE}/${id}`, undefined, owner.jwt);
+    assert.equal(feedback.analysis.reason, 'monthly_compute_budget');
+    assert.equal(feedback.analysis.message, 'Analysis is paused this month.');
+    assert.ok(h.schedules.some(s => s.Name.startsWith('ab-rec-clean-')), 'actual runtime schedules durable late-PUT cleanup');
+    const cleanup = h.schedules.filter(s => s.Name.startsWith('ab-rec-clean-')).at(-1);
+    assert.equal(cleanup.Target.RoleArn, RUNTIME_ENV.RECORDINGS_CLEANUP_ROLE_ARN);
+    assert.equal(cleanup.Target.Arn, 'arn:aws:scheduler:::aws-sdk:batch:submitJob');
+    assert.equal(cleanup.ActionAfterCompletion, 'DELETE');
+    assert.deepEqual(JSON.parse(cleanup.Target.Input).Parameters, { kind: 'cleanup', athleteId: owner.id });
     saved.push({ id, key: pending.videoKey }); if (saved.length > 3) {
       const replaced = saved.shift();
       assert.equal((await h.call('GET', `${BASE}/${replaced.id}/playback?view=front`, undefined, owner.jwt)).status, 404);
@@ -312,15 +420,83 @@ test('unconfigured dispatch preserves manifests; manual real worker saves three 
     ['POST', `${BASE}/sessions`, { requestId: 'erased-recreate' }], ['PUT', '/v1/me/age', { month: 1, year: 1990 }],
   ]) assert.equal((await h.call(method, path, body, owner.jwt)).status, 401, 'same original unexpired JWT is rejected after saved-recording erasure');
   assert.equal(h.commands.length, beforeReplay, 'erased-user JWT replays never touch recording S3');
+  const ledger = (await h.workerStore.read(PROJECT)).analysisAdmission;
+  assert.equal(ledger.months[new Date().toISOString().slice(0, 7)].charged, 10000000, 'prior charged history is preserved, never replaced with synthetic settlement');
+  assert.equal(ledger.months[new Date().toISOString().slice(0, 7)].reserved, 0);
+  assert.deepEqual(ledger.jobs, {}, 'monthly denial creates no model reservation');
+}, {}, { exhaustedBudget: true }));
+
+test('real provider event admits analysis once and missing trusted ECS timing keeps the reservation held', () => fixture(async h => {
+  const { jwt, id: athleteId } = await h.account('provider-events');
+  const videoPath = join(h.root, 'provider-silent.webm');
+  await promisify(execFile)('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=green:s=64x48:r=10',
+    '-t', '1', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-an', videoPath], { timeout: 30000 });
+  const bytes = await readFile(videoPath);
+  const setup = await h.ok('POST', `${BASE}/sessions`, { requestId: 'provider-save' }, jwt), sessionId = setup.sessionId;
+  const camera = await h.ok('POST', `${sessionPath(sessionId)}/devices`, { role: 'front', kind: 'player', ready: true, consentVersion: 1 }, jwt);
+  const deviceId = camera.deviceId;
+  const started = await h.ok('POST', `${sessionPath(sessionId)}/start`, { requestId: 'provider-start', deviceId,
+    fullPlaylist: true, playlistId: 'synthetic-playlist', queue: [{ songKey: 'synthetic:one' }] }, jwt);
+  const chunk = await h.ok('POST', `${devicePath(sessionId, deviceId)}/chunks`, { index: 0, byteSize: bytes.length, elapsedMs: 0, mimeType: 'video/webm' }, jwt);
+  await h.workerClient.send(new PutObjectCommand({ Bucket: 'synthetic-recordings', Key: decodeURIComponent(new URL(chunk.uploadUrl).pathname.slice(1)), Body: bytes }));
+  await h.ok('POST', `${sessionPath(sessionId)}/end`, { requestId: 'provider-end', deviceId, reason: 'complete', elapsedMs: 1000 }, jwt);
+  await h.ok('POST', `${devicePath(sessionId, deviceId)}/finalize`, { chunks: [{ index: 0, objectRef: chunk.objectRef, byteSize: bytes.length, elapsedMs: 0 }],
+    mimeType: 'video/webm', actualStartMs: started.startAtMs, actualEndMs: started.startAtMs + 1000, elapsedMs: 1000, clockUncertaintyMs: 20, pauses: [] }, jwt);
+  const finalize = h.submissions.at(-1);
+  assert.equal(finalize.parameters.kind, 'finalize');
+  assert.deepEqual(await h.event({ source: 'aws.batch', 'detail-type': 'Batch Job State Change', detail: { jobId: finalize.jobId, status: 'SUCCEEDED' } }), { handled: false }, 'untrusted event cannot promote nonterminal authoritative provider job');
+  await h.worker().process({ athleteId, sessionId, deviceId, kind: 'finalize' }); // Explicit manual cheap worker; NO model execution.
+  const authoritative = h.providerJobs.get(finalize.jobId), originalQueue = authoritative.jobQueue;
+  authoritative.jobQueue = 'foreign-queue';
+  assert.deepEqual(await h.terminal(finalize.jobId), { handled: false }, 'foreign authoritative queue cannot enter dispatcher');
+  authoritative.jobQueue = originalQueue;
+  assert.deepEqual(await h.terminal(finalize.jobId), { handled: true });
+  const analyze = h.submissions.at(-1);
+  assert.equal(h.submissions.length, 2);
+  assert.equal(analyze.parameters.kind, 'analyze');
+  assert.equal(analyze.jobQueue, RUNTIME_ENV.RECORDINGS_ANALYZE_QUEUE_ARN);
+  assert.deepEqual(analyze.parameters, { kind: 'analyze', athleteId, sessionId, deviceId });
+  assert.equal((await h.ok('GET', `${BASE}/${sessionId}`, undefined, jwt)).analysis.status, 'queued');
+  const deadline = h.schedules.find(s => s.Name === `ab-rec-deadline-${analyze.jobId}`);
+  assert.equal(deadline.Target.RoleArn, RUNTIME_ENV.RECORDINGS_DEADLINE_ROLE_ARN);
+  assert.equal(deadline.Target.Arn, 'arn:aws:scheduler:::aws-sdk:batch:terminateJob');
+  assert.deepEqual(JSON.parse(deadline.Target.Input), { JobId: analyze.jobId, Reason: 'Recording end-to-end deadline' });
+  const before = structuredClone((await h.workerStore.read(PROJECT)).analysisAdmission);
+  assert.ok(before.active); assert.equal(Object.keys(before.jobs).length, 1);
+  assert.equal(before.months[new Date().toISOString().slice(0, 7)].reserved, 28 * 7200);
+  assert.deepEqual(await h.terminal(analyze.jobId), { handled: true, held: 'missing_trusted_timing' });
+  const taskArn = 'arn:aws:ecs:us-east-1:000000000000:task/synthetic-recordings/task-one';
+  h.providerJobs.get(analyze.jobId).container.taskArn = taskArn;
+  h.tasks.set(taskArn, { taskArn, lastStatus: 'STOPPED' }); // Deliberately NO provider timing, never manufacture a bill.
+  assert.deepEqual(await h.terminal(analyze.jobId), { handled: true, held: 'missing_trusted_timing' });
+  const describe = h.cloudCommands.find(c => c.constructor.name === 'DescribeTasksCommand');
+  assert.equal(describe.input.cluster, 'arn:aws:ecs:us-east-1:000000000000:cluster/synthetic-recordings');
+  assert.deepEqual((await h.workerStore.read(PROJECT)).analysisAdmission, before, 'terminal status alone never settles missing provider billing time');
+  await h.terminal(finalize.jobId);
+  assert.equal(h.submissions.length, 2, 'replayed provider events never resubmit an admitted job');
+  const next = await h.ok('POST', `${BASE}/sessions`, { requestId: 'busy-but-saving' }, jwt);
+  assert.equal(next.analysis.reason, 'analysis_busy', 'global active reservation remains advisory to saving');
+  await h.ok('GET', `${BASE}/${sessionId}/playback?view=front`, undefined, jwt);
 }));
 
-test('stored capacity overrides survive composition and freeze at create', () => fixture(async h => {
-  const { jwt } = await h.account('configured');
+// Production fixes the approved capacity and budget. Stored settings still reach
+// the actual runtime, but cannot replace its trusted capacity limits.
+test('locked runtime capacity cannot be overridden by stored settings and remains frozen per session', () => fixture(async h => {
+  const { jwt, id: athleteId } = await h.account('configured');
+  const expected = { maxSessionBytes: 4 * 1024 ** 3, maxChunkBytes: 8 * 1024 ** 2, maxChunks: 8192, maxDurationMs: 3600000 };
   const setup = await h.ok('POST', `${BASE}/sessions`, { requestId: 'configured' }, jwt);
-  for (const [key, value] of Object.entries({ maxSessionBytes: 777777777, maxChunkBytes: 123456, maxChunks: 333, maxDurationMs: 1800000 })) assert.equal(setup.limits[key], value);
-  await h.settings.set({ 'recordings.maxSessionBytes': 999999999 });
+  for (const [key, value] of Object.entries(expected)) assert.equal(setup.limits[key], value, 'stored settings cannot lower locked runtime capacity');
+  await h.settings.set({ 'recordings.maxSessionBytes': 8 * 1024 ** 3, 'recordings.maxChunkBytes': 16 * 1024 ** 2,
+    'recordings.maxChunks': 16384, 'recordings.maxDurationMs': 7200000 });
   const player = await h.ok('POST', `${sessionPath(setup.sessionId)}/devices`, { role: 'front', kind: 'player', ready: true, consentVersion: 1 }, jwt);
   const started = await h.ok('POST', `${sessionPath(setup.sessionId)}/start`, { requestId: 'configured-start', deviceId: player.deviceId, fullPlaylist: true, playlistId: 'synthetic-playlist', queue: [{ songKey: 'synthetic:one' }] }, jwt);
-  assert.equal(started.limits.maxSessionBytes, 777777777, 'session retains accepted effective capacity');
-  assert.equal((await h.ok('GET', BASE, undefined, jwt)).limits.maxSessionBytes, 999999999, 'new operations see current override');
+  const listed = await h.ok('GET', BASE, undefined, jwt);
+  await h.coldStart();
+  await h.ok('GET', BASE, undefined, jwt);
+  const persisted = (await h.workerStore.read(athleteId)).sessions[setup.sessionId];
+  for (const [key, value] of Object.entries(expected)) {
+    assert.equal(started.limits[key], value, 'existing session remains fixed after settings change');
+    assert.equal(listed.limits[key], value, 'stored settings cannot raise locked runtime capacity');
+    assert.equal(persisted.limits[key], value, 'accepted limits persist across Lambda cold init');
+  }
 }, { 'recordings.maxSessionBytes': 777777777, 'recordings.maxChunkBytes': 123456, 'recordings.maxChunks': 333, 'recordings.maxDurationMs': 1800000 }));

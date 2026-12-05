@@ -50,21 +50,32 @@ Dynamo acceptance remain with the bsgen Lead; no new infrastructure is required.
 
 ## Workout recording storage (source-only)
 
-Lambda now composes the existing `src/workout-recording-storage.js` conditional S3
-athlete snapshots, private media adapter and service recording controller. It uses
-`BUCKET` and the worker's optional `AEROBEAT_RECORDING_STATE_PREFIX`. Recording limits
-come from flat settings: creation defaults are 4 GiB aggregate bytes, 8 MiB per chunk,
-8192 chunks per view and 60 minutes logical duration. Existing settings override these
-defaults; each session freezes its limits. The domain retains three private slots,
-keeps old playback during replacement uploads, and removes recordings on account
-erasure, not on a Friends-only reset. Playback grants expire after five minutes.
+When `RECORDINGS_BUCKET` is configured, Lambda calls
+`createRecordingCloudRuntime({settings,env})` from `src/recording-cloud-runtime.js`.
+That factory supplies the existing private S3 store/media, recording controller,
+finalization dispatch, analysis admission and cleanup scheduling. It uses the private
+recording bucket, never the chart `BUCKET`. `RECORDINGS_STATE_PREFIX` defaults to
+`workout-recording-state/`; media stays under `workout-recordings/`. Existing global
+analysis history remains in that same store, not a new ledger.
 
-This is source integration, not deployed recording acceptance. Durable finalization,
-cleanup scheduling and analysis dispatch remain the runtime owner's connection;
-without configured finalization dispatch the API returns an unavailable error, never
-assembles video inside Lambda. Model admission must not gate video publication or
-playback. No CPU consumer, queue or cloud runtime is launched by these adapters.
-The one-shot CPU CLI and container checks are documented in
+The factory receives real flat settings but enforces approved capacity: 4 GiB
+aggregate bytes, 8 MiB per chunk, 8192 chunks per view and 60 minutes logical duration.
+Each session freezes its limits. The domain retains three private slots, keeps old
+playback during replacement uploads, and removes recordings on account erasure,
+not on a Friends-only reset. Playback grants expire after five minutes.
+
+Configuration also requires `RECORDINGS_ANALYZE_QUEUE_ARN`,
+`RECORDINGS_ANALYZE_JOB_DEFINITION_ARN`, `RECORDINGS_FINALIZE_QUEUE_ARN`,
+`RECORDINGS_FINALIZE_JOB_DEFINITION_ARN`, `RECORDINGS_SCHEDULE_GROUP`,
+`RECORDINGS_DEADLINE_ROLE_ARN` and `RECORDINGS_CLEANUP_ROLE_ARN`. Lambda passes trusted
+environment unchanged. Without `RECORDINGS_BUCKET`, recording routes retain their
+unconfigured behavior. Private `aws.batch` events go to the runtime before HTTP
+routing; no athlete-facing billing route exists. Finalization and cleanup are outside
+the analysis-only budget, so paused analysis cannot block video publication or playback.
+Video is never assembled inside the HTTP request.
+
+This is source integration, not deployed recording acceptance. The one-shot CPU CLI
+and container checks are documented in
 `ops/recording-worker/README.md`. See `docs/workout-recording-storage.md` for the
 storage interface, conditional-write callback requirements, awaited deletion and
 late chunk cleanup after signed PUT expiry.

@@ -9,7 +9,8 @@
 // to the admin token (Secrets Manager, read once per cold start) is the admin principal.
 //
 // Environment: BUCKET, TABLE_PREFIX, ADMIN_SECRET_ARN, STABLE_VERSION, STABLE_WEIGHTS,
-// CONVERTER_VERSION, CONVERTER_PROFILE.
+// CONVERTER_VERSION, CONVERTER_PROFILE. Optional RECORDINGS_* runtime settings:
+// see README for the private bucket, job definitions and Scheduler roles.
 
 import { gzipSync } from "node:zlib";
 import { fetchSongInfo } from "./song-info.js";
@@ -24,8 +25,7 @@ import { createAchievements } from "../../aerobeat-bsgen-service/src/domain/achi
 import { createLibraryUploadProvider } from "../../aerobeat-bsgen-service/src/providers/library-upload.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createGhosts } from "../../aerobeat-bsgen-service/src/domain/ghosts.js";
-import { createWorkoutRecordings } from "../../aerobeat-bsgen-service/src/domain/workout-recordings.js";
-import { createS3WorkoutRecordingStore, createS3WorkoutRecordingMedia } from "./workout-recording-storage.js";
+import { createRecordingCloudRuntime } from "./recording-cloud-runtime.js";
 import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
 import { createNotify } from "../../aerobeat-bsgen-service/src/domain/notify.js";
 import { createSesEmail } from "./ses-email.js";
@@ -43,7 +43,7 @@ import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/provid
 const env = process.env;
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 
-/** @type {Promise<{api: ReturnType<typeof createApi>, nightly: () => Promise<unknown>}> | null} */
+/** @type {Promise<{api: ReturnType<typeof createApi>, nightly: () => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
 let ready = null;
 
 async function init() {
@@ -132,21 +132,13 @@ async function init() {
   const friends = meta.social ? createFriends({ social: meta.social, removeAccount }) : undefined;
   const graph = meta.social ? createFriendGraph({ social: meta.social, settings: meta.settings }) : undefined;
   const ghosts = meta.social ? createGhosts({ social: meta.social, blobs: stores.blobs, files: captures, graph }) : undefined;
-  // Private recording metadata and media share the worker's existing S3 namespace.
-  // Flat settings override playable creation defaults; the domain freezes limits
-  // per session and keeps exactly three retained slots across Lambda cold starts.
-  const recordingS3 = new S3Client(env.AWS_ENDPOINT_URL_S3 ? { forcePathStyle: true } : {});
-  const recordingStore = createS3WorkoutRecordingStore({ bucket: String(env.BUCKET), client: recordingS3,
-    prefix: env.AEROBEAT_RECORDING_STATE_PREFIX ?? "workout-recording-state/" });
-  const recordingMedia = createS3WorkoutRecordingMedia({ bucket: String(env.BUCKET), client: recordingS3 });
-  const recordings = createWorkoutRecordings({ store: recordingStore, media: recordingMedia,
-    settings: { all: async () => ({ "recordings.maxSessionBytes": 4 * 1024 ** 3,
-      "recordings.maxChunkBytes": 8 * 1024 ** 2, "recordings.maxChunks": 8192,
-      "recordings.maxDurationMs": 3_600_000, ...await meta.settings.all() }) },
-    // Runtime owner supplies durable cheap-job dispatch. Never fall back to
-    // request-time assembly, and never gate saved video on model admission.
-    enqueueFinalization: async () => { throw Object.assign(new Error("Recording finalization dispatch is not configured"), { code: "compute_unavailable" }); },
-  });
+  // Runtime composition owns the private bucket, fixed production capacity,
+  // durable dispatch/cleanup and analysis-only admission. Never use chart BUCKET
+  // for recording media, or fall back to request-time assembly.
+  const recordingRuntime = env.RECORDINGS_BUCKET
+    ? await createRecordingCloudRuntime({ settings: meta.settings, env })
+    : undefined;
+  const recordings = recordingRuntime?.recordings;
   // Charted maps for the offline mirror; cached per Lambda instance for an hour.
   let catalogCache = { at: 0, rows: /** @type {any[]} */ ([]) };
   const catalogMaps = async () => {
@@ -186,15 +178,18 @@ async function init() {
   const api = createApi({ recordings, ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
   const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
-  return { api, nightly };
+  return { api, nightly, recordingRuntime };
 }
 
 /** @param {any} event */
 export async function handler(event) {
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
-  if (event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
+  if (event.source !== "aws.batch" && event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
-  const { api, nightly } = await ready;
+  const { api, nightly, recordingRuntime } = await ready;
+  // Private EventBridge events are verified/reconciled by the runtime, never
+  // interpreted as athlete HTTP requests or exposed as a billing route.
+  if (event.source === "aws.batch") return recordingRuntime ? recordingRuntime.handleEvent(event) : { handled: false };
   if (event.job === "nightly") { const r = await nightly(); console.log(JSON.stringify({ nightly: r })); return r; }
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
   const type = String(event.headers?.["content-type"] ?? "");
