@@ -72,6 +72,16 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
         throw e;
       }
     },
+    /** Key-only enumeration for account export/removal; no private-body downloads. @param {string} p */
+    async listKeys(p) {
+      const out = []; let token;
+      do {
+        const page = await c.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: k(p), ContinuationToken: token }));
+        for (const obj of page.Contents ?? []) if (obj.Key?.startsWith(k(p))) out.push({ key: obj.Key.slice(prefix.length), bytes: obj.Size ?? 0 });
+        token = page.NextContinuationToken;
+      } while (token);
+      return out;
+    },
     /** @param {string} p */
     async list(p) {
       /** @type {{key: string, bytes: number, sha256: string}[]} */
@@ -433,6 +443,10 @@ export function createDynamoUsageStore({ table, doc, now = Date.now }) {
       const r = await row(subject);
       return { coldToday: r.cold, youtubeThisHour: r.youtube.length };
     },
+    /** @param {string} subject */
+    async export(subject) { const r = (await doc.send(new GetCommand({ TableName: table, Key: { subject }, ConsistentRead: true }))).Item; if (!r) return null; const { subject: _s, ...data } = r; return data; },
+    /** @param {string} subject */
+    async remove(subject) { await doc.send(new DeleteCommand({ TableName: table, Key: { subject } })); },
     /** @param {string} subject @param {{cold: number, youtube: number}} cost */
     async charge(subject, cost) {
       const r = await row(subject);
@@ -550,6 +564,15 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
       } while (start);
       return out.map((i) => ({ song: String(i.pk).slice(`pick#${a}#`.length), addedAt: new Date(i.at).toISOString(), via: i.via }));
     },
+    /** Remove picks and every retained daily counter, never settings or playlists. @param {string} a */
+    async remove(a) {
+      let start;
+      do {
+        const r = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "begins_with(pk, :p) OR begins_with(pk, :c)", ExpressionAttributeValues: { ":p": `pick#${a}#`, ":c": `count#${a}#` }, ExclusiveStartKey: start }));
+        for (const i of r.Items ?? []) await doc.send(new DeleteCommand({ TableName: table, Key: { pk: i.pk } }));
+        start = r.LastEvaluatedKey;
+      } while (start);
+    },
     /** @param {string} a */
     async countedToday(a) { return Number((await doc.send(new GetCommand({ TableName: table, Key: { pk: `count#${a}#${day(now())}` }, ConsistentRead: true }))).Item?.n ?? 0); },
   };
@@ -626,6 +649,8 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
     async get(a) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: `rating#${a}` }, ConsistentRead: true }))).Item?.rec ?? null; },
     /** @param {string} a @param {any} rec */
     async put(a, rec) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `rating#${a}`, rec } })); },
+    /** @param {string} a */
+    async remove(a) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `rating#${a}` } })); },
   };
   const kv = {
     /** @param {string} k */
@@ -634,6 +659,18 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
     async put(k, v, ttl) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `kv#${k}`, v, exp: Date.now() + ttl * 1000 } })); },
     /** @param {string} k */
     async del(k) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `kv#${k}` } })); },
+    /** Remove approved device grants without returning their secrets. @param {string} a */
+    async removeAccount(a) {
+      let start;
+      do {
+        const r = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "begins_with(pk, :p) AND v.athleteId = :a", ExpressionAttributeValues: { ":p": "kv#device#", ":a": a }, ExclusiveStartKey: start }));
+        for (const i of r.Items ?? []) {
+          if (i.v?.userCode) await this.del(`usercode#${i.v.userCode}`);
+          await doc.send(new DeleteCommand({ TableName: table, Key: { pk: i.pk } }));
+        }
+        start = r.LastEvaluatedKey;
+      } while (start);
+    },
   };
   return { settings, picks, playlistStore, ratings, kv };
 }
@@ -674,12 +711,26 @@ export function createDynamoSocialStore({ table, doc }) {
     /** @param {string} pk @param {string} sk */
     async del(pk, sk) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk, sk } })); },
     /** @param {string} pk @param {string} prefix */
-    async query(pk, prefix) {
+    async query(pk, prefix, { includeExpired = false } = {}) {
       /** @type {any[]} */ const out = []; let start;
       do {
         const r = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true, // An empty prefix means the whole partition (begins_with refuses "").
           ...(prefix ? { KeyConditionExpression: "pk = :p AND begins_with(sk, :s)", ExpressionAttributeValues: { ":p": pk, ":s": prefix } } : { KeyConditionExpression: "pk = :p", ExpressionAttributeValues: { ":p": pk } }), ExclusiveStartKey: start }));
-        for (const i of r.Items ?? []) if (!i.exp || i.exp * 1000 > Date.now()) out.push({ sk: i.sk, ...i.d, ...(i.exp ? { exp: i.exp } : {}) });
+        for (const i of r.Items ?? []) if (includeExpired || !i.exp || i.exp * 1000 > Date.now()) out.push({ sk: i.sk, ...i.d, ...(i.exp ? { exp: i.exp } : {}) });
+        start = r.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+    /** Historical reset handles and current unique keys owned by this account. @param {string} a */
+    async keysFor(a) {
+      const out = []; let start;
+      do {
+        const r = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "sk = :key", ExpressionAttributeValues: { ":key": "key" }, ExclusiveStartKey: start }));
+        for (const i of r.Items ?? []) {
+          let owned = i.athleteId === a || String(i.pk).startsWith(`moderation-strike#${a}#`);
+          if (String(i.pk).startsWith("moderation-report#")) { const decision = JSON.parse(i.athleteId); owned ||= decision.target === a || decision.reporter === a; }
+          if (owned) out.push(String(i.pk));
+        }
         start = r.LastEvaluatedKey;
       } while (start);
       return out;
@@ -688,11 +739,22 @@ export function createDynamoSocialStore({ table, doc }) {
     async scan(prefix) {
       /** @type {any[]} */ const out = []; let start;
       do {
-        const r = await doc.send(new ScanCommand({ TableName: table, FilterExpression: "begins_with(pk, :p)", ExpressionAttributeValues: { ":p": prefix }, ExclusiveStartKey: start }));
+        const r = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "begins_with(pk, :p)", ExpressionAttributeValues: { ":p": prefix }, ExclusiveStartKey: start }));
         for (const i of r.Items ?? []) out.push({ pk: i.pk, sk: i.sk, ...i.d });
         start = r.LastEvaluatedKey;
       } while (start);
       return out;
+    },
+    /** Clear only account-specific ephemeral rate-limit counters. @param {string} a */
+    async clearCounters(a) {
+      for (const prefix of ["report", "reacts", "smsstart", "smsday", "look", "req"]) {
+        let start;
+        do {
+          const r = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "begins_with(pk, :p) AND sk = :s", ExpressionAttributeValues: { ":p": `${prefix}#${a}#`, ":s": "count" }, ExclusiveStartKey: start }));
+          for (const i of r.Items ?? []) await doc.send(new DeleteCommand({ TableName: table, Key: { pk: i.pk, sk: i.sk } }));
+          start = r.LastEvaluatedKey;
+        } while (start);
+      }
     },
     /** Count within a window (rate limits). @param {string} k @param {number} ttlSec */
     async bump(k, ttlSec) {
@@ -716,10 +778,19 @@ export function createDynamoActivityStore({ table, meta, doc }) {
     async recent(a, since) {
       /** @type {any[]} */ const out = []; let start;
       do {
-        const r = await doc.send(new QueryCommand({ TableName: table, KeyConditionExpression: "athleteId = :a AND sk >= :s", ExpressionAttributeValues: { ":a": a, ":s": since }, ExclusiveStartKey: start }));
+        const r = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true, ...(since ? { KeyConditionExpression: "athleteId = :a AND sk >= :s", ExpressionAttributeValues: { ":a": a, ":s": since } } : { KeyConditionExpression: "athleteId = :a", ExpressionAttributeValues: { ":a": a } }), ExclusiveStartKey: start }));
         out.push(...(r.Items ?? [])); start = r.LastEvaluatedKey;
       } while (start);
       return out;
+    },
+    /** Delete only the account partition, including old events. @param {string} a */
+    async remove(a) {
+      let start;
+      do {
+        const r = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true, KeyConditionExpression: "athleteId = :a", ExpressionAttributeValues: { ":a": a }, ExclusiveStartKey: start }));
+        for (const i of r.Items ?? []) await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: a, sk: i.sk } }));
+        start = r.LastEvaluatedKey;
+      } while (start);
     },
     /** All athletes' events since a time (nightly popularity; a scan is fine at current scale). @param {string} since */
     async since(since) {
