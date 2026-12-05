@@ -15,7 +15,7 @@ const env = { RECORDINGS_BUCKET: 'private-recordings', BUCKET: 'not-the-recordin
   RECORDINGS_FINALIZE_QUEUE_ARN: 'arn:aws:batch:us-east-1:123:job-queue/finalize',
   RECORDINGS_FINALIZE_JOB_DEFINITION_ARN: 'arn:aws:batch:us-east-1:123:job-definition/finalize:1',
   RECORDINGS_SCHEDULE_GROUP: 'recording', RECORDINGS_DEADLINE_ROLE_ARN: 'deadline-role', RECORDINGS_CLEANUP_ROLE_ARN: 'cleanup-role' };
-async function fixture() {
+async function fixture(flatSettings = { 'recordings.maxSessionBytes': 99 * 1024 ** 3, 'recordings.maxChunks': 99999 }) {
   let time = Date.parse('2026-12-04T20:00:00Z'), revision = 0;
   const objects = new Map(), jobs = [], calls = [], schedules = [], tasks = new Map();
   const controls = { unknownSubmit: false, scheduleFailure: false, discoveryVisible: true, casConflicts: 0, conflictPendingOnce: false };
@@ -57,7 +57,7 @@ async function fixture() {
     return { jobId: job.jobId };
   } };
   const runtimeOptions = { env, now: () => time,
-    settings: { all: async () => ({ 'recordings.maxSessionBytes': 99 * 1024 ** 3, 'recordings.maxChunks': 99999 }) },
+    settings: { all: async () => ({ ...flatSettings }) },
     clients: { s3, batch, signer: async (_client, command) => `https://synthetic.invalid/${command.input.Key}`,
       scheduler: { async send(command) { if (controls.scheduleFailure && command.input.Target.Arn.endsWith(':terminateJob')) throw Error('schedule failure'); schedules.push(command.input); return {}; } },
       ecs: { async send(command) { calls.push(command); return { tasks: tasks.has(command.input.tasks[0]) ? [tasks.get(command.input.tasks[0])] : [] }; } } } };
@@ -102,7 +102,25 @@ async function fixture() {
     advance: ms => { time += ms; }, now: () => time };
 }
 
-test('exact capacity, cheap finalize, paired views progress one model at a time and settle once from ECS', async () => {
+test('production maxima default missing/invalid settings, clamp upper bounds and preserve smaller frozen settings', async () => {
+  const maxima = { maxSessionBytes: 4 * 1024 ** 3, maxChunkBytes: 8 * 1024 ** 2, maxChunks: 8192, maxDurationMs: 3600000 };
+  const flat = values => Object.fromEntries(Object.entries(values).map(([key, value]) => [`recordings.${key}`, value]));
+  for (const values of [{}, ...[0, -1, 1.5, '100', null, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(value => flat(Object.fromEntries(Object.keys(maxima).map(key => [key, value])))), flat(Object.fromEntries(Object.entries(maxima).map(([key, value]) => [key, value * 2])))]) {
+    const f = await fixture(values), caps = await f.recordings.limits();
+    for (const [key, maximum] of Object.entries(maxima)) assert.equal(caps[key], maximum, key);
+  }
+  const smaller = { maxSessionBytes: 777777777, maxChunkBytes: 1234567, maxChunks: 2048, maxDurationMs: 900000 };
+  const values = flat(smaller), f = await fixture(values);
+  const created = await f.recordings.create('capacity-owner', 'paid', { requestId: 'smaller' });
+  for (const [key, value] of Object.entries(smaller)) assert.equal(created.limits[key], value);
+  Object.assign(values, flat(maxima));
+  const frozen = (await f.recordings.get('capacity-owner', created.sessionId)).limits;
+  for (const [key, value] of Object.entries(smaller)) assert.equal(frozen[key], value, 'existing session retains its smaller capacity');
+  const current = await f.recordings.limits();
+  for (const [key, value] of Object.entries(maxima)) assert.equal(current[key], value);
+});
+
+test('bounded capacity, cheap finalize, paired views progress one model at a time and settle once from ECS', async () => {
   const f = await fixture(), capture = await f.capture('owner', ['front', 'side']);
   assert.deepEqual(await f.recordings.limits(), { ...(await f.recordings.limits()), maxSessionBytes: 4 * 1024 ** 3, maxChunkBytes: 8 * 1024 ** 2, maxChunks: 8192, maxDurationMs: 3600000 });
   assert.equal(f.jobs.length, 2, 'repeated HTTP finalization does not resubmit');
