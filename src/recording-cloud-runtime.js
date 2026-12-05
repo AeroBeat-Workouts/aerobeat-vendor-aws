@@ -147,12 +147,24 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
       if (d?.cloudFinalization?.name === name) d.cloudFinalization.id = response.jobId;
     });
   }
+  async function removePending(athleteId, sessionId) {
+    const pending = (await store.read(PROJECT)).recordingCloudPending;
+    if (!Object.values(pending ?? {}).some(ids => ids.athleteId === athleteId && (!sessionId || ids.sessionId === sessionId))) return;
+    await store.transact(PROJECT, state => {
+      for (const [key, ids] of Object.entries(state.recordingCloudPending ?? {})) {
+        if (ids.athleteId === athleteId && (!sessionId || ids.sessionId === sessionId)) delete state.recordingCloudPending[key];
+      }
+    });
+  }
   const controller = createWorkoutRecordings({ store, media, settings: capacitySettings, enqueueFinalization, previewAnalysis: dispatcher.preview, now });
   // Existing controller methods may clean media too. Always persist any late-PUT retry,
   // including delete/forget with no model active; no worker stdout/log receipt is needed.
   const recordings = Object.fromEntries(Object.entries(controller).map(([name, fn]) => [name, async (...args) => {
     try { return await fn(...args); }
-    finally { if (name !== 'limits' && typeof args[0] === 'string') await cleanupDue(args[0]); }
+    finally {
+      if (name === 'forget' || name === 'delete') await removePending(args[0], name === 'delete' ? args[1] : undefined);
+      if (name !== 'limits' && typeof args[0] === 'string') await cleanupDue(args[0]);
+    }
   }]));
   async function handleEvent(event) {
     if (event?.source !== 'aws.batch' || event['detail-type'] !== 'Batch Job State Change' ||
@@ -179,12 +191,17 @@ export async function createRecordingCloudRuntime({ settings, env = process.env,
       const stop = task?.stoppedAt instanceof Date ? task.stoppedAt.getTime() : NaN;
       if (task?.lastStatus !== 'STOPPED' || !Number.isFinite(start) || !Number.isFinite(stop) || stop < start || job.attempts?.length > 1) return { handled: true, held: 'missing_trusted_timing' };
       await dispatcher.finish(ids, { billedWallSeconds: Math.max(60, Math.ceil((stop - start) / 1000)) });
-      if (job.status === 'FAILED') await store.transact(ids.athleteId, state => {
-        const session = state.sessions[ids.sessionId], view = session?.devices?.[ids.deviceId];
-        if (!session || session.deleted || session.replaced || !view || view.removed || view.analysisCompleted) return;
-        delete view.analysisProcessingId;
-        view.analysis = { status: 'unavailable', reason: 'analysis_worker_failed', observations: [], pointer: null };
-      });
+      if (job.status === 'FAILED') {
+        const existing = (await store.read(ids.athleteId)).sessions[ids.sessionId];
+        // Financial settlement is independent. Do not even open a write transaction
+        // for absent/erased recording state in response to a late provider event.
+        if (existing && !existing.deleted && !existing.replaced && existing.devices?.[ids.deviceId]) await store.transact(ids.athleteId, state => {
+          const session = state.sessions[ids.sessionId], view = session?.devices?.[ids.deviceId];
+          if (!session || session.deleted || session.replaced || !view || view.removed || view.analysisCompleted) return;
+          delete view.analysisProcessingId;
+          view.analysis = { status: 'unavailable', reason: 'analysis_worker_failed', observations: [], pointer: null };
+        });
+      }
     } else if (kind === 'finalize') {
       const state = await store.read(ids.athleteId), s = state.sessions[ids.sessionId], d = s?.devices?.[ids.deviceId];
       if (!s || s.deleted || s.replaced || !d || d.removed) { await cleanupDue(ids.athleteId); return { handled: true }; }
