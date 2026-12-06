@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { createS3WorkoutRecordingStore, createS3WorkoutRecordingMedia } from '../src/workout-recording-storage.js';
 import { createWorkoutRecordingProcessor } from '../../aerobeat-bsgen-service/src/domain/workout-recording-processor.js';
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
@@ -283,11 +283,24 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
       assert.equal((await worker().process({ athleteId: owner.id, sessionId, deviceId, kind: 'finalize' })).processed, true);
       const key = (await workerStore.read(owner.id)).sessions[sessionId].devices[deviceId].videoKey;
       assert.deepEqual(objects.get(key)?.bytes, bytes, 'actual processor published private video before account deletion');
-      return { sessionId, key, chunkKey };
+      return { sessionId, deviceId, key, chunkKey, bytes };
+    }
+    async function downloadRecording(downloadUrl) {
+      // Consume the actual presigner output through the existing SDK transport.
+      // This is offline object retrieval, not live S3 signature/permission proof.
+      const url = new URL(downloadUrl);
+      assert.equal(url.protocol, 'https:');
+      assert.equal(url.hostname, `${RUNTIME_ENV.RECORDINGS_BUCKET}.s3.us-east-1.amazonaws.com`);
+      assert.equal(url.searchParams.get('X-Amz-Expires'), '300');
+      assert.ok(url.searchParams.get('X-Amz-Signature'));
+      const result = await workerClient.send(new GetObjectCommand({ Bucket: RUNTIME_ENV.RECORDINGS_BUCKET,
+        Key: decodeURIComponent(url.pathname.slice(1)) }));
+      const parts = []; for await (const part of result.Body) parts.push(Buffer.from(part));
+      return Buffer.concat(parts);
     }
     await fn({ call, ok, account, athletes, social, settings, objects, commands, users, root,
       worker, workerStore, workerClient, submissions, schedules, providerJobs, tasks, cloudCommands, terminal,
-      saveRecording, deletionEvents, failRecordingStateWrites: value => { failRecordingStateWrites = value; },
+      saveRecording, downloadRecording, deletionEvents, failRecordingStateWrites: value => { failRecordingStateWrites = value; },
       event: event => handler(event), lookups: () => lookups,
       async coldStart() { handler = await loadLambda(); } });
   } finally {
@@ -398,6 +411,79 @@ test('recording cleanup persistence failure prevents DELETE /v1/me finalization 
   assert.equal((await h.ok('DELETE', '/v1/me', undefined, owner.jwt)).deleted, true);
   assert.equal(h.objects.has(key), false);
   assert.equal(h.users.has('self-delete-retry'), false);
+}, {}, { exhaustedBudget: true }));
+
+test('account export downloads own finalized video and unfinished chunks with analysis; deletion preserves B and the cost ledger', () => fixture(async h => {
+  const a = await h.account('export-a'), b = await h.account('export-b');
+  const savedA = await h.saveRecording(a), savedB = await h.saveRecording(b);
+  // Trusted persisted synthetic measurements exercise export, not model inference.
+  const analysis = { status: 'ready', observations: [{ metric: 'knee-flexion', value: 41, unit: 'degrees' }], pointer: null };
+  await h.workerStore.transact(a.id, state => {
+    state.sessions[savedA.sessionId].devices[savedA.deviceId].analysis = analysis;
+  });
+  async function unfinished(owner) {
+    const { sessionId } = await h.ok('POST', `${BASE}/sessions`, { requestId: 'unfinished-export' }, owner.jwt);
+    const { deviceId } = await h.ok('POST', `${sessionPath(sessionId)}/devices`,
+      { role: 'front', kind: 'player', ready: true, consentVersion: 1 }, owner.jwt);
+    await h.ok('POST', `${sessionPath(sessionId)}/start`, { requestId: 'unfinished-start', deviceId,
+      fullPlaylist: true, playlistId: 'synthetic-playlist', queue: [{ songKey: 'synthetic:one' }] }, owner.jwt);
+    const bytes = Buffer.from(`synthetic unfinished private camera bytes for ${owner.id}`);
+    const declared = await h.ok('POST', `${devicePath(sessionId, deviceId)}/chunks`,
+      { index: 0, byteSize: bytes.length, elapsedMs: 0, mimeType: 'video/webm' }, owner.jwt);
+    const key = decodeURIComponent(new URL(declared.uploadUrl).pathname.slice(1));
+    await h.workerClient.send(new PutObjectCommand({ Bucket: RUNTIME_ENV.RECORDINGS_BUCKET, Key: key, Body: bytes }));
+    // Metadata without an uploaded object must not yield a broken download grant.
+    const absent = await h.ok('POST', `${devicePath(sessionId, deviceId)}/chunks`,
+      { index: 1, byteSize: 8, elapsedMs: 100, mimeType: 'video/webm' }, owner.jwt);
+    return { sessionId, deviceId, key, bytes, absentKey: decodeURIComponent(new URL(absent.uploadUrl).pathname.slice(1)) };
+  }
+  const sourceA = await unfinished(a), sourceB = await unfinished(b);
+  const snapshotKeyA = `workout-recording-state/${createHash('sha256').update(a.id).digest('hex')}.json`;
+  const rawSnapshotA = () => JSON.parse(h.objects.get(snapshotKeyA).bytes.toString('utf8'));
+  assert.deepEqual(rawSnapshotA().sessions[savedA.sessionId].devices[savedA.deviceId].analysis, analysis,
+    'derived personal analysis exists in actual persisted S3 snapshot JSON before export');
+  const ledger = structuredClone(await h.workerStore.read(PROJECT));
+  const bState = structuredClone(await h.workerStore.read(b.id));
+  const beforeExport = h.commands.length;
+  const exported = await h.call('GET', '/v1/me/data', undefined, a.jwt);
+  assert.equal(exported.status, 200);
+  assert.equal(exported.headers['cache-control'], 'private, no-store');
+  const data = exported.body;
+  assert.deepEqual(data.recordings.sessions.map(s => s.id).sort(), [savedA.sessionId, sourceA.sessionId].sort());
+  const savedMetadata = data.recordings.sessions.find(s => s.id === savedA.sessionId);
+  assert.deepEqual(savedMetadata.devices[savedA.deviceId].analysis, analysis, 'personal derived analysis is in the actual account export');
+  const ownFiles = data.files.filter(f => f.kind.startsWith('recording-'));
+  assert.deepEqual(ownFiles.map(f => f.key).sort(), [savedA.key, sourceA.key].sort(), 'only physically present owned recording objects receive downloads');
+  for (const [recording, kind] of [[savedA, 'recording-video'], [sourceA, 'recording-chunk']]) {
+    const file = ownFiles.find(f => f.key === recording.key);
+    assert.equal(file.kind, kind); assert.equal(file.sessionId, recording.sessionId); assert.equal(file.deviceId, recording.deviceId);
+    assert.equal(file.expiresIn, 300);
+    assert.ok(file.expiresAt > Date.now() && file.expiresAt <= Date.now() + 300000);
+    assert.deepEqual(await h.downloadRecording(file.downloadUrl), recording.bytes, 'actual exported URL selects byte-identical private S3 object');
+  }
+  assert.equal(h.objects.has(savedA.chunkKey), false, 'finalizer has already removed original finalized source chunk');
+  assert.ok(!ownFiles.some(f => [savedA.chunkKey, sourceA.absentKey, savedB.key, sourceB.key].includes(f.key)));
+  assert.ok(h.commands.slice(beforeExport).some(c => c.constructor.name === 'HeadObjectCommand'), 'actual adapter checks object existence');
+  assert.ok(!JSON.stringify(data).includes(b.id), 'A export does not expose B account/session data');
+  assert.ok(!JSON.stringify(data).includes(PROJECT), 'project compute ledger is not personal export');
+  const bExport = await h.ok('GET', '/v1/me/data', undefined, b.jwt);
+  assert.deepEqual(bExport.files.filter(f => f.kind.startsWith('recording-')).map(f => f.key).sort(), [savedB.key, sourceB.key].sort());
+
+  const deleted = await h.ok('DELETE', '/v1/me', undefined, a.jwt);
+  assert.equal(deleted.deleted, true);
+  for (const file of ownFiles) {
+    assert.equal(h.objects.has(file.key), false);
+    await assert.rejects(h.downloadRecording(file.downloadUrl), { name: 'NoSuchKey' }, 'old unversioned grant cannot retrieve removed current object');
+  }
+  const erased = await h.workerStore.read(a.id);
+  assert.deepEqual(erased.slots, []);
+  assert.ok(Object.values(erased.sessions).every(s => s.deleted && Object.keys(s.devices).length === 0), 'raw participant metadata and derived analysis are erased');
+  assert.ok(!JSON.stringify(rawSnapshotA()).includes('knee-flexion'), 'actual persisted snapshot JSON no longer contains personal analysis after forget');
+  for (const path of ['/v1/me', '/v1/me/data', BASE]) assert.equal((await h.call('GET', path, undefined, a.jwt)).status, 401);
+  assert.deepEqual(await h.workerStore.read(b.id), bState, 'B private session/analysis state remains unchanged');
+  for (const recording of [savedB, sourceB]) assert.deepEqual(h.objects.get(recording.key)?.bytes, recording.bytes);
+  assert.equal((await h.call('GET', '/v1/me/data', undefined, b.jwt)).status, 200);
+  assert.deepEqual(await h.workerStore.read(PROJECT), ledger, 'account export/removal preserves exact charged compute history');
 }, {}, { exhaustedBudget: true }));
 
 test('flat production capacity reaches create/start and signed chunk admission', () => fixture(async h => {
