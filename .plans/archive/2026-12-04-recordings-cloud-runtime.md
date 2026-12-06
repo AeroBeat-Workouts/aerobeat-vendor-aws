@@ -1,8 +1,18 @@
 # Production recording cloud runtime
 
-Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. The historical A QA is source evidence. The current continuation is CFN-only as specified below; API source/env writes remain Backend2-owned and held for the new account-data merge.
+Status: COMPLETE. C4 explicitly accepted Form's installed qa0915 library pass and ordered0okon closed December6 09:46. The production runtime, earlier14 installed API checks, CFN/CSP and required recording-library behavior are complete. Separate repeat-End P1 f0hw.24.13 remains OPEN and unexplained; a successful pass is not its repair. Historical scope: C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. The historical A QA is source evidence. The current continuation is CFN-only as specified below; API source/env writes remain Backend2-owned and held for the new account-data merge.
 
-## Current decision and next check — December6,01:23ET
+## Final installed result — December6,09:46ET
+
+C4 accepted `.form-recording-host/.tmp/qa0915-slots-results/results.json`: level installed, status passed, run recording-form-1796566511519-d0ca39c77edc, slots-only, actual API CodeSha1wSV+I93nXOQa+LTsABuei9mYlo+GSRDAC1/buu4ECg= /revision30840e79-9fb4-4b2c-a645-7c6989f7745f, assembly83b3bcc0. The case completed11 checks and four native workouts: three private slots; pending fourth leaves the oldest readable until finalization; durable fourth replacement; native Library owner Delete followed by playback404; actual silent private save/playback and foreign404. Every observed End POST returned200. These are feature checks, not merely account cleanup.
+
+All24 owned jobs succeeded. Both genuine test accounts were erased, original JWTs401 without rebootstrap, media/aliases absent and GLOBAL history preserved; cleanup errors[]. Original FIRSTfinal/cleanup and independent unit/PID/port absence were retained. No new benchmark or physical-camera/form-accuracy/medical/golden claim. Analysis was not required in this slots-only case; the previously accepted genuine analysis row remains separate. No new analysis completion is inferred.
+
+0okon is closed per C4. Follow-up f0hw.24.13 remains open: earlier native End intermittently failed and its cause is unknown. The successful pass included passive boundary reads that may perturb timing; it does not retroactively fix or explain those failures. No product repair, additional case, public activation, model/API/CFN/CSP run, reset or polling is authorized here. Backend2 remains sole API env/ZIP writer. Preserve all original failure evidence and goal717's human hold.
+
+Final result was read and reconciled from retained evidence, without rerunning the case or copying private actor/media data into Git. Completed cloud plan is archived; the owner/C4 receives closure. Parent zsccl and other owners' ledger state are not mutated by this closure.
+
+## Historical no-poll wait — December6,01:23ET
 
 Keep0okon OPEN. C4 explicitly directed NO POLLING; Form will report its next qualified result. No parent backend, API, CFN, CSP, browser or model action is needed.
 
