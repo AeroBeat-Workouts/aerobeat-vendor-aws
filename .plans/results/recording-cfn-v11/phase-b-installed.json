@@ -1,0 +1,74 @@
+{
+  "scope": "Phase B: explicitly authorized execution of the exact parent-reviewed three-add change set",
+  "account": "843645575621",
+  "region": "us-east-1",
+  "profile": "aerobeat",
+  "changeSetId": "arn:aws:cloudformation:us-east-1:843645575621:changeSet/recording-runtime-v11-1796522849807/619028b8-0d80-4f27-ae25-23d1e983ef48",
+  "stackId": "arn:aws:cloudformation:us-east-1:843645575621:stack/aerobeat-recording-analysis/86325850-efed-11f1-8027-0affc7fd3875",
+  "preExecutionGuard": {
+    "sameApprovedChangeSetId": true,
+    "changeSetStatus": "CREATE_COMPLETE",
+    "executionStatus": "AVAILABLE",
+    "exactSameThreeAdds": true,
+    "currentStackRevisionAndOptionsUnchangedFromPhaseA": true,
+    "currentLiveTemplateDeepEqualPhaseABaseline": true
+  },
+  "execution": {
+    "executeChangeSetCalls": 1,
+    "clientRequestToken": "recording-v11-phase-b-619028b8-0d80-4f27-ae25-23d1e983ef48",
+    "awsMaxAttempts": 1,
+    "wait": "native cloudformation stack-update-complete waiter",
+    "stackStatus": "UPDATE_COMPLETE",
+    "stackLastUpdatedTime": "2026-12-06T02:14:38.933000+00:00",
+    "changeSetExecutionStatus": "EXECUTE_COMPLETE",
+    "denialOrRollbackObserved": false
+  },
+  "readback": {
+    "resources": 18,
+    "originalResources": 15,
+    "allOriginalPhysicalResourceIdsAndTypesUnchanged": true,
+    "allOriginalTemplateResourcesDeepEqual": true,
+    "allOtherTemplateFieldsDeepEqual": true,
+    "entireInstalledTemplateDeepEqualReviewedProposal": true,
+    "installedTemplateSemanticSha256": "3f5c0d71c6f3ddc1748d9998833b4c9efe583569db363ed64d57128a3afe4baf",
+    "outputsAndTagsUnchangedFromPhaseA": true,
+    "parametersRoleNotificationAndRollbackOptionsUnchanged": true,
+    "computeEnvironmentIdentityClusterTypeStateStatusResourcesRoleAndTagsUnchanged": true,
+    "additions": [
+      { "logicalResourceId": "RecordingApiRuntimePolicy", "resourceType": "AWS::IAM::Policy", "status": "CREATE_COMPLETE" },
+      { "logicalResourceId": "RecordingBatchTerminalPermission", "resourceType": "AWS::Lambda::Permission", "status": "CREATE_COMPLETE" },
+      { "logicalResourceId": "RecordingBatchTerminalRule", "resourceType": "AWS::Events::Rule", "status": "CREATE_COMPLETE" }
+    ],
+    "apiInlinePolicy": {
+      "roleName": "aerobeat-api",
+      "policyName": "aerobeat-recording-production-runtime",
+      "actualPolicyDocumentDeepEqualReviewedProposal": true
+    },
+    "eventRule": {
+      "name": "aerobeat-recording-analysis-terminal",
+      "arn": "arn:aws:events:us-east-1:843645575621:rule/aerobeat-recording-analysis-terminal",
+      "state": "ENABLED",
+      "actualEventPatternDeepEqualReviewedProposal": true,
+      "targetCount": 1,
+      "targetId": "RecordingApi",
+      "targetArn": "arn:aws:lambda:us-east-1:843645575621:function:aerobeat-api"
+    },
+    "lambdaInvokePermission": {
+      "matchingStatements": 1,
+      "effect": "Allow",
+      "principalService": "events.amazonaws.com",
+      "action": "lambda:InvokeFunction",
+      "resource": "arn:aws:lambda:us-east-1:843645575621:function:aerobeat-api",
+      "sourceAccount": "843645575621",
+      "sourceArn": "arn:aws:events:us-east-1:843645575621:rule/aerobeat-recording-analysis-terminal"
+    }
+  },
+  "sourceChecks": "Phase A existing nine tests passed against the same unchanged source and current live baseline; no source change in Phase B",
+  "noCallsByThisSlice": ["SubmitJob", "Lambda code/env/ZIP update", "CloudFront/CSP update", "managed-policy version or boundary/trust mutation", "Beads ledger write"],
+  "modelOrPaidJobsSubmittedByThisSlice": 0,
+  "apiHold": "Backend2 alone merges recording onto NEW0.1.4 service25edec3/AWSf890967 and owns API env/ZIP/code; old b87 ZIP never authorized",
+  "acceptanceBoundary": "Actual infrastructure installation/readback only; not API recording flow, event delivery, cleanup execution, trusted billing or browser acceptance",
+  "privateRawReadbacks": ".tmp/recording-cfn-v11-2qo29/",
+  "rawTemplateAndPrivateApiEnvironmentNotCommittedOrPrinted": true,
+  "parentOwnsAllLedgerWrites": true
+}
