@@ -7,6 +7,17 @@ up the current Lambda, deploy the pair, then run the existing installed smoke.
 Next check: the real merged build must preserve account export/deletion for
 owned recording bytes as well as the existing recording flows.
 
+At21:25, the first candidate passed474 service checks,11 admission checks and181
+AWS checks, but its account export omitted the separate recording data. That
+observed lvzgo gap is being fixed before deployment; the e5QW candidate is NOT a
+release artifact. Existing installed runner source prep is nowf236bfb and includes
+actual DELETE/v1/me plus original-token replay. No production mutation has run.
+Rollback code881830 bytes hashes exactly to the oldm3yN; full old configuration
+and environment are private0600 files under `.tmp/paired-014-recordings-release`.
+The nine-variable additive request is prepared and preserves all existing values.
+Own stack read confirms UPDATE_COMPLETE;6364 reports all18resources and both
+served CSPs ready. Await the corrected final ZIP and export response contract.
+
 Owner: Backend2 session-e5a42381-4b4d-4ec5-acb8-1ba73ec55cdb.
 Coordinator: session-43415b9f-d800-4133-977e-393b093a76a8.
 Bead: aerobeat-web-assembly-lvzgo. Build worker:5ec70da8.
