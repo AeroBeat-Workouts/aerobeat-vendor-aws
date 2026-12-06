@@ -1,0 +1,168 @@
+{
+    "EvaluationResults": [
+        {
+            "EvalActionName": "iam:CreatePolicyVersion",
+            "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+            "EvalDecision": "explicitDeny",
+            "MatchedStatements": [
+                {
+                    "SourcePolicyId": "PolicyInputList.2",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 1209
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 1395
+                    }
+                }
+            ],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+                    "EvalResourceDecision": "explicitDeny",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.2",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 1209
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 1395
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "EvalActionName": "iam:DeletePolicyVersion",
+            "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+            "EvalDecision": "explicitDeny",
+            "MatchedStatements": [
+                {
+                    "SourcePolicyId": "PolicyInputList.2",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 1209
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 1395
+                    }
+                }
+            ],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+                    "EvalResourceDecision": "explicitDeny",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.2",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 1209
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 1395
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "EvalActionName": "iam:SetDefaultPolicyVersion",
+            "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+            "EvalDecision": "explicitDeny",
+            "MatchedStatements": [
+                {
+                    "SourcePolicyId": "PolicyInputList.2",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 1209
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 1395
+                    }
+                }
+            ],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+                    "EvalResourceDecision": "explicitDeny",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.2",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 1209
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 1395
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "EvalActionName": "iam:DeletePolicy",
+            "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+            "EvalDecision": "explicitDeny",
+            "MatchedStatements": [
+                {
+                    "SourcePolicyId": "PolicyInputList.2",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 1209
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 1395
+                    }
+                }
+            ],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+                    "EvalResourceDecision": "explicitDeny",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.2",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 1209
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 1395
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

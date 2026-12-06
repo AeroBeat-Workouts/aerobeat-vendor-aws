@@ -1,0 +1,355 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": "*",
+            "Resource": "*",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "us-east-1"
+                }
+            }
+        },
+        {
+            "Effect": "Allow",
+            "Action": [
+                "iam:GetRole",
+                "iam:CreateRole",
+                "iam:DeleteRole",
+                "iam:PassRole",
+                "iam:AttachRolePolicy",
+                "iam:DetachRolePolicy",
+                "iam:PutRolePolicy",
+                "iam:DeleteRolePolicy",
+                "iam:GetRolePolicy",
+                "iam:ListRolePolicies",
+                "iam:ListAttachedRolePolicies",
+                "iam:TagRole",
+                "iam:CreateServiceLinkedRole",
+                "iam:CreateInstanceProfile",
+                "iam:DeleteInstanceProfile",
+                "iam:GetInstanceProfile",
+                "iam:AddRoleToInstanceProfile",
+                "iam:RemoveRoleFromInstanceProfile",
+                "iam:CreatePolicy",
+                "iam:DeletePolicy",
+                "iam:GetPolicy",
+                "iam:GetPolicyVersion",
+                "iam:CreatePolicyVersion",
+                "iam:DeletePolicyVersion",
+                "iam:ListPolicyVersions",
+                "cloudfront:*",
+                "route53:*",
+                "acm:*",
+                "sts:GetCallerIdentity",
+                "servicequotas:*",
+                "support:*",
+                "budgets:ViewBudget"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "organizations:*",
+                "account:*",
+                "aws-portal:*",
+                "billing:*",
+                "payments:*",
+                "iam:DeleteRolePermissionsBoundary",
+                "tag:TagResources",
+                "tag:UntagResources",
+                "route53:DeleteHostedZone",
+                "route53:UpdateHostedZoneComment",
+                "route53:ChangeTagsForResource",
+                "route53:*DNSSEC*",
+                "route53:*KeySigningKey*"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Effect": "Deny",
+            "Action": "iam:*",
+            "Resource": [
+                "arn:aws:iam::*:user/*",
+                "arn:aws:iam::*:group/*"
+            ]
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "s3:Delete*",
+                "s3:Put*",
+                "s3:Replicate*",
+                "s3:Restore*",
+                "s3:Abort*",
+                "s3:Bypass*",
+                "s3:Update*"
+            ],
+            "NotResource": "arn:aws:s3:::aerobeat-*"
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "dynamodb:Delete*",
+                "dynamodb:Update*",
+                "dynamodb:Put*",
+                "dynamodb:BatchWrite*",
+                "dynamodb:Restore*",
+                "dynamodb:TagResource",
+                "dynamodb:UntagResource"
+            ],
+            "NotResource": "arn:aws:dynamodb:us-east-1:*:table/aerobeat-*"
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "iam:CreateRole",
+                "iam:DeleteRole",
+                "iam:UpdateRole*",
+                "iam:AttachRolePolicy",
+                "iam:DetachRolePolicy",
+                "iam:PutRolePolicy",
+                "iam:DeleteRolePolicy",
+                "iam:TagRole",
+                "iam:UntagRole",
+                "iam:CreateInstanceProfile",
+                "iam:DeleteInstanceProfile",
+                "iam:AddRoleToInstanceProfile",
+                "iam:RemoveRoleFromInstanceProfile",
+                "iam:CreatePolicy",
+                "iam:DeletePolicy",
+                "iam:CreatePolicyVersion",
+                "iam:DeletePolicyVersion",
+                "iam:SetDefaultPolicyVersion"
+            ],
+            "NotResource": [
+                "arn:aws:iam::*:role/aerobeat-*",
+                "arn:aws:iam::*:policy/aerobeat-*",
+                "arn:aws:iam::*:instance-profile/aerobeat-*"
+            ]
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "ec2:Terminate*",
+                "ec2:Stop*",
+                "ec2:Reboot*",
+                "ec2:Modify*",
+                "ec2:Delete*",
+                "ec2:Detach*",
+                "ec2:Disassociate*",
+                "ec2:Revoke*",
+                "ec2:Authorize*",
+                "ec2:Replace*",
+                "lambda:Delete*",
+                "lambda:Update*",
+                "lambda:Put*",
+                "lambda:RemovePermission",
+                "lambda:AddPermission",
+                "cloudfront:Delete*",
+                "cloudfront:Update*",
+                "cloudfront:Associate*",
+                "cloudfront:Disassociate*",
+                "apigateway:DELETE",
+                "apigateway:PATCH",
+                "apigateway:PUT",
+                "sqs:Delete*",
+                "sqs:Purge*",
+                "sqs:SetQueueAttributes",
+                "sqs:RemovePermission",
+                "sqs:AddPermission",
+                "rds:Delete*",
+                "rds:Modify*",
+                "rds:Stop*",
+                "rds:Reboot*",
+                "ecs:Delete*",
+                "ecs:Update*",
+                "batch:Delete*",
+                "batch:Update*",
+                "secretsmanager:Delete*",
+                "secretsmanager:Put*",
+                "secretsmanager:Update*",
+                "logs:Delete*",
+                "sns:Delete*",
+                "sns:SetTopicAttributes",
+                "lambda:TagResource",
+                "lambda:UntagResource",
+                "cloudfront:TagResource",
+                "cloudfront:UntagResource",
+                "sqs:TagQueue",
+                "sqs:UntagQueue",
+                "rds:AddTagsToResource",
+                "rds:RemoveTagsFromResource"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "StringNotEquals": {
+                    "aws:ResourceTag/project": "aerobeat"
+                }
+            }
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "ec2:CreateTags",
+                "ec2:DeleteTags"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "StringNotEquals": {
+                    "aws:ResourceTag/project": "aerobeat"
+                },
+                "Null": {
+                    "ec2:CreateAction": "true"
+                }
+            }
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "iam:CreatePolicyVersion",
+                "iam:DeletePolicyVersion",
+                "iam:SetDefaultPolicyVersion",
+                "iam:DeletePolicy"
+            ],
+            "Resource": "arn:aws:iam::*:policy/aerobeat-agent-admin"
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "iam:CreateRole",
+                "iam:PutRolePermissionsBoundary"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "ArnNotLike": {
+                    "iam:PermissionsBoundary": "arn:aws:iam::*:policy/aerobeat-agent-admin"
+                }
+            }
+        },
+        {
+            "Effect": "Deny",
+            "Action": "sts:AssumeRole",
+            "NotResource": "arn:aws:iam::843645575621:role/aerobeat-dmca-reader"
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "ec2:RunInstances",
+                "ec2:CreateVolume",
+                "ec2:CreateSecurityGroup",
+                "ec2:CreateLaunchTemplate"
+            ],
+            "Resource": [
+                "arn:aws:ec2:*:*:instance/*",
+                "arn:aws:ec2:*:*:volume/*"
+            ],
+            "Condition": {
+                "StringNotEquals": {
+                    "aws:RequestTag/project": "aerobeat"
+                }
+            }
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "lambda:CreateFunction",
+                "sqs:CreateQueue",
+                "dynamodb:CreateTable",
+                "iam:CreateRole",
+                "secretsmanager:CreateSecret",
+                "sns:CreateTopic",
+                "batch:CreateComputeEnvironment",
+                "batch:CreateJobQueue",
+                "ecs:CreateCluster",
+                "ecs:CreateService"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "StringNotEquals": {
+                    "aws:RequestTag/project": "aerobeat"
+                }
+            }
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "route53:Change*",
+                "route53:Delete*",
+                "route53:Update*",
+                "route53:Disassociate*",
+                "route53:Create*",
+                "route53:Associate*"
+            ],
+            "NotResource": [
+                "arn:aws:route53:::hostedzone/Z07303922KHTETSJJ538U",
+                "arn:aws:route53:::change/*"
+            ]
+        },
+        {
+            "Effect": "Deny",
+            "Action": "route53:ChangeResourceRecordSets",
+            "Resource": "arn:aws:route53:::hostedzone/Z07303922KHTETSJJ538U",
+            "Condition": {
+                "ForAnyValue:StringNotLike": {
+                    "route53:ChangeResourceRecordSetsNormalizedRecordNames": [
+                        "aerobeat-workouts.com",
+                        "*.aerobeat-workouts.com"
+                    ]
+                }
+            }
+        },
+        {
+            "Effect": "Deny",
+            "Action": "route53:ChangeResourceRecordSets",
+            "Resource": "*",
+            "Condition": {
+                "ForAnyValue:StringEquals": {
+                    "route53:ChangeResourceRecordSetsRecordTypes": [
+                        "NS",
+                        "SOA"
+                    ]
+                }
+            }
+        },
+        {
+            "Effect": "Allow",
+            "Action": "sts:AssumeRole",
+            "Resource": "arn:aws:iam::843645575621:role/aerobeat-dmca-reader"
+        },
+        {
+            "Effect": "Deny",
+            "Action": "iam:PassRole",
+            "NotResource": [
+                "arn:aws:iam::*:role/aerobeat-*",
+                "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch"
+            ]
+        },
+        {
+            "Effect": "Deny",
+            "Action": "iam:PassRole",
+            "Resource": "arn:aws:iam::843645575621:role/aws-service-role/batch.amazonaws.com/AWSServiceRoleForBatch",
+            "Condition": {
+                "StringNotEquals": {
+                    "iam:PassedToService": "batch.amazonaws.com"
+                }
+            }
+        },
+        {
+            "Effect": "Deny",
+            "Action": [
+                "events:Delete*",
+                "events:Put*",
+                "events:Remove*"
+            ],
+            "NotResource": "arn:aws:events:us-east-1:843645575621:rule/aerobeat-recording-analysis-*",
+            "Condition": {
+                "StringNotEquals": {
+                    "aws:ResourceTag/project": "aerobeat"
+                }
+            }
+        }
+    ]
+}

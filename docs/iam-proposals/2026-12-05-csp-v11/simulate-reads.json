@@ -1,0 +1,194 @@
+{
+    "EvaluationResults": [
+        {
+            "EvalActionName": "cloudfront:GetResponseHeadersPolicy",
+            "EvalResourceName": "arn:aws:cloudfront:${Region}:${Account}:${ResourceType}/${ResourceId}",
+            "EvalDecision": "allowed",
+            "MatchedStatements": [
+                {
+                    "SourcePolicyId": "PolicyInputList.1",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 38
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 149
+                    }
+                },
+                {
+                    "SourcePolicyId": "PolicyInputList.1",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 149
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 304
+                    }
+                }
+            ],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+                    "EvalResourceDecision": "allowed",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 38
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            }
+                        },
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 304
+                            }
+                        }
+                    ]
+                },
+                {
+                    "EvalResourceName": "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6",
+                    "EvalResourceDecision": "allowed",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 38
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            }
+                        },
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 304
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "EvalActionName": "cloudfront:GetResponseHeadersPolicyConfig",
+            "EvalResourceName": "arn:aws:cloudfront:${Region}:${Account}:${ResourceType}/${ResourceId}",
+            "EvalDecision": "allowed",
+            "MatchedStatements": [
+                {
+                    "SourcePolicyId": "PolicyInputList.1",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 38
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 149
+                    }
+                },
+                {
+                    "SourcePolicyId": "PolicyInputList.1",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 149
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 304
+                    }
+                }
+            ],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+                    "EvalResourceDecision": "allowed",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 38
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            }
+                        },
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 304
+                            }
+                        }
+                    ]
+                },
+                {
+                    "EvalResourceName": "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6",
+                    "EvalResourceDecision": "allowed",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 38
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            }
+                        },
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 149
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 304
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

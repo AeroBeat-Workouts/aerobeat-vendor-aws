@@ -1,0 +1,142 @@
+[
+  {
+    "name": "policy-update",
+    "results": [
+      {
+        "action": "cloudfront:UpdateResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+        "decision": "allowed"
+      },
+      {
+        "action": "cloudfront:UpdateResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6",
+        "decision": "allowed"
+      },
+      {
+        "action": "cloudfront:UpdateResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/00000000-0000-0000-0000-000000000000",
+        "decision": "explicitDeny"
+      }
+    ]
+  },
+  {
+    "name": "other-mutations",
+    "results": [
+      {
+        "action": "cloudfront:UpdateDistribution",
+        "resource": "arn:aws:cloudfront::843645575621:distribution/EUNRELATEDTEST",
+        "decision": "explicitDeny"
+      },
+      {
+        "action": "cloudfront:UpdateDistribution",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+        "decision": "implicitDeny"
+      },
+      {
+        "action": "cloudfront:UpdateDistribution",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6",
+        "decision": "implicitDeny"
+      },
+      {
+        "action": "cloudfront:DeleteResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:distribution/EUNRELATEDTEST",
+        "decision": "implicitDeny"
+      },
+      {
+        "action": "cloudfront:DeleteResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+        "decision": "explicitDeny"
+      },
+      {
+        "action": "cloudfront:DeleteResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6",
+        "decision": "explicitDeny"
+      }
+    ]
+  },
+  {
+    "name": "self-edit",
+    "results": [
+      {
+        "action": "iam:CreatePolicyVersion",
+        "resource": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+        "decision": "explicitDeny"
+      },
+      {
+        "action": "iam:DeletePolicyVersion",
+        "resource": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+        "decision": "explicitDeny"
+      },
+      {
+        "action": "iam:SetDefaultPolicyVersion",
+        "resource": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+        "decision": "explicitDeny"
+      },
+      {
+        "action": "iam:DeletePolicy",
+        "resource": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+        "decision": "explicitDeny"
+      }
+    ]
+  },
+  {
+    "name": "reads",
+    "results": [
+      {
+        "action": "cloudfront:GetResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+        "decision": "allowed"
+      },
+      {
+        "action": "cloudfront:GetResponseHeadersPolicy",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6",
+        "decision": "allowed"
+      },
+      {
+        "action": "cloudfront:GetResponseHeadersPolicyConfig",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+        "decision": "allowed"
+      },
+      {
+        "action": "cloudfront:GetResponseHeadersPolicyConfig",
+        "resource": "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6",
+        "decision": "allowed"
+      }
+    ]
+  },
+  {
+    "name": "iam-read",
+    "results": [
+      {
+        "action": "iam:GetPolicy",
+        "resource": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+        "decision": "allowed"
+      },
+      {
+        "action": "iam:GetPolicyVersion",
+        "resource": "arn:aws:iam::843645575621:policy/aerobeat-agent-admin",
+        "decision": "allowed"
+      }
+    ]
+  },
+  {
+    "name": "existing-create-v10",
+    "results": [
+      {
+        "action": "cloudfront:CreateResponseHeadersPolicy",
+        "resource": "*",
+        "decision": "allowed"
+      }
+    ]
+  },
+  {
+    "name": "existing-create-v11",
+    "results": [
+      {
+        "action": "cloudfront:CreateResponseHeadersPolicy",
+        "resource": "*",
+        "decision": "allowed"
+      }
+    ]
+  }
+]
