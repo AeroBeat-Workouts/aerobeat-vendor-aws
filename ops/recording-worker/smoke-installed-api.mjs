@@ -151,7 +151,7 @@ async function discoverCleanupJobs(a) {
   let cursor;
   do {
     const listed = await batch.send(new B.ListJobsCommand({ jobQueue: env.RECORDINGS_FINALIZE_QUEUE_ARN,
-      filters: [{ name: 'AFTER_CREATED_AT', values: [String(began)] }], maxResults: 1000, nextToken: cursor }));
+      filters: [{ name: 'AFTER_CREATED_AT', values: [String(began)] }], maxResults: 100, nextToken: cursor }));
     const ids = (listed.jobSummaryList ?? []).map(j => j.jobId);
     for (let at = 0; at < ids.length; at += 100) {
       const described = await batch.send(new B.DescribeJobsCommand({ jobs: ids.slice(at, at + 100) }));
