@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const SHA = 'mtu2W5RkD0ixwklZR0mtIL+gv1nuNqWc2GLHfGRWjWE=';
+const SHA = 'XtxFro6wpnocUdHAb1KKoxH5VtRFHNcxGDCFcxdDhY0=';
 const API = 'https://api.aerobeat-workouts.com';
 const POOL = 'us-east-1_5vfqfRKzQ', REGION = 'us-east-1';
 const PROJECT = '__private_recording_analysis_compute__';
@@ -281,24 +281,46 @@ async function exportOwnData(a, foreign, saved, bytes) {
   assert.ok(Array.isArray(data.files));
   // Pin ownership to actual durable saved recordings, never accept arbitrary keys
   // or download capabilities merely because the export claims ownership.
-  const state = await store.read(a.id), keys = new Set();
+  const state = await store.read(a.id), keys = new Map();
+  assert.ok(Array.isArray(data.recordings?.sessions));
+  assert.deepEqual(data.recordings.sessions.map(s => s.id).sort(), [...saved].sort());
+  assert.ok(!serialized.includes(PROJECT), 'global compute history is not personal export');
+  const split = Math.ceil(bytes.length / 2);
   for (const id of saved) {
     const session = state.sessions[id]; assert.ok(session?.committed && !session.deleted && !session.replaced);
-    for (const d of Object.values(session.devices)) if (d.finalized && d.videoKey) keys.add(d.videoKey);
+    const metadata = data.recordings.sessions.find(s => s.id === id);
+    assert.equal(metadata.committed, true); assert.equal(metadata.state, session.state);
+    assert.deepEqual(Object.keys(metadata.devices).sort(), Object.keys(session.devices).sort());
+    for (const [deviceId, d] of Object.entries(session.devices)) {
+      const participant = metadata.devices[deviceId];
+      assert.equal(participant.role, d.role); assert.equal(participant.kind, d.kind);
+      if (d.analysisCompleted) {
+        assert.equal(participant.analysisCompleted, true);
+        assert.deepEqual(participant.analysis, d.analysis, 'actual derived personal analysis exported');
+      }
+      const candidates = Object.entries(d.chunks ?? {}).map(([index, c]) => ({ key: c.key,
+        kind: 'recording-chunk', bytes: bytes.subarray(Number(index) * split, (Number(index) + 1) * split) }));
+      if (d.finalized && d.videoKey) candidates.push({ key: d.videoKey, kind: 'recording-video', bytes });
+      for (const candidate of candidates) {
+        // Exact existing objects only. Finalized source chunks are normally gone;
+        // still-present owned chunks must follow the final DTO, not be ignored.
+        try { await s3.send(new S.HeadObjectCommand({ Bucket: env.RECORDINGS_BUCKET, Key: candidate.key })); }
+        catch (error) { if (error.name === 'NotFound' || error.$metadata?.httpStatusCode === 404) continue; throw error; }
+        keys.set(candidate.key, { ...candidate, sessionId: id, deviceId });
+      }
+    }
   }
-  // Recording metadata must exist separately from file keys/download URLs. The
-  // combined product must supply it; generic account fields alone cannot pass.
-  const metadata = JSON.stringify({ ...data, files: undefined });
-  for (const id of saved) assert.ok(metadata.includes(id), 'saved recording metadata missing from export');
-  assert.equal(data.files.length, keys.size, 'all and only new owned recording files exported');
+  assert.equal(data.files.length, keys.size, 'all and only physically present owned recording files exported');
   const downloaded = new Set();
   for (const file of data.files) {
-    assert.ok(keys.has(file.key) && !downloaded.has(file.key)); downloaded.add(file.key);
-    assert.ok(Number.isSafeInteger(file.expiresIn) && file.expiresIn > 0 && file.expiresIn <= 3600);
+    const expected = keys.get(file.key); assert.ok(expected && !downloaded.has(file.key)); downloaded.add(file.key);
+    assert.equal(file.kind, expected.kind); assert.equal(file.sessionId, expected.sessionId); assert.equal(file.deviceId, expected.deviceId);
+    assert.equal(file.expiresIn, 300); assert.ok(file.expiresAt > Date.now() && file.expiresAt <= Date.now() + 300000);
     const url = new URL(file.downloadUrl); assert.equal(url.protocol, 'https:');
+    assert.equal(url.searchParams.get('X-Amz-Expires'), '300');
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(25000) });
     assert.equal(response.status, 200);
-    const actual = Buffer.from(await response.arrayBuffer()); assert.ok(actual.equals(bytes), 'actual private recording export bytes');
+    const actual = Buffer.from(await response.arrayBuffer()); assert.ok(actual.equals(expected.bytes), 'actual private recording export bytes');
   }
   proof.export = { status: 'owned-recording-metadata-and-private-downloads-verified', recordingCount: saved.length, fileCount: downloaded.size };
   check('actual-account-data-owned-recording-metadata-and-private-byte-downloads-no-foreign-data');
