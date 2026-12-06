@@ -64,6 +64,10 @@ test("signs exact PUT length/type and final-only GET for 300 seconds", async () 
   await assert.rejects(media.presignPut(prefix + "other", 123, mimeType), /key/);
   await assert.rejects(media.presignPut(prefix + "0", 0, mimeType), /Positive/);
   await assert.rejects(media.presignGet(prefix + "0", mimeType), /key/);
+  assert.deepEqual(await media.presignGet(prefix + "0", mimeType, { sourceChunk: true }), { url: "signed", expiresAt: 301000 });
+  assert.deepEqual(signed[2].command.input, { Bucket: "private-test", Key: prefix + "0", ResponseContentType: mimeType });
+  assert.equal(signed[2].options.expiresIn, 300);
+  await assert.rejects(media.presignGet(key, mimeType, { sourceChunk: true }), /key/);
 });
 for (const live of [false, true]) test(`assembles ordered fragments byte-identically with real ffprobe (${live ? "live WebM" : "header duration"})`, async () => {
   await fixture(false, async ({ media, args, bytes, keys, objects, commands }) => {

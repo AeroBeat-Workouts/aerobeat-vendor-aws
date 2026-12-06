@@ -203,8 +203,9 @@ export function createS3WorkoutRecordingMedia({ bucket, client = new S3.S3Client
         throw error;
       }
     },
-    async presignGet(key, mimeType) {
-      mediaRequireKey(key, mediaChunkKey.test(key) ? mediaChunkKey : mediaVideoKey); mediaRequireMime(mimeType);
+    async presignGet(key, mimeType, { sourceChunk = false } = {}) {
+      // Playback stays final-only. Only owner-bound account export requests chunks.
+      mediaRequireKey(key, sourceChunk ? mediaChunkKey : mediaVideoKey); mediaRequireMime(mimeType);
       const expiresAt = now() + 300000;
       const url = await sign(new S3.GetObjectCommand({ Bucket: bucket, Key: key, ResponseContentType: mimeType }));
       return { url, expiresAt };
