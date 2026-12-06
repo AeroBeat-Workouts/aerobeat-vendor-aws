@@ -52,6 +52,34 @@ not establish installed permissions or provider behavior. Production still needs
 separate coordinated GO. The exact API, legal retention and outstanding one-hour
 PUT-grant limitations are in the service's `docs/account-data.md`.
 
+## Kai child-consent foundation (offline/test-only source)
+
+The actual Lambda composition now supports the service's limited parental-consent
+API and atomic protected private-child store. Existing behavior is unchanged when
+Kai is not configured. The fixed adapter host is Kai TEST, never production.
+No provider account, key, pool user, IAM rule or deployment was created by this work.
+
+Future authorized test configuration uses `KAI_TEST_SECRET_ARN` (JSON `apiKey` via
+normal Secrets Manager custody), `KAI_PRIVATE_PERMISSIONS` (JSON array of the actual
+product's core private permission names), `KAI_NOTICE_VERSION`, and
+`KAI_PARENT_APP_URL` (the legitimate parent notice/sign-in page). No permission names
+are guessed. The parent landing URL receives only `parentEnrollment=<opaque ID>`.
+The existing SES sender sends initial transactional notice/reminder; the existing
+nightly expires pending records. Existing uncached current-Cognito-user checks and
+014 self-account data/Stripe removal remain in composition.
+
+The new real-local-HTTP test uses actual RS256 verification, Kai adapter with
+synthetic documented HTTP replies, both child token paths and durable stores. It
+is source/local proof, not live Kai, deployed AWS/SES or actual child signup proof.
+Parent VPC operations require a current positively verified provider mailbox;
+device tokens carry no mailbox attestation but still support private child play.
+
+Do not enable real child accounts yet. Parent rights/resumable deletion/finite
+proof retention (`aerobeat-web-assembly-4r10b`), actual authorized Kai sandbox
+lifecycle and Cognito no-child-email login compatibility remain separate work.
+The frozen014 artifact must not be rebuilt from this newer branch HEAD. Source
+contract: service `docs/child-consent.md`; new test: `test/child-consent-http.test.js`.
+
 ## Account achievements (source integration, not deployment)
 
 The social adapter supplies `putIfAbsent(pk, sk, data)`: a native conditional

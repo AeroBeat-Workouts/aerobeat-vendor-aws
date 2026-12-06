@@ -33,7 +33,9 @@ import { ratingView } from "../../aerobeat-bsgen-service/src/domain/rating.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
 import { createAccountData } from "../../aerobeat-bsgen-service/src/domain/account-data.js";
 import { createAccountRemoval } from "../../aerobeat-bsgen-service/src/domain/account-removal.js";
+import { createChildConsent } from "../../aerobeat-bsgen-service/src/domain/child-consent.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
+import { createKaiConsentAdapter } from "../../aerobeat-vendor-cognito/src/kai.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
 import { createAwsStores } from "./index.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
@@ -88,15 +90,23 @@ async function init() {
   // user standing before account resolution can bootstrap an athlete.
   const { CognitoIdentityProviderClient, AdminGetUserCommand, AdminDeleteUserCommand } = await import("@aws-sdk/client-cognito-identity-provider");
   const cognito = new CognitoIdentityProviderClient({});
+  const identity = env.USER_POOL_ID
+    ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";"),
+        getUser: username => cognito.send(new AdminGetUserCommand({ UserPoolId: env.USER_POOL_ID, Username: username })) })
+    : async () => null;
+  let childConsent;
   const accounts = createAccounts({
-    sessionTokens,
-    identity: env.USER_POOL_ID
-      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";"),
-          getUser: username => cognito.send(new AdminGetUserCommand({ UserPoolId: env.USER_POOL_ID, Username: username })) })
-      : async () => null,
+    sessionTokens, identity,
     athletes: /** @type {any} */ (stores).athletes,
     billing: billingProvider,
     adminToken: secret || undefined,
+    authorizeChild: async athlete => {
+      if (!childConsent) return false;
+      const parentId = athlete.prefs?.managingParentId;
+      const parent = parentId ? await stores.athletes.get(parentId) : null;
+      if (!parent || parent.deleting) return false;
+      return childConsent.authorizeChild(parentId, athlete.prefs.childEnrollmentId, athlete.athleteId);
+    },
   });
   const launcher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({
     launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
@@ -184,9 +194,28 @@ async function init() {
     blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts,
     removeAccount: athleteId => accountRemoval.finish(athleteId),
   }) : undefined;
-  const api = createApi({ accountData, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  // Explicit test configuration only. Without it the existing under13 exclusion
+  // remains unchanged. The adapter cannot target Kai's production host.
+  if (env.KAI_TEST_SECRET_ARN) {
+    const raw = await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.KAI_TEST_SECRET_ARN }));
+    const kaiSecret = JSON.parse(String(raw.SecretString));
+    const parentPage = new URL(String(env.KAI_PARENT_APP_URL));
+    const email = createSesEmail();
+    childConsent = createChildConsent({
+      social: meta.social,
+      provider: createKaiConsentAdapter({ apiKey: kaiSecret.apiKey, fetch: globalThis.fetch, requiredPermissions: JSON.parse(env.KAI_PRIVATE_PERMISSIONS ?? "[]") }),
+      noticeVersion: env.KAI_NOTICE_VERSION,
+      bootstrapChild: async ({ verifiedIdentity, enrollmentId, parentAthleteId }) => meta.athletes.createChildByIdentity(verifiedIdentity.identity, { enrollmentId, parentAthleteId }),
+      sendNotice: async ({ to, enrollmentId, noticeVersion }) => {
+        const link = new URL(parentPage); link.searchParams.set("parentEnrollment", enrollmentId);
+        await email.send(to, "AeroBeat: a child has asked for a private account",
+          `A child asked you to finish a private AeroBeat account. No child athlete or workout history has been created.\n\nSign in to your own normal adult account to review the purposes, data, permissions and current notice (${noticeVersion}), then approve or refuse: ${link}\n\nVerification is not a subscription. Optional social features stay off. This limited request expires after seven days; refusal or expiry removes its local contact/link data. If you did not expect this request, do not approve it.`);
+      },
+    });
+  }
+  const api = createApi({ childConsent, verifyChildIdentity: identity, accountData, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
-  const nightly = async () => ({ accountRemovals: accountRemoval ? await accountRemoval.resume() : null, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
+  const nightly = async () => ({ childEnrollments: childConsent ? await childConsent.expire() : null, accountRemovals: accountRemoval ? await accountRemoval.resume() : null, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
   return { api, nightly };
 }
 
