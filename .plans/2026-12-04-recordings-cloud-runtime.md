@@ -2,7 +2,17 @@
 
 Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. The historical A QA is source evidence. The current continuation is CFN-only as specified below; API source/env writes remain Backend2-owned and held for the new account-data merge.
 
-## Current decision and next check — December5,22:57ET
+## Current decision and next check — December6,01:23ET
+
+Keep0okon OPEN. C4 explicitly directed NO POLLING; Form will report its next qualified result. No parent backend, API, CFN, CSP, browser or model action is needed.
+
+Latest Form receipt is docs-onlyc602cb2331513bbce6e07b878703df30b87e855f, runner2dd3/client83 with live API unchanged. The first private save/provider/playback passed. The second native End timed out; no second finalize, three-slot/durable-fourth or native-delete result exists for that case. Cause remains UNKNOWN: possible product fault or missed activation. Cleanup completed for four owned jobs, both accounts/media and native/parent processes, preserving GLOBAL history. Cleanup success is not the missing browser delete-feature acceptance.
+
+C4 approved passive recording-boundary observation and failure capture, with source preparation/testing only tonight and NO CASE tonight. ONE later Spark-B case requires a dated window bound with C4. This session does not choose a date, start that case or poll for it. Required slot/durable-fourth/delete rows stay open until Form reports. Its diagnosis is in `.form-recording-host/.plans/2026-12-06-installed-repeat-workout-end-diagnosis.md`.
+
+Prior API14 installed checks and all CFN/CSP installation checks remain accepted. Source-only authoring Worker delivery and public Home/R5 reviews are separate completed work, not proof of this private recording flow. Preserve the original budget/ledger and goal717 hold; do not repeat any paid benchmark or completed deployment.
+
+## Accepted API and earlier Form history — December5,22:57ET
 
 The installed API smoke is ACCEPTED: C4 reports all14 functional checks passed at22:08 on deployed CodeSha1wSV+I93nXOQa+LTsABuei9mYlo+GSRDAC1/buu4ECg= /revision30840e79. Parent safely verified the reconciliation records functionalChecksPassed14. The original runner exited1 only during read-only ListJobs pagination in cleanup; the separate reconciliation confirmed cleanup. Preserve both original and reconciliation evidence. Backend2 confirms run recording-api-1796525419974-14eb8469ff95: four real2s WebM saves, three-slot/durable-fourth replacement, owner full/range/foreign denial, private byte-identical downloads and real account erasure passed. Its cleanup reconciliation found four media prefixes empty and12 finalize/analysis/automatic-cleanup jobs succeeded; one normal unexpired self-delete backstop remains intentionally. Charge$0.00672, holds0/globalActivefalse are that ORIGINAL run's22:05 snapshot, not a claim about the later Form pair. No reset or manual settlement occurred. Live finalized clips were checked; populated chunk export was local-Lambda proof, not live chunks after finalization. The blue fixture is not form-accuracy proof. Source705dbd5 corrects the runner's filtered ListJobs page size to100 without a model/product rerun. Do not treat that runner-only exit as an API failure or rerun the smoke.
 
