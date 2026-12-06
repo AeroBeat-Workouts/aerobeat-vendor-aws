@@ -4,8 +4,25 @@
 C4 gave Backend2 production GO at20:53 ET on December5: combine the frozen
 account-data API and recording API, run both source suites, build one ZIP, back
 up the current Lambda, deploy the pair, then run the existing installed smoke.
-Next check: the real merged build must preserve account export/deletion for
-owned recording bytes as well as the existing recording flows.
+Next check: finish the existing real installed recording smoke after correcting
+its client-list selection. The paired API is installed and the separate under13
+regression passed16/16 on this exact build; recording/model acceptance is pending.
+
+At21:37 the one paired code update completed Active/Successful, exact SHA1wSV,
+revision30840e79-9fb4-4b2c-a645-7c6989f7745f. A fresh21:53 configuration comparison
+verified every old variable and the exact nine reviewed additions were retained.
+ce35's unchanged three-actor retention runner passed at21:45, including both
+original-JWT401s and no recreated rows; cleanup3identities/22keys, flagsOFF.
+First recording smoke stopped before obtaining an athlete: its runner passed the
+semicolon-separated audience list as one Cognito client. Read-only diagnosis
+confirmed existing client1 supports password auth while client0 does not. One
+created identity was removed; zero uploads/jobs/reservations/charges. The same
+runner is now selecting the existing supported public client, without changing
+auth or API configuration, before one authorized resumed attempt. Diagnostic
+record is private `.tmp/paired-014-recordings-release/debug-owned-actor-auth.md`.
+No installed recording/API/runtime/Form pass is claimed before that real run.
+Native acceptance owner is this session; current-build6/14 verified, including
+A16 and the five source/local014 rows. Historical ever-proven10/14 is separate.
 
 At21:34 the observed recording-export gap is FIXED. Final serviceef771449 and
 AWS48afbc2c are pushed; service474/474, AWS182/182, actual populated A/B Lambda
