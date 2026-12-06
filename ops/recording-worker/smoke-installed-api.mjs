@@ -32,7 +32,7 @@ process.env.AWS_PROFILE = 'aerobeat'; process.env.AWS_REGION = REGION;
 const out = resolve(outAt >= 0 ? argv[outAt + 1] : '.tmp/recordings-installed-api.json');
 const run = `recording-api-${Date.now()}-${randomBytes(6).toString('hex')}`;
 const began = Date.now(), actors = [], sessions = new Set(), jobs = new Map();
-const proof = { level: 'installed', screenshots: 'N/A: API only; browser CSP pending',
+const proof = { level: 'installed', screenshots: 'N/A: API only; browser acceptance separate',
   expectedCodeSha256: SHA, run, checks: [], actors: [], sessions: [], jobs: [], cleanup: {}, status: 'running' };
 let stage = 'local-video', scratch, store, env, beforeLedger, flagsBefore, doc, cognito, batch, s3, athletes;
 let C, D, B, S, stopping = false, cleaning = false;
@@ -120,7 +120,7 @@ async function observeJobs(a) {
   if (!a.id || !store) return;
   const own = await store.read(a.id), ledger = (await store.read(PROJECT)).analysisAdmission;
   for (const [id, session] of Object.entries(own.sessions)) {
-    sessions.add(id);
+    sessions.add(id); a.sessionIds ??= new Set(); a.sessionIds.add(id);
     for (const [deviceId, device] of Object.entries(session.devices ?? {})) {
       if (device.cloudFinalization?.id) jobs.set(device.cloudFinalization.id, { kind: 'finalize', athleteId: a.id, sessionId: id, deviceId });
       const admitted = ledger?.jobs?.[jobKey(a, id, deviceId)];
@@ -191,7 +191,7 @@ async function playback(a, id) {
 async function save(a, other, bytes, index, saved) {
   stage = `save-${index + 1}`;
   const setup = await call('POST', `${BASE}/sessions`, a, { requestId: `${run}-create-${index}` });
-  const id = setup.sessionId; sessions.add(id);
+  const id = setup.sessionId; sessions.add(id); a.sessionIds ??= new Set(); a.sessionIds.add(id);
   const front = await call('POST', `${sp(id)}/devices`, a, { role: 'front', kind: 'camera', ready: true, consentVersion: 1 });
   const player = await call('POST', `${sp(id)}/devices`, a, { role: 'player', kind: 'player', ready: true, consentVersion: 1 });
   const start = await call('POST', `${sp(id)}/start`, a, { requestId: `${run}-start-${index}`, deviceId: player.deviceId,
@@ -271,9 +271,68 @@ async function save(a, other, bytes, index, saved) {
     finalizeJobId: fj.jobId, analysisJobId: aj.jobId });
   check(`slot-${index + 1}-real-upload-finalize-model-settlement-private-get-range-and-foreign-denial`);
 }
+async function exportOwnData(a, foreign, saved, bytes) {
+  stage = 'account-data-export';
+  const data = await call('GET', '/v1/me/data', a);
+  assert.equal(data.schemaVersion, 1); assert.equal(data.account?.athleteId, a.id);
+  assert.equal(data.account?.email, a.email);
+  const serialized = JSON.stringify(data); // RAM only, including newly signed grants.
+  for (const identity of [foreign.id, foreign.sub, foreign.email]) assert.ok(!serialized.includes(identity), 'no foreign actor in export');
+  assert.ok(Array.isArray(data.files));
+  // Pin ownership to actual durable saved recordings, never accept arbitrary keys
+  // or download capabilities merely because the export claims ownership.
+  const state = await store.read(a.id), keys = new Set();
+  for (const id of saved) {
+    const session = state.sessions[id]; assert.ok(session?.committed && !session.deleted && !session.replaced);
+    for (const d of Object.values(session.devices)) if (d.finalized && d.videoKey) keys.add(d.videoKey);
+  }
+  // Recording metadata must exist separately from file keys/download URLs. The
+  // combined product must supply it; generic account fields alone cannot pass.
+  const metadata = JSON.stringify({ ...data, files: undefined });
+  for (const id of saved) assert.ok(metadata.includes(id), 'saved recording metadata missing from export');
+  assert.equal(data.files.length, keys.size, 'all and only new owned recording files exported');
+  const downloaded = new Set();
+  for (const file of data.files) {
+    assert.ok(keys.has(file.key) && !downloaded.has(file.key)); downloaded.add(file.key);
+    assert.ok(Number.isSafeInteger(file.expiresIn) && file.expiresIn > 0 && file.expiresIn <= 3600);
+    const url = new URL(file.downloadUrl); assert.equal(url.protocol, 'https:');
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(25000) });
+    assert.equal(response.status, 200);
+    const actual = Buffer.from(await response.arrayBuffer()); assert.ok(actual.equals(bytes), 'actual private recording export bytes');
+  }
+  proof.export = { status: 'owned-recording-metadata-and-private-downloads-verified', recordingCount: saved.length, fileCount: downloaded.size };
+  check('actual-account-data-owned-recording-metadata-and-private-byte-downloads-no-foreign-data');
+}
+async function assertOwnedAccountAbsent(a) {
+  assert.equal(await athletes.get(a.id), null, 'deleted athlete must not rebootstrap');
+  for (const link of [`ident#cognito:${a.sub}`, `email#${a.email}`]) {
+    assert.equal(await get('aerobeat-athletes', { athleteId: link }), undefined, 'deleted identity alias absent');
+  }
+}
+async function deleteOwnAccount(a) {
+  stage = `account-api-delete-${a.kind}`;
+  // Actual paired014 route is DELETE /v1/me, not /v1/me/account.
+  // A 202 pending identity cleanup is NOT a completed API-delete pass.
+  const removed = await call('DELETE', '/v1/me', a);
+  assert.equal(removed.deleted, true); assert.ok(removed.retention);
+  a.apiDeleted = true; // finally must not use this revoked JWT for media cleanup.
+  await assertOwnedAccountAbsent(a);
+  for (const [method, path, body] of [['GET', '/v1/me'], ['GET', '/v1/me/data'],
+    ['GET', BASE], ['PUT', '/v1/me/age', { month: 1, year: 1988 }]]) {
+    await call(method, path, a, body, 401);
+    await assertOwnedAccountAbsent(a);
+  }
+  try {
+    await cognito.send(new C.AdminGetUserCommand({ UserPoolId: POOL, Username: a.email }));
+    throw new Error('Deleted own Cognito identity remains');
+  } catch (error) { if (error.name !== 'UserNotFoundException') throw error; }
+  a.rowsRemoved = true; a.apiDeleteVerified = true;
+  check(`${a.kind}-actual-account-delete-original-jwt-denied-no-athlete-rebootstrap`);
+}
 async function cleanup() {
   cleaning = true;
   const errors = [], summary = { actorsCreated: actors.filter(a => a.created).length, accountsRemoved: 0,
+    accountsDeletedViaApi: actors.filter(a => a.apiDeleteVerified).length,
     recordingsDeleted: 0, mediaObjectsRemaining: 0, ledgerHistoryPreserved: false };
   // A lost AdminCreateUser response can still have created a user. Reconcile the
   // unique owned candidate against provider creation time, never blindly delete.
@@ -314,15 +373,15 @@ async function cleanup() {
         }
         return !Object.values((await store.read(PROJECT)).recordingCloudPending ?? {}).some(p => p.athleteId === a.id);
       });
-      const ownSessionIds = Object.keys((await store.read(a.id)).sessions);
-      for (const id of ownSessionIds) {
+      const ownSessionIds = [...new Set([...Object.keys((await store.read(a.id)).sessions), ...(a.sessionIds ?? [])])];
+      if (!a.apiDeleted) for (const id of ownSessionIds) {
         await call('DELETE', `${BASE}/${id}`, a); summary.recordingsDeleted++;
         await call('GET', `${BASE}/${id}/playback?view=front`, a, undefined, 404);
       }
       // Issued PUT capabilities last five minutes. Exercise the actual API sweeper
       // and allow scheduled cleanup; do not bypass expiry or delete a live journal.
       await until('owned-late-put-cleanup', async () => {
-        await call('GET', BASE, a);
+        if (!a.apiDeleted) await call('GET', BASE, a);
         const state = await store.read(a.id); return state.cleanup.length === 0;
       }, 600000);
       // Let already-due automatic schedules dispatch, then reconcile every own
@@ -343,6 +402,15 @@ async function cleanup() {
         const r = await s3.send(new S.ListObjectsV2Command({ Bucket: env.RECORDINGS_BUCKET, Prefix: `workout-recordings/${id}/`, MaxKeys: 1 }));
         summary.mediaObjectsRemaining += r.KeyCount ?? 0; assert.equal(r.KeyCount ?? 0, 0);
       }
+      if (a.apiDeleted) {
+        await assertOwnedAccountAbsent(a);
+        for (const pk of [`ath#${a.id}`, `moderation#${a.id}`, `ref#${a.id}`]) {
+          assert.equal((await query('aerobeat-social', 'pk', pk)).length, 0);
+        }
+        assert.equal((await query('aerobeat-activity', 'athleteId', a.id)).length, 0);
+        a.rowsRemoved = true; continue;
+      }
+      // Failure-only fallback, NEVER evidence for successful DELETE /v1/me.
       // Existing owned account cleanup pattern: exact owned partitions/indexes only.
       const rows = [];
       for (const pk of [`ath#${a.id}`, `moderation#${a.id}`, `ref#${a.id}`]) {
@@ -370,7 +438,7 @@ async function cleanup() {
   for (const a of actors.filter(a => a.created)) try {
     // Preserve authentication for recovery when active jobs/owned rows remain.
     if (a.recoveryFailed || (a.id && !a.rowsRemoved)) continue;
-    await cognito.send(new C.AdminDeleteUserCommand({ UserPoolId: POOL, Username: a.email }));
+    if (!a.apiDeleted) await cognito.send(new C.AdminDeleteUserCommand({ UserPoolId: POOL, Username: a.email }));
     try { await cognito.send(new C.AdminGetUserCommand({ UserPoolId: POOL, Username: a.email })); throw new Error('User remains'); }
     catch (error) { if (error.name !== 'UserNotFoundException') throw error; }
     summary.accountsRemoved++;
@@ -429,10 +497,37 @@ try {
   const saved = [];
   for (let index = 0; index < 4; index++) await save(owner, foreign, bytes, index, saved);
   assert.equal(saved.length, 3); check('three-durable-slots-fourth-replaces-oldest-only-after-worker-commit');
+  await exportOwnData(owner, foreign, saved, bytes);
   stage = 'delete';
   const last = saved.at(-1); await call('DELETE', `${BASE}/${last}`, owner);
   await call('GET', `${BASE}/${last}/playback?view=front`, owner, undefined, 404);
   assert.deepEqual((await call('GET', BASE, owner)).slots.map(s => s.id), saved.slice(0, -1)); check('owner-delete-removes-slot-and-playback');
+  const foreignBefore = await athletes.get(foreign.id);
+  const foreignSocialBefore = await query('aerobeat-social', 'pk', `ath#${foreign.id}`);
+  const ledgerBeforeDeletion = (await store.read(PROJECT)).analysisAdmission;
+  // Two other saved videos remain: account deletion, not prior per-recording
+  // deletes or trusted fallback cleanup, must remove them through the real API.
+  await deleteOwnAccount(owner);
+  for (const id of saved.slice(0, -1)) {
+    const objects = await s3.send(new S.ListObjectsV2Command({ Bucket: env.RECORDINGS_BUCKET,
+      Prefix: `workout-recordings/${id}/`, MaxKeys: 1000 }));
+    assert.ok(!(objects.Contents ?? []).some(o => o.Key.endsWith('/video')), 'account API removed retained video');
+  }
+  assert.deepEqual(await athletes.get(foreign.id), foreignBefore);
+  assert.deepEqual(await query('aerobeat-social', 'pk', `ath#${foreign.id}`), foreignSocialBefore);
+  assert.equal((await call('GET', '/v1/me', foreign)).athleteId, foreign.id);
+  const preserved = await call('GET', '/v1/me/data', foreign);
+  assert.equal(preserved.account?.athleteId, foreign.id); assert.equal(preserved.account?.email, foreign.email);
+  assert.ok(!JSON.stringify(preserved).includes(owner.id), 'deleted owner data must not enter foreign export');
+  const currentForeign = await cognito.send(new C.AdminGetUserCommand({ UserPoolId: POOL, Username: foreign.email }));
+  assert.ok(currentForeign.Enabled && currentForeign.UserAttributes.some(x => x.Name === 'sub' && x.Value === foreign.sub));
+  const afterDeletion = (await store.read(PROJECT)).analysisAdmission;
+  for (const entry of proof.sessions) {
+    const key = jobKey(owner, entry.id, entry.deviceId);
+    assert.deepEqual(afterDeletion.jobs[key], ledgerBeforeDeletion.jobs[key], 'own settled analysis history survives account API deletion');
+  }
+  check('account-api-delete-preserves-foreign-identity-data-and-real-compute-history');
+  await deleteOwnAccount(foreign);
   proof.status = 'passed';
 } catch (error) {
   proof.failure = failure(stage, error); proof.status = 'failed';
@@ -440,7 +535,8 @@ try {
   try { if (doc) await cleanup(); } catch (error) { proof.cleanupFailure = failure('cleanup', error); proof.status = 'failed'; }
   if (scratch) await rm(scratch, { recursive: true, force: true });
   proof.actors = actors.map(a => ({ kind: a.kind, athleteId: a.id, sub: a.sub,
-    status: a.rowsRemoved ? 'owned-rows-removed' : a.created ? 'created-see-cleanup' : 'creation-unconfirmed' }));
+    status: a.rowsRemoved ? 'owned-rows-removed' : a.created ? 'created-see-cleanup' : 'creation-unconfirmed',
+    accountApiDelete: a.apiDeleteVerified ? 'verified' : 'not-verified' }));
   proof.jobs = [...jobs].map(([id, j]) => ({ id, kind: j.kind, sessionId: j.sessionId, status: j.status ?? 'unknown' }));
   proof.ownedSessionIds = [...sessions]; proof.finishedAt = new Date().toISOString();
   await mkdir(dirname(out), { recursive: true });
