@@ -32,9 +32,9 @@ node --test ops/recording-worker/production-runtime.test.mjs
 node scripts/build-paired-014.mjs
 ```
 
-The last command creates exactly one `dist/paired-014-recordings.zip` containing
+The last command creates exactly one `dist/paired-014-recordings-rights.zip` containing
 root `index.mjs`. It refuses to overwrite an existing ZIP. Its neighboring
-`dist/paired-014-recordings/` directory records the actual esbuild metafile, complete
+`dist/paired-014-recordings-rights/` directory records the actual esbuild metafile, complete
 input hashes/source tuple, and artifact size plus hexadecimal/base64 SHA256.
 The actual Node22-target bundle is imported and checked for OPTIONS204, protected
 self-data/recording routes and unconfigured private Batch handling before archiving.
@@ -50,10 +50,14 @@ account-removal retries remain; recording cleanup jobs use the existing worker C
 
 Existing 0.1.4 auth, Stripe, capture and chart-bucket settings are unchanged.
 Self-account deletion additionally awaits the existing recording cleanup before
-billing/identity finalization. The frozen 0.1.4 export inventory remains unchanged:
-captures, library audio and owned ghosts use the chart-bucket file seam. It does
-not add private workout video/chunk/analysis inventory or reuse chart-bucket grants
-for those objects; existing private recording read/playback routes remain separate.
+billing/identity finalization. Account export includes owned recording session and
+personal-analysis metadata from the same private athlete snapshot. Physically
+existing owned source chunks and saved clips receive the recording adapter's
+existing five-minute private byte links, appended to the usual file inventory.
+Missing/already-cleaned source bytes do not receive dead links. Capture, library
+and ghost grants keep the original chart-bucket seam and lifetime. Full recording
+removal erases participant/derived-analysis fields and owned media while retaining
+the shared financial/cost ledger and existing durable late-PUT cleanup.
 Recording activation uses a separate `RECORDINGS_BUCKET`, never the chart `BUCKET`.
 It requires the existing recording deployment's:
 

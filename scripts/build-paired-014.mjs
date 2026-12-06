@@ -18,8 +18,8 @@ for (const [name, pin] of [["cognito", pins.cognito], ["stripe", pins.stripe]]) 
   assert.equal(git(root, "rev-parse", "HEAD"), pin);
   assert.equal(git(root, "status", "--porcelain", "--untracked-files=no"), "");
 }
-const out = join(aws, "dist/paired-014-recordings");
-const zipPath = join(aws, "dist/paired-014-recordings.zip");
+const out = join(aws, "dist/paired-014-recordings-rights");
+const zipPath = join(aws, "dist/paired-014-recordings-rights.zip");
 try { await access(zipPath); throw new Error(`Refusing to overwrite existing ZIP: ${zipPath}`); }
 catch (error) { if (error.code !== "ENOENT") throw error; }
 await mkdir(out, { recursive: true });

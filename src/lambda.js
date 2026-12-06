@@ -190,7 +190,7 @@ async function init() {
   }) : undefined;
   const accountData = meta.social ? createAccountData({ athletes: meta.athletes, social: meta.social,
     activity: meta.activity, ratings: meta.ratings, picks: meta.picks, usage: stores.usage, kv: meta.kv,
-    blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts,
+    blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts, recordings,
     removeAccount: async athleteId => {
       // Self-account deletion bypasses the separate under-13 handler. Finish the
       // existing private recording cleanup (including durable late-PUT retries)

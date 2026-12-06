@@ -195,8 +195,16 @@ export function createS3WorkoutRecordingMedia({ bucket, client = new S3.S3Client
       const uploadUrl = await sign(new S3.PutObjectCommand({ Bucket: bucket, Key: key, ContentLength: bytes, ContentType: mimeType }), { signableHeaders: new Set(["content-length", "content-type"]) });
       return { uploadUrl, expiresAt };
     },
+    async has(key) {
+      if (!mediaChunkKey.test(key) && !mediaVideoKey.test(key)) throw new Error("Invalid recording object key");
+      try { await client.send(new S3.HeadObjectCommand({ Bucket: bucket, Key: key })); return true; }
+      catch (error) {
+        if (error?.name === "NotFound" || error?.name === "NoSuchKey" || error?.$metadata?.httpStatusCode === 404) return false;
+        throw error;
+      }
+    },
     async presignGet(key, mimeType) {
-      mediaRequireKey(key, mediaVideoKey); mediaRequireMime(mimeType);
+      mediaRequireKey(key, mediaChunkKey.test(key) ? mediaChunkKey : mediaVideoKey); mediaRequireMime(mimeType);
       const expiresAt = now() + 300000;
       const url = await sign(new S3.GetObjectCommand({ Bucket: bucket, Key: key, ResponseContentType: mimeType }));
       return { url, expiresAt };
