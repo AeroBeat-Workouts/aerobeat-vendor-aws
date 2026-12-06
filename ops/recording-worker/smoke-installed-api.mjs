@@ -35,7 +35,7 @@ const began = Date.now(), actors = [], sessions = new Set(), jobs = new Map();
 const proof = { level: 'installed', screenshots: 'N/A: API only; browser acceptance separate',
   expectedCodeSha256: SHA, run, checks: [], actors: [], sessions: [], jobs: [], cleanup: {}, status: 'running' };
 let stage = 'local-video', scratch, store, env, beforeLedger, flagsBefore, doc, cognito, batch, s3, athletes;
-let C, D, B, S, stopping = false, cleaning = false;
+let C, D, B, S, singleClientId, stopping = false, cleaning = false;
 // Graceful interruption keeps finally/owned reconciliation alive. Do not SIGKILL.
 process.on('SIGINT', () => { stopping = true; });
 process.on('SIGTERM', () => { stopping = true; });
@@ -47,7 +47,9 @@ const dp = (id, device) => `${sp(id)}/devices/${device}`;
 const terminal = status => ['SUCCEEDED', 'FAILED'].includes(status);
 // Do not serialize Error objects/messages: SDK/fetch/assert diagnostics may contain secrets.
 function failure(where, error) {
-  return { stage: where, status: 'failed', errorType: ['AssertionError', 'TimeoutError', 'AbortError'].includes(error?.name) ? error.name : 'operation_failed' };
+  return { stage: where, status: 'failed',
+    errorType: /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error?.name ?? '') ? error.name : 'operation_failed',
+    ...(error?.safeHttp ? { http: error.safeHttp } : {}) };
 }
 async function until(label, fn, maxMs = 900000) {
   const stop = Date.now() + maxMs;
@@ -63,7 +65,13 @@ async function call(method, path, actor, body, expected = 200) {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${actor.token}` },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(25000) });
   // Raw responses (including playback/PUT capabilities) never reach output or errors.
-  const value = await response.json(); assert.equal(response.status, expected, 'API status'); return value;
+  const safeHttp = { method, path, status: response.status, expected };
+  if (response.status !== expected) {
+    await response.body?.cancel();
+    throw Object.assign(new Error('API status'), { name: 'ApiStatusError', safeHttp });
+  }
+  try { return await response.json(); }
+  catch (error) { error.safeHttp = safeHttp; throw error; }
 }
 async function get(table, key) {
   return (await doc.send(new D.GetCommand({ TableName: table, Key: key, ConsistentRead: true }))).Item;
@@ -84,14 +92,18 @@ async function flags() {
 }
 async function make(kind) {
   const a = { kind, email: `e2e-${run}-${kind}@aerobeat-workouts.com` }; actors.push(a);
+  stage = `owned-${kind}-AdminCreateUser`;
   const created = await cognito.send(new C.AdminCreateUserCommand({ UserPoolId: POOL, Username: a.email,
     MessageAction: 'SUPPRESS', UserAttributes: [{ Name: 'email', Value: a.email }, { Name: 'email_verified', Value: 'true' }] }));
   a.created = true; a.sub = created.User.Attributes.find(x => x.Name === 'sub')?.Value;
   const password = `Qa-${randomBytes(24).toString('hex')}9a!`;
+  stage = `owned-${kind}-AdminSetUserPassword`;
   await cognito.send(new C.AdminSetUserPasswordCommand({ UserPoolId: POOL, Username: a.email, Password: password, Permanent: true }));
-  const auth = await cognito.send(new C.InitiateAuthCommand({ ClientId: env.USER_POOL_CLIENT_ID,
+  stage = `owned-${kind}-InitiateAuth`;
+  const auth = await cognito.send(new C.InitiateAuthCommand({ ClientId: singleClientId,
     AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: a.email, PASSWORD: password } }));
   a.token = auth.AuthenticationResult?.IdToken; assert.ok(a.token, 'genuine ID token required');
+  stage = `owned-${kind}-AdminGetUser`;
   const current = await cognito.send(new C.AdminGetUserCommand({ UserPoolId: POOL, Username: a.email }));
   const attrs = Object.fromEntries(current.UserAttributes.map(x => [x.Name, x.Value]));
   assert.ok(current.Enabled && a.sub && attrs.sub === a.sub && attrs.email === a.email && attrs.email_verified === 'true');
@@ -99,6 +111,7 @@ async function make(kind) {
   // the installed API verifies it; the uncached provider check remains enabled.
   assert.equal(await get('aerobeat-athletes', { athleteId: `ident#cognito:${a.sub}` }), undefined);
   assert.equal(await get('aerobeat-athletes', { athleteId: `email#${a.email}` }), undefined);
+  stage = `owned-${kind}-GET-me-bootstrap`;
   const me = await call('GET', '/v1/me', a); a.id = me.athleteId;
   const row = await athletes.get(a.id);
   assert.ok(row && row.email === a.email && me.email === a.email && row.athleteId === a.id &&
@@ -513,6 +526,14 @@ try {
   // Four worst-case reservations fit without exhausting/resetting the live cap.
   assert.ok((balance?.charged ?? 0) + (balance?.reserved ?? 0) + 4 * 28 * 7200 <= 10000000, 'existing analysis cap');
   check('installed-exact-code-runtime-delivery-off-existing-ledger-admission');
+  stage = 'select-existing-password-auth-client';
+  const audiences = [...new Set(String(env.USER_POOL_CLIENT_ID).split(';').map(id => id.trim()).filter(Boolean))];
+  for (const id of audiences) {
+    const client = (await cognito.send(new C.DescribeUserPoolClientCommand({ UserPoolId: POOL, ClientId: id }))).UserPoolClient;
+    if (!client.ClientSecret && client.ExplicitAuthFlows?.includes('ALLOW_USER_PASSWORD_AUTH')) { singleClientId = id; break; }
+  }
+  assert.ok(singleClientId, 'existing secretless password-auth client required before actors');
+  check('existing-configured-secretless-password-auth-client-selected-before-actors');
   stage = 'owned-actors';
   const owner = await make('owner'), foreign = await make('foreign');
   check('two-new-genuine-cognito-identities-ownership-before-test-entitlement-and-real-adult-route');
