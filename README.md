@@ -52,33 +52,40 @@ not establish installed permissions or provider behavior. Production still needs
 separate coordinated GO. The exact API, legal retention and outstanding one-hour
 PUT-grant limitations are in the service's `docs/account-data.md`.
 
-## Kai child-consent foundation (offline/test-only source)
+## Kai consent manager (TEST source/local)
 
-The actual Lambda composition now supports the service's limited parental-consent
-API and atomic protected private-child store. Existing behavior is unchanged when
-Kai is not configured. The fixed adapter host is Kai TEST, never production.
-No provider account, key, pool user, IAM rule or deployment was created by this work.
+The Lambda composition creates one framework-neutral service manager with the
+separate raw Kai client from the existing Cognito vendor package. Only that client
+handles the server key and fixed `kai-api.test.k-id.com` TEST API. The obsolete
+server age-gate transport and invented private-permission configuration are gone.
+The actual production recording API is a separate frozen artifact, not this HEAD.
 
-Future authorized test configuration uses `KAI_TEST_SECRET_ARN` (JSON `apiKey` via
-normal Secrets Manager custody), `KAI_PRIVATE_PERMISSIONS` (JSON array of the actual
-product's core private permission names), `KAI_NOTICE_VERSION`, and
-`KAI_PARENT_APP_URL` (the legitimate parent notice/sign-in page). No permission names
-are guessed. The parent landing URL receives only `parentEnrollment=<opaque ID>`.
-The existing SES sender sends initial transactional notice/reminder; the existing
-nightly expires pending records. Existing uncached current-Cognito-user checks and
-014 self-account data/Stripe removal remain in composition.
+Authorized test configuration uses `KAI_TEST_SECRET_ARN` (JSON `apiKey` through
+Secrets Manager), `KAI_NOTICE_VERSION`, and `KAI_PARENT_APP_URL` (the parent
+notice/sign-in page). The public SDK configuration is separate from the secret.
+Its publishable TEST key is browser-safe; the server key never enters a browser.
+The parent landing URL receives only `parentEnrollment=<opaque ID>`. Existing SES
+sends notice/reminders; existing nightly processing handles expiry and cleanup.
+No cloud secret, pool user, IAM rule or child deployment was created here.
 
-The new real-local-HTTP test uses actual RS256 verification, Kai adapter with
-synthetic documented HTTP replies, both child token paths and durable stores. It
-is source/local proof, not live Kai, deployed AWS/SES or actual child signup proof.
-Parent VPC operations require a current positively verified provider mailbox;
-device tokens carry no mailbox attestation but still support private child play.
+The official SDK claim token is exchanged once on the server. A genuinely signed-in,
+verified normal parent must own the pending enrollment. That claim and authenticated
+ownership establish the relationship; the former supplier-email comparison is
+explicitly replaced by C4's approved claim model. Client IDs/status have no authority,
+and accounts are never merged by email. A session callback checks the server-stored
+challenge once. Bound access reads the current session, not a challenge polling loop.
+Only multiplayer, leaderboard-and-rankings, in-game-purchases and custom-username
+are vendor features. The private-account scope is local; optional-feature denial
+never invents a vendor permission or silently enables child sharing.
 
-Do not enable real child accounts yet. Parent rights/resumable deletion/finite
-proof retention (`aerobeat-web-assembly-4r10b`), actual authorized Kai sandbox
-lifecycle and Cognito no-child-email login compatibility remain separate work.
-The frozen014 artifact must not be rebuilt from this newer branch HEAD. Source
-contract: service `docs/child-consent.md`; new test: `test/child-consent-http.test.js`.
+The signed local HTTP test uses actual RS256/current-user verification, the actual
+manager/raw client, durable account stores and usable private file bytes. Only its
+upstream transports and notice sender are synthetic. It proves stop-before-cleanup,
+parent isolation and failure202/nightly recovery, not live Kai or deployed AWS/SES.
+Parent rights and finite retention are source/local complete. The genuine configured
+Kai TEST lifecycle and no-child-email login/client integration remain separate.
+Do not enable real child accounts or rebuild the production ZIP from this branch.
+Contract: service `docs/child-consent.md`; test: `test/child-consent-http.test.js`.
 
 ## Account achievements (source integration, not deployment)
 

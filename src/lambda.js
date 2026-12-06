@@ -34,8 +34,9 @@ import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts
 import { createAccountData } from "../../aerobeat-bsgen-service/src/domain/account-data.js";
 import { createAccountRemoval } from "../../aerobeat-bsgen-service/src/domain/account-removal.js";
 import { createChildConsent } from "../../aerobeat-bsgen-service/src/domain/child-consent.js";
+import { createKaiManager } from "../../aerobeat-bsgen-service/src/domain/kai-manager.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
-import { createKaiConsentAdapter } from "../../aerobeat-vendor-cognito/src/kai.js";
+import { createKaiClient } from "../../aerobeat-vendor-cognito/src/kai-client.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
 import { createAwsStores } from "./index.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
@@ -203,11 +204,13 @@ async function init() {
   // explicit test configuration loads a secret or enables Kai's test-only adapter.
   if (meta.social) {
     const providerUnavailable = async () => { throw Object.assign(new Error("Parental consent provider is not configured"), { code: "provider_unavailable" }); };
-    let kai = { createConsentRequest: providerUnavailable, verifyCurrentGrant: providerUnavailable, deleteConsentData: providerUnavailable };
+    let kai = { createConsentRequest: providerUnavailable, claim: providerUnavailable, onSession: providerUnavailable, verifyCurrentGrant: providerUnavailable, deleteConsentData: providerUnavailable };
     if (env.KAI_TEST_SECRET_ARN) {
       const raw = await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.KAI_TEST_SECRET_ARN }));
       const kaiSecret = JSON.parse(String(raw.SecretString));
-      kai = createKaiConsentAdapter({ apiKey: kaiSecret.apiKey, fetch: globalThis.fetch, requiredPermissions: JSON.parse(env.KAI_PRIVATE_PERMISSIONS ?? "[]") });
+      // This is the sole supplier composition point. Cached API construction owns
+      // one framework-neutral manager; routes never call Kai or receive its key.
+      kai = createKaiManager({ client: createKaiClient({ apiKey: kaiSecret.apiKey, fetch: globalThis.fetch }) });
     }
     const email = createSesEmail();
     childConsent = createChildConsent({

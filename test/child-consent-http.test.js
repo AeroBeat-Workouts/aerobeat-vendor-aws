@@ -12,7 +12,8 @@ import { createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/dev
 import { createLocalAthleteStore } from "../../aerobeat-bsgen-service/src/local/athlete-store.js";
 import { createLocalSocialStore, createLocalActivityStore } from "../../aerobeat-bsgen-service/src/local/settings-picks.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
-import { createKaiConsentAdapter } from "../../aerobeat-vendor-cognito/src/kai.js";
+import { createKaiClient } from "../../aerobeat-vendor-cognito/src/kai-client.js";
+import { createKaiManager, KAI_FEATURES } from "../../aerobeat-bsgen-service/src/domain/kai-manager.js";
 import { AdminGetUserCommand, AdminDeleteUserCommand } from "@aws-sdk/client-cognito-identity-provider";
 import { createAccountData } from "../../aerobeat-bsgen-service/src/domain/account-data.js";
 import { createAccountRemoval } from "../../aerobeat-bsgen-service/src/domain/account-removal.js";
@@ -55,36 +56,53 @@ test("pending, current parent authority, actual child export/private bytes, with
     };
     const parentToken = token("parent-a", "a@example.invalid"), otherToken = token("parent-b", "b@example.invalid"), childToken = token("child");
     const challenges = new Map();
-    const permission = "synthetic-private-account-data";
+    let statusReads = 0;
     const uuid = (prefix, n) => `${prefix}-1111-4111-8111-${String(n).padStart(12, "0")}`;
-    const provider = createKaiConsentAdapter({ apiKey: "synthetic-offline-test-key", requiredPermissions: [permission],
+    // Offline supplier/SDK boundary only. The API, manager, auth, stores and private
+    // file server below are actual product code; this is NOT real Kai acceptance.
+    const sdkFlow = ({ status = "PENDING", direct = false } = {}) => {
+      const n = challenges.size + 1;
+      const c = { id: uuid("11111111", n), session: uuid("22222222", n), kuid: uuid("33333333", n), jurisdiction: "US", status, direct, allow: true, token: `synthetic-sdk-claim-${n}`, claimed: false };
+      challenges.set(c.id, c); return c;
+    };
+    const provider = createKaiManager({ client: createKaiClient({ apiKey: "synthetic-offline-test-key",
       fetch: async (input, options) => {
         providerCalls++;
-        const u = new URL(input); assert.equal(u.origin, "https://game-api.test.k-id.com");
+        const u = new URL(input); assert.equal(u.origin, "https://kai-api.test.k-id.com");
+        assert.ok(u.pathname.startsWith("/api/v1/"));
         assert.equal(options.headers.Authorization, "Bearer synthetic-offline-test-key");
-        if (u.pathname.endsWith("/age-gate/check")) {
-          const n = challenges.size + 1, request = JSON.parse(options.body);
-          assert.deepEqual(Object.keys(request).sort(), ["age", "jurisdiction"]);
-          const c = { id: uuid("11111111", n), session: uuid("22222222", n), kuid: uuid("33333333", n), jurisdiction: request.jurisdiction, status: "PENDING", allow: true };
-          challenges.set(c.id, c);
-          return Response.json({ status: "CHALLENGE", challenge: { challengeId: c.id, type: "CHALLENGE_PARENTAL_CONSENT", url: "https://example.invalid/hosted-test-consent" } });
+        assert.equal(options.redirect, "error"); assert.equal(options.cache, "no-store");
+        if (u.pathname.endsWith("/client/claim")) {
+          assert.equal(options.method, "POST");
+          const body = JSON.parse(options.body); assert.deepEqual(Object.keys(body), ["claimToken"]);
+          const c = [...challenges.values()].find(x => x.token === body.claimToken);
+          if (!c) return Response.json({ error: "CLAIM_TOKEN_INVALID" }, { status: 400 });
+          if (c.claimed) return Response.json({ error: "CLAIM_TOKEN_CLAIMED" }, { status: 400 });
+          c.claimed = true;
+          return Response.json({ type: c.direct ? "session" : "challenge", status: c.status,
+            ...(!c.direct ? { challengeId: c.id } : {}), ...(c.status === "PASS" ? { sessionId: c.session } : {}) });
         }
         const c = u.pathname.includes("/session/") ? [...challenges.values()].find(x => x.session === (u.searchParams.get("sessionId") ?? JSON.parse(options.body ?? "{}").sessionId)) : challenges.get(u.searchParams.get("challengeId"));
         assert.ok(c, `unexpected provider request ${u.pathname}`);
-        if (u.pathname.endsWith("/challenge/get")) return Response.json({ challengeId: c.id, type: "CHALLENGE_PARENTAL_CONSENT" });
         if (u.pathname.endsWith("/session/delete")) {
           assert.equal(options.method, "POST");
           const body = JSON.parse(options.body);
           assert.deepEqual(body, { sessionId: c.session, hardDelete: true });
           providerDeletes.push(body);
-          if (failProviderDelete) { failProviderDelete = false; return new Response("synthetic offline outage", { status: 503 }); }
+          if (failProviderDelete) { failProviderDelete = false; return Response.json({ error: "UNAVAILABLE" }, { status: 503 }); }
           c.deleted = true;
           return new Response(null, { status: 200 });
         }
-        if (u.pathname.endsWith("/challenge/get-status")) return Response.json({ status: c.status, ...(c.status === "PASS" ? { sessionId: c.session, approverEmail: "a@example.invalid" } : {}) });
+        if (u.pathname.endsWith("/challenge/get-status")) {
+          statusReads++;
+          return Response.json({ type: "CHALLENGE_PARENTAL_CONSENT", status: c.status,
+            ...(c.status === "PASS" ? { sessionId: c.session, approverEmail: "different-provider-mailbox@example.invalid" } : {}) });
+        }
         assert.ok(u.pathname.endsWith("/session/get"));
-        return Response.json({ status: "ACTIVE", sessionId: c.session, kuid: c.kuid, jurisdiction: c.jurisdiction, hasApproverEmail: true, permissions: [{ name: permission, enabled: c.allow, managedBy: "GUARDIAN" }] });
-      } });
+        if (c.revoked || c.deleted) return Response.json({ error: "NOT_FOUND" }, { status: 400 });
+        return Response.json({ status: "ACTIVE", sessionId: c.session, kuid: c.kuid, jurisdiction: c.jurisdiction,
+          hasApproverEmail: true, dateOfBirth: "2016-01-01", permissions: KAI_FEATURES.map(name => ({ name, enabled: c.allow, managedBy: "GUARDIAN" })) });
+      } }) });
     const notices = [];
     const blobs = createLocalBlobStore({ root: join(root, "blobs") });
     const ratings = createLocalRatingStore({ root }), picks = createLocalPickStore({ root }), usage = createLocalUsageStore({ root }), kv = createLocalKv({ root });
@@ -129,6 +147,10 @@ test("pending, current parent authority, actual child export/private bytes, with
     assert.equal(started.status, 201); assert.equal(started.cache, "private, no-store");
     assert.equal(lookups, 0, "guest start must not verify/bootstrap its unused bearer");
     assert.equal(created, 0); assert.equal(notices.length, 1);
+    assert.equal(providerCalls, 0, "limited enrollment does not start a supplier age gate");
+    assert.ok(JSON.stringify(started.body).includes("https://kai-api.test.k-id.com/fapi/v1"));
+    assert.ok(JSON.stringify(started.body).includes("https://www.aerobeat-workouts.com/favicon.ico"));
+    assert.ok(!JSON.stringify(started.body).includes("synthetic-offline-test-key"));
     const id = started.body.enrollmentId, path = `${base}/${id}`;
     const peek = await request("GET", path);
     assert.equal(peek.status, 200); assert.equal(peek.body.destination, "a***@example.invalid"); assert.equal(peek.body.verificationUrl, undefined);
@@ -139,8 +161,22 @@ test("pending, current parent authority, actual child export/private bytes, with
     assert.equal((await request("POST", `${path}/remind`)).status, 200);
     assert.equal((await request("POST", `${path}/remind`)).status, 429);
     assert.equal(notices.length, 2);
-    const current = challenges.values().next().value; current.status = "PASS";
+    const current = sdkFlow();
+    const callsBeforeForeignClaim = providerCalls;
+    assert.equal((await request("POST", `${path}/claim`, otherToken, { claimToken: current.token })).status, 404);
+    assert.equal(providerCalls, callsBeforeForeignClaim, "foreign parent never reaches the secret-bearing supplier");
+    const claimed = await request("POST", `${path}/claim`, parentToken, { claimToken: current.token, sessionId: uuid("99999999", 1), status: "PASS" });
+    assert.equal(claimed.status, 200, JSON.stringify(claimed)); assert.equal(claimed.body.status, "pending");
+    assert.equal(statusReads, 0, "claim does not poll its pending challenge");
+    current.status = "PASS";
+    const signalled = await request("POST", `${path}/session`, parentToken, { sessionId: uuid("99999999", 2), status: "FAIL" });
+    assert.equal(signalled.status, 200, JSON.stringify(signalled)); assert.equal(signalled.body.status, "approved");
+    assert.equal(statusReads, 1, "one SDK session signal reads only the server-stored challenge once");
     assert.equal((await request("GET", path, parentToken)).body.status, "approved");
+    assert.equal(statusReads, 1, "normal reads refresh the bound session, not the challenge");
+    const persisted = JSON.stringify(await social.query("parental-consent", id));
+    assert.ok(!persisted.includes(current.token)); assert.ok(!persisted.includes("2016-01-01"));
+    assert.ok(!persisted.includes("different-provider-mailbox@example.invalid"));
     assert.equal((await request("POST", `${path}/bootstrap`, parentToken, { childToken: "forged", parentApproved: true, identity: { identity: "cognito:child" } })).status, 401);
     const linked = await request("POST", `${path}/bootstrap`, parentToken, { childToken });
     assert.equal(linked.status, 200, JSON.stringify(linked.body)); assert.equal(created, 1);
@@ -163,15 +199,17 @@ test("pending, current parent authority, actual child export/private bytes, with
     users.set("child", false);
     assert.equal((await request("GET", "/v1/me", childToken)).status, 401, "uncached genuine current-user lookup still applies");
     users.set("child", true); current.allow = false;
+    for (const auth of [childToken, device]) assert.equal((await request("GET", "/v1/me", auth)).status, 200, "denying all four optional features does not revoke a valid private account");
+    current.revoked = true;
     for (const auth of [childToken, device]) assert.equal((await request("GET", "/v1/me", auth)).status, 401);
-    current.allow = true;
+    current.revoked = false; current.allow = true;
     const before = providerCalls;
     for (const auth of [childToken, device]) assert.equal((await request("GET", "/v1/me", auth)).status, 401, "stale provider approval cannot undo local revocation");
     assert.equal(providerCalls, before); assert.equal(created, 1);
     assert.equal((await readFile(join(root, "athletes.json"), "utf8")).includes(childToken), false);
     const refused = await request("POST", base, undefined, { parentEmail: "a@example.invalid", ageYears: 10, country: "US", residenceConfirmed: true, noticeVersion: "synthetic-notice-v1" });
-    [...challenges.values()].at(-1).status = "FAIL";
-    assert.equal((await request("GET", `${base}/${refused.body.enrollmentId}`, parentToken)).body.status, "refused");
+    const refusedFlow = sdkFlow({ status: "FAIL" });
+    assert.equal((await request("POST", `${base}/${refused.body.enrollmentId}/claim`, parentToken, { claimToken: refusedFlow.token })).body.status, "refused");
     assert.equal(await social.get("parental-consent", refused.body.enrollmentId), null);
     const cancelled = await request("POST", base, undefined, { parentEmail: "a@example.invalid", ageYears: 10, country: "US", residenceConfirmed: true, noticeVersion: "synthetic-notice-v1" });
     assert.deepEqual((await request("DELETE", `${base}/${cancelled.body.enrollmentId}`, childToken)).body, { cancelled: true });
@@ -214,7 +252,10 @@ test("pending, current parent authority, actual child export/private bytes, with
       const result = await request("POST", base, undefined, { parentEmail: "a@example.invalid", ageYears: 10, country: "US", residenceConfirmed: true, noticeVersion: "synthetic-notice-v1" });
       assert.equal(result.status, 201);
       const enrollmentId = result.body.enrollmentId, endpoint = `${base}/${enrollmentId}`;
-      const c = [...challenges.values()].at(-1); c.status = "PASS";
+      const c = sdkFlow({ status: "PASS", direct: true }), previousStatusReads = statusReads;
+      const claimed = await request("POST", `${endpoint}/claim`, parentToken, { claimToken: c.token, sessionId: uuid("99999999", 99) });
+      assert.equal(claimed.status, 200, JSON.stringify(claimed)); assert.equal(claimed.body.status, "approved");
+      assert.equal(statusReads, previousStatusReads, "direct claimed session needs no challenge lookup");
       assert.equal((await request("GET", endpoint, parentToken)).body.status, "approved");
       const boot = await request("POST", `${endpoint}/bootstrap`, parentToken, { childToken: signed });
       assert.equal(boot.status, 200, JSON.stringify(boot));
