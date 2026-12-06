@@ -11,6 +11,9 @@
     "test:ses": "node scripts/run-tests.js all ses-email.test.js"
   },
   "dependencies": {
+    "@aws-sdk/client-batch": "^3.1184.0",
+    "@aws-sdk/client-ecs": "^3.1184.0",
+    "@aws-sdk/client-scheduler": "^3.1184.0",
     "@aws-sdk/client-cognito-identity-provider": "^3.1181.0",
     "@aws-sdk/client-dynamodb": "^3.1179.0",
     "@aws-sdk/client-ec2": "^3.1181.0",

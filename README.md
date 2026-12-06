@@ -66,6 +66,44 @@ and integration responsibilities. `test/achievement-store.test.js` checks SDK
 command construction and failure handling without real AWS. Deployment and live
 Dynamo acceptance remain with the bsgen Lead; no new infrastructure is required.
 
+## Workout recording storage (source-only)
+
+When `RECORDINGS_BUCKET` is configured, Lambda calls
+`createRecordingCloudRuntime({settings,env})` from `src/recording-cloud-runtime.js`.
+That factory supplies the existing private S3 store/media, recording controller,
+finalization dispatch, analysis admission and cleanup scheduling. It uses the private
+recording bucket, never the chart `BUCKET`. `RECORDINGS_STATE_PREFIX` defaults to
+`workout-recording-state/`; media stays under `workout-recordings/`. Existing global
+analysis history remains in that same store, not a new ledger.
+
+The factory receives real flat settings but enforces approved capacity: 4 GiB
+aggregate bytes, 8 MiB per chunk, 8192 chunks per view and 60 minutes logical duration.
+Each session freezes its limits. The domain retains three private slots, keeps old
+playback during replacement uploads, and removes recordings on account erasure,
+not on a Friends-only reset. Playback grants expire after five minutes.
+
+Configuration also requires `RECORDINGS_ANALYZE_QUEUE_ARN`,
+`RECORDINGS_ANALYZE_JOB_DEFINITION_ARN`, `RECORDINGS_FINALIZE_QUEUE_ARN`,
+`RECORDINGS_FINALIZE_JOB_DEFINITION_ARN`, `RECORDINGS_SCHEDULE_GROUP`,
+`RECORDINGS_DEADLINE_ROLE_ARN` and `RECORDINGS_CLEANUP_ROLE_ARN`. Lambda passes trusted
+environment unchanged. Without `RECORDINGS_BUCKET`, recording routes retain their
+unconfigured behavior. Private `aws.batch` events go to the runtime before HTTP
+routing; no athlete-facing billing route exists. Finalization and cleanup are outside
+the analysis-only budget, so paused analysis cannot block video publication or playback.
+Video is never assembled inside the HTTP request.
+
+This is source integration, not deployed recording acceptance. The one-shot CPU CLI
+and container checks are documented in
+`ops/recording-worker/README.md`. See `docs/workout-recording-storage.md` for the
+storage interface, conditional-write callback requirements, awaited deletion and
+late chunk cleanup after signed PUT expiry.
+
+`test/recordings-composition.test.js` exercises the actual Lambda handler and its
+API/controller composition with signed synthetic identities and fake SDK transports.
+Run it with the reviewed service and Cognito inputs selected at module resolution,
+alongside `test/identity-erasure.test.js`. These offline checks are not installed S3,
+Cognito, worker dispatch or billing proof.
+
 ## Friends ghosts (source/local build, not deployed)
 
 Lambda composes the service's `createGhosts` with the existing social store,
