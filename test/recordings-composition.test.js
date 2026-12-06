@@ -18,7 +18,8 @@ import { createWorkoutRecordingProcessor } from '../../aerobeat-bsgen-service/sr
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { suite, test } from '../scripts/run-tests.js';
 import { createDynamoAthleteStore, createS3BlobStore } from '../src/index.js';
-import { createLocalSocialStore, createLocalSettingsStore, createLocalPlaylistStore } from '../../aerobeat-bsgen-service/src/local/settings-picks.js';
+import { createLocalSocialStore, createLocalSettingsStore, createLocalPlaylistStore, createLocalActivityStore, createLocalRatingStore, createLocalPickStore, createLocalKv } from '../../aerobeat-bsgen-service/src/local/settings-picks.js';
+import { createLocalUsageStore } from '../../aerobeat-bsgen-service/src/local/usage-store.js';
 
 const BASE = '/v1/workout-recordings';
 const sessionPath = id => `${BASE}/sessions/${id}`;
@@ -51,7 +52,8 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
   const root = await mkdtemp(join(tmpdir(), 'recording-lambda-'));
   const env = { ...process.env }, oldFetch = globalThis.fetch;
   const oldS3 = S3Client.prototype.send, oldCognito = CognitoIdentityProviderClient.prototype.send;
-  const items = new Map(), objects = new Map(), commands = [], users = new Set();
+  const items = new Map(), objects = new Map(), commands = [], users = new Set(), deletionEvents = [];
+  let failRecordingStateWrites = false;
   const globalKey = `__recordingCompositionStores${serial++}`;
   let hooks, lookups = 0;
   const restoreCloud = [], submissions = [], schedules = [], providerJobs = new Map(), tasks = new Map();
@@ -71,7 +73,9 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
             const jobId = `synthetic-job-${submissions.length + 1}`;
             submissions.push({ ...structuredClone(x), jobId });
             providerJobs.set(jobId, { ...structuredClone(x), jobId, status: 'SUBMITTED',
-              container: { command: structuredClone(x.containerOverrides.command) } });
+              container: { command: structuredClone(x.containerOverrides.command),
+                resourceRequirements: [{ type: 'VCPU', value: x.jobQueue === RUNTIME_ENV.RECORDINGS_ANALYZE_QUEUE_ARN ? '2' : '1' },
+                  { type: 'MEMORY', value: x.jobQueue === RUNTIME_ENV.RECORDINGS_ANALYZE_QUEUE_ARN ? '4096' : '2048' }] } });
             return { jobId, jobName: x.jobName };
           }
           case 'DescribeJobsCommand': return { jobs: x.jobs.map(id => providerJobs.get(id)).filter(Boolean).map(j => structuredClone(j)) };
@@ -108,7 +112,11 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
     };
     CognitoIdentityProviderClient.prototype.send = async function(command) {
       assert.equal(command.input.UserPoolId, POOL);
-      if (command.constructor.name === 'AdminDeleteUserCommand') { users.delete(command.input.Username); return {}; }
+      if (command.constructor.name === 'AdminDeleteUserCommand') {
+        deletionEvents.push({ kind: 'identity', username: command.input.Username,
+          recordingKeys: [...objects.keys()].filter(key => key.startsWith('workout-recordings/')) });
+        users.delete(command.input.Username); return {};
+      }
       assert.equal(command.constructor.name, 'AdminGetUserCommand'); lookups++;
       if (!users.has(command.input.Username)) throw Object.assign(Error('synthetic deleted user'), { name: 'UserNotFoundException' });
       return { Enabled: true, UserAttributes: [{ Name: 'sub', Value: command.input.Username }] };
@@ -120,12 +128,23 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
       assert.equal(x.Bucket, privateRecording ? RUNTIME_ENV.RECORDINGS_BUCKET : 'synthetic-charts',
         privateRecording ? 'all recording state/media must use private recording bucket, never chart bucket' : 'non-recording blobs remain in chart bucket');
       switch (command.constructor.name) {
+        case 'ListObjectsV2Command': return { Contents: [...objects.entries()]
+          .filter(([key]) => key.startsWith(x.Prefix ?? ''))
+          .map(([Key, entry]) => ({ Key, Size: entry.bytes.length })), IsTruncated: false };
+        case 'HeadObjectCommand': {
+          const entry = objects.get(x.Key);
+          if (!entry) throw Object.assign(Error('synthetic absent object'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
+          return { ContentLength: entry.bytes.length, ETag: entry.etag };
+        }
         case 'GetObjectCommand': {
           const entry = objects.get(x.Key);
           if (!entry) throw Object.assign(Error('synthetic absent object'), { name: 'NoSuchKey' });
           return { Body: Readable.from([entry.bytes]), ContentLength: entry.bytes.length, ETag: entry.etag };
         }
         case 'PutObjectCommand': {
+          if (failRecordingStateWrites && x.Key.startsWith('workout-recording-state/')) {
+            throw Object.assign(Error('synthetic recording cleanup persistence failure'), { code: 'provider_unavailable' });
+          }
           const prior = objects.get(x.Key);
           if ((x.IfNoneMatch === '*' && prior) || (x.IfMatch && prior?.etag !== x.IfMatch)) {
             throw Object.assign(Error('synthetic CAS conflict'), { name: 'PreconditionFailed', $metadata: { httpStatusCode: 412 } });
@@ -136,7 +155,8 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
           const bytes = Buffer.concat(parts), etag = `"${createHash('sha256').update(bytes).digest('hex')}"`;
           objects.set(x.Key, { bytes, etag }); return { ETag: etag };
         }
-        case 'DeleteObjectCommand': objects.delete(x.Key); return {};
+        case 'DeleteObjectCommand':
+          deletionEvents.push({ kind: 'object', key: x.Key }); objects.delete(x.Key); return {};
         default: throw Error(`Unexpected S3 transport operation ${command.constructor.name}`);
       }
     };
@@ -155,6 +175,29 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
           }
           return {};
         }
+        case 'TransactWriteCommand': {
+          // Actual athlete adapter's atomic removal marker/email-alias transaction.
+          // Check the whole batch before changing the fake SDK backing data.
+          for (const operation of x.TransactItems) {
+            if (operation.Put) {
+              const put = operation.Put, prior = items.get(put.Item.athleteId);
+              assert.equal(put.Item.deleting, true, 'only the real removal transaction is expected');
+              assert.ok(prior && !prior.deleting);
+              assert.deepEqual(prior.identities, put.ExpressionAttributeValues[':ids']);
+            } else {
+              assert.ok(operation.Delete, 'unexpected transaction operation');
+              const del = operation.Delete;
+              assert.equal(items.get(del.Key.athleteId)?.target, del.ExpressionAttributeValues[':id']);
+            }
+          }
+          for (const { Put: put, Delete: del } of x.TransactItems) {
+            if (put) {
+              deletionEvents.push({ kind: 'marker', athleteId: put.Item.athleteId });
+              items.set(put.Item.athleteId, structuredClone(put.Item));
+            } else items.delete(del.Key.athleteId);
+          }
+          return {};
+        }
         case 'DeleteCommand': items.delete(key); return {};
         default: throw Error(`Unexpected Dynamo transport operation ${command.constructor.name}`);
       }
@@ -163,6 +206,8 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
     const social = createLocalSocialStore({ root }), settings = createLocalSettingsStore({ root });
     await settings.set(configuration);
     const stores = { athletes, social, settings, playlistStore: createLocalPlaylistStore({ root }),
+      activity: createLocalActivityStore({ root }), ratings: createLocalRatingStore({ root }),
+      picks: createLocalPickStore({ root }), usage: createLocalUsageStore({ root }), kv: createLocalKv({ root }),
       blobs: createS3BlobStore({ bucket: 'synthetic-charts' }) };
     globalThis[globalKey] = stores;
     const lambdaUrl = new URL('../src/lambda.js', import.meta.url);
@@ -215,8 +260,31 @@ async function fixture(fn, configuration = {}, { cloud = true, exhaustedBudget =
         rawPath: '/v1/workout-recordings', requestContext: { http: { method: 'POST' } },
         headers: { 'content-type': 'application/json' }, body: 'not HTTP JSON' });
     }
+    async function saveRecording(owner) {
+      const path = join(root, 'account-removal-silent.webm');
+      await promisify(execFile)('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x48:r=10',
+        '-t', '1', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-an', path], { timeout: 30000 });
+      const bytes = await readFile(path);
+      const { sessionId } = await ok('POST', `${BASE}/sessions`, { requestId: 'delete-save' }, owner.jwt);
+      const { deviceId } = await ok('POST', `${sessionPath(sessionId)}/devices`, { role: 'front', kind: 'player', ready: true, consentVersion: 1 }, owner.jwt);
+      const start = await ok('POST', `${sessionPath(sessionId)}/start`, { requestId: 'delete-start', deviceId,
+        fullPlaylist: true, playlistId: 'synthetic-playlist', queue: [{ songKey: 'synthetic:one' }] }, owner.jwt);
+      const chunk = await ok('POST', `${devicePath(sessionId, deviceId)}/chunks`, { index: 0, byteSize: bytes.length, elapsedMs: 0, mimeType: 'video/webm' }, owner.jwt);
+      const chunkKey = decodeURIComponent(new URL(chunk.uploadUrl).pathname.slice(1));
+      await workerClient.send(new PutObjectCommand({ Bucket: RUNTIME_ENV.RECORDINGS_BUCKET, Key: chunkKey, Body: bytes }));
+      await ok('POST', `${sessionPath(sessionId)}/end`, { requestId: 'delete-end', deviceId, reason: 'complete', elapsedMs: 1000 }, owner.jwt);
+      await ok('POST', `${devicePath(sessionId, deviceId)}/finalize`, {
+        chunks: [{ index: 0, objectRef: chunk.objectRef, byteSize: bytes.length, elapsedMs: 0 }], mimeType: 'video/webm',
+        actualStartMs: start.startAtMs, actualEndMs: start.startAtMs + 1000, elapsedMs: 1000, clockUncertaintyMs: 20, pauses: [],
+      }, owner.jwt);
+      assert.equal((await worker().process({ athleteId: owner.id, sessionId, deviceId, kind: 'finalize' })).processed, true);
+      const key = (await workerStore.read(owner.id)).sessions[sessionId].devices[deviceId].videoKey;
+      assert.deepEqual(objects.get(key)?.bytes, bytes, 'actual processor published private video before account deletion');
+      return { sessionId, key, chunkKey };
+    }
     await fn({ call, ok, account, athletes, social, settings, objects, commands, users, root,
       worker, workerStore, workerClient, submissions, schedules, providerJobs, tasks, cloudCommands, terminal,
+      saveRecording, deletionEvents, failRecordingStateWrites: value => { failRecordingStateWrites = value; },
       event: event => handler(event), lookups: () => lookups,
       async coldStart() { handler = await loadLambda(); } });
   } finally {
@@ -287,6 +355,47 @@ test('actual under-13 age correction forgets recording setup and rejects origina
   }
   assert.equal(h.commands.length, commands, 'denied replays never reach S3');
 }));
+
+test('DELETE /v1/me physically removes saved recording bytes before minimizing or deleting identity', () => fixture(async h => {
+  const owner = await h.account('self-delete');
+  const { key, chunkKey } = await h.saveRecording(owner);
+  const before = h.deletionEvents.length;
+  const result = await h.ok('DELETE', '/v1/me', undefined, owner.jwt);
+  assert.equal(result.deleted, true);
+  assert.equal(h.objects.has(key), false, 'self-account path awaits actual private video deletion');
+  assert.equal(h.objects.has(chunkKey), false);
+  const events = h.deletionEvents.slice(before);
+  const mediaDelete = events.findIndex(e => e.kind === 'object' && e.key === key);
+  const marker = events.findIndex(e => e.kind === 'marker' && e.athleteId === owner.id);
+  const identity = events.findIndex(e => e.kind === 'identity' && e.username === 'self-delete');
+  assert.ok(mediaDelete >= 0 && marker > mediaDelete && identity > marker, 'physical deletion precedes atomic minimization and Cognito invalidation');
+  assert.deepEqual(events[identity].recordingKeys, [], 'no owned recording bytes remain at actual Cognito delete');
+  assert.equal(await h.athletes.get(owner.id), null);
+  const erased = await h.workerStore.read(owner.id);
+  assert.deepEqual(erased.slots, []);
+  assert.ok(Object.values(erased.sessions).every(s => s.deleted && Object.keys(s.devices).length === 0));
+  assert.ok(h.schedules.some(s => s.Name.startsWith('ab-rec-clean-')), 'late-PUT retry remains durable after self-deletion');
+  assert.equal((await h.call('GET', '/v1/me', undefined, owner.jwt)).status, 401);
+}, {}, { exhaustedBudget: true }));
+
+test('recording cleanup persistence failure prevents DELETE /v1/me finalization and allows signed retry', () => fixture(async h => {
+  const owner = await h.account('self-delete-retry');
+  const { key } = await h.saveRecording(owner);
+  const before = h.deletionEvents.length;
+  h.failRecordingStateWrites(true);
+  const failed = await h.call('DELETE', '/v1/me', undefined, owner.jwt);
+  assert.ok(failed.status >= 400, 'application cleanup failure is neither success nor identity-pending202');
+  assert.notEqual(failed.body.deletionPending, true);
+  assert.equal(h.objects.has(key), true, 'failed cleanup has not fabricated physical erasure');
+  assert.equal(h.users.has('self-delete-retry'), true);
+  assert.equal((await h.athletes.get(owner.id)).deleting, undefined, 'no irreversible deletion marker before cleanup');
+  assert.ok(h.deletionEvents.slice(before).every(e => e.kind !== 'marker' && e.kind !== 'identity'));
+  assert.equal((await h.call('GET', '/v1/me', undefined, owner.jwt)).status, 200, 'current credential remains usable for retry');
+  h.failRecordingStateWrites(false);
+  assert.equal((await h.ok('DELETE', '/v1/me', undefined, owner.jwt)).deleted, true);
+  assert.equal(h.objects.has(key), false);
+  assert.equal(h.users.has('self-delete-retry'), false);
+}, {}, { exhaustedBudget: true }));
 
 test('flat production capacity reaches create/start and signed chunk admission', () => fixture(async h => {
   const { jwt } = await h.account('capacity');
