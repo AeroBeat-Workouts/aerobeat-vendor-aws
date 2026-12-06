@@ -13,9 +13,21 @@ import { createLocalAthleteStore } from "../../aerobeat-bsgen-service/src/local/
 import { createLocalSocialStore, createLocalActivityStore } from "../../aerobeat-bsgen-service/src/local/settings-picks.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createKaiConsentAdapter } from "../../aerobeat-vendor-cognito/src/kai.js";
+import { AdminGetUserCommand, AdminDeleteUserCommand } from "@aws-sdk/client-cognito-identity-provider";
+import { createAccountData } from "../../aerobeat-bsgen-service/src/domain/account-data.js";
+import { createAccountRemoval } from "../../aerobeat-bsgen-service/src/domain/account-removal.js";
+import { createLocalBlobStore } from "../../aerobeat-bsgen-service/src/local/blob-store.js";
+import { createLocalUsageStore } from "../../aerobeat-bsgen-service/src/local/usage-store.js";
+import { createLocalRatingStore, createLocalPickStore, createLocalKv } from "../../aerobeat-bsgen-service/src/local/settings-picks.js";
+import { createLocalPrivateFiles } from "../../aerobeat-bsgen-service/src/local/private-files.js";
+import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
+import { createFriendGraph } from "../../aerobeat-bsgen-service/src/domain/friend-graph.js";
+import { createFriendActivity } from "../../aerobeat-bsgen-service/src/domain/friend-activity.js";
+import { createAchievements } from "../../aerobeat-bsgen-service/src/domain/achievements.js";
+import { createGhosts } from "../../aerobeat-bsgen-service/src/domain/ghosts.js";
 
 suite("Actual local HTTP child consent (real verifier/adapter, offline provider transport)");
-test("pending, signed parent ownership, private progress, both child token paths and current revocation", async () => {
+test("pending, current parent authority, actual child export/private bytes, withdrawal and bearerless retry", async () => {
   const root = await mkdtemp(join(tmpdir(), "kai-http-"));
   let server;
   try {
@@ -23,10 +35,19 @@ test("pending, signed parent ownership, private progress, both child token paths
     const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const jwk = { ...keys.publicKey.export({ format: "jwk" }), kid: "synthetic-local-key", alg: "RS256", use: "sig" };
     const users = new Map(["parent-a", "parent-b", "child"].map(id => [id, true]));
-    let lookups = 0, providerCalls = 0, created = 0;
+    let lookups = 0, providerCalls = 0, created = 0, failProviderDelete = false;
+    const cognitoCommands = [], providerDeletes = [];
+    const cognito = { async send(command) {
+      cognitoCommands.push(command);
+      assert.equal(command.input.UserPoolId, "synthetic-pool");
+      if (command instanceof AdminDeleteUserCommand) { users.delete(command.input.Username); return {}; }
+      assert.ok(command instanceof AdminGetUserCommand);
+      const sub = command.input.Username;
+      return users.has(sub) ? { Enabled: users.get(sub), UserAttributes: [{ Name: "sub", Value: sub }] } : null;
+    } };
     const identity = createCognitoIdentityProvider({ region: "us-east-1", userPoolId: "synthetic-pool", clientId: "synthetic-client",
       fetch: async () => Response.json({ keys: [jwk] }),
-      getUser: async sub => { lookups++; return users.has(sub) ? { Enabled: users.get(sub), UserAttributes: [{ Name: "sub", Value: sub }] } : null; } });
+      getUser: async sub => { lookups++; return cognito.send(new AdminGetUserCommand({ UserPoolId: "synthetic-pool", Username: sub })); } });
     const token = (sub, email, emailVerified = true) => {
       const enc = x => Buffer.from(JSON.stringify(x)).toString("base64url");
       const body = `${enc({ alg: "RS256", kid: jwk.kid })}.${enc({ sub, iss: "https://cognito-idp.us-east-1.amazonaws.com/synthetic-pool", aud: "synthetic-client", token_use: "id", exp: Math.floor(Date.now() / 1000) + 3600, ...(email ? { email, email_verified: emailVerified } : {}) })}`;
@@ -48,24 +69,49 @@ test("pending, signed parent ownership, private progress, both child token paths
           challenges.set(c.id, c);
           return Response.json({ status: "CHALLENGE", challenge: { challengeId: c.id, type: "CHALLENGE_PARENTAL_CONSENT", url: "https://example.invalid/hosted-test-consent" } });
         }
-        const c = u.pathname.endsWith("/session/get") ? [...challenges.values()].find(x => x.session === u.searchParams.get("sessionId")) : challenges.get(u.searchParams.get("challengeId"));
+        const c = u.pathname.includes("/session/") ? [...challenges.values()].find(x => x.session === (u.searchParams.get("sessionId") ?? JSON.parse(options.body ?? "{}").sessionId)) : challenges.get(u.searchParams.get("challengeId"));
         assert.ok(c, `unexpected provider request ${u.pathname}`);
         if (u.pathname.endsWith("/challenge/get")) return Response.json({ challengeId: c.id, type: "CHALLENGE_PARENTAL_CONSENT" });
+        if (u.pathname.endsWith("/session/delete")) {
+          assert.equal(options.method, "POST");
+          const body = JSON.parse(options.body);
+          assert.deepEqual(body, { sessionId: c.session, hardDelete: true });
+          providerDeletes.push(body);
+          if (failProviderDelete) { failProviderDelete = false; return new Response("synthetic offline outage", { status: 503 }); }
+          c.deleted = true;
+          return new Response(null, { status: 200 });
+        }
         if (u.pathname.endsWith("/challenge/get-status")) return Response.json({ status: c.status, ...(c.status === "PASS" ? { sessionId: c.session, approverEmail: "a@example.invalid" } : {}) });
         assert.ok(u.pathname.endsWith("/session/get"));
         return Response.json({ status: "ACTIVE", sessionId: c.session, kuid: c.kuid, jurisdiction: c.jurisdiction, hasApproverEmail: true, permissions: [{ name: permission, enabled: c.allow, managedBy: "GUARDIAN" }] });
       } });
     const notices = [];
-    const consent = createChildConsent({ social, provider, noticeVersion: "synthetic-notice-v1", sendNotice: async n => notices.push(n),
+    const blobs = createLocalBlobStore({ root: join(root, "blobs") });
+    const ratings = createLocalRatingStore({ root }), picks = createLocalPickStore({ root }), usage = createLocalUsageStore({ root }), kv = createLocalKv({ root });
+    let origin, consent;
+    const files = createLocalPrivateFiles({ blobs, origin: () => origin });
+    const friends = createFriends({ social }), graph = createFriendGraph({ social });
+    const friendActivity = createFriendActivity({ social, score: async () => 1, playlistTitle: async () => null });
+    const achievements = createAchievements({ social }), ghosts = createGhosts({ social, blobs, files, graph });
+    const accountRemoval = createAccountRemoval({ athletes, removeIdentity: async identity => {
+      assert.ok(identity.startsWith("cognito:"));
+      await cognito.send(new AdminDeleteUserCommand({ UserPoolId: "synthetic-pool", Username: identity.slice(8) }));
+    } });
+    const accountData = createAccountData({ athletes, social, activity, ratings, picks, usage, kv, blobs, files, friends, graph, friendActivity, achievements, ghosts,
+      family: { inventory: a => consent.inventory(a), beforeRemove: a => consent.beforeRemove(a), afterRemove: a => consent.afterRemove(a) },
+      removeAccount: a => accountRemoval.finish(a) });
+    consent = createChildConsent({ social, provider, athletes, activity, exportChild: a => accountData.export(a), removeChild: a => accountData.remove(a), eraseProviderData: binding => provider.deleteConsentData(binding), noticeVersion: "synthetic-notice-v1", sendNotice: async n => notices.push(n),
       bootstrapChild: async ({ verifiedIdentity, enrollmentId, parentAthleteId }) => { created++; return athletes.createChildByIdentity(verifiedIdentity.identity, { enrollmentId, parentAthleteId }); } });
     const sessions = createSessionTokens("synthetic-local-device-signing-key");
     const accounts = createAccounts({ athletes, identity, sessionTokens: sessions, authorizeChild: async a => {
       const p = await athletes.get(a.prefs.managingParentId);
       return !!p && !p.deleting && await consent.authorizeChild(p.athleteId, a.prefs.childEnrollmentId, a.athleteId);
     } });
-    const api = createApi({ pipeline: {}, ...accounts, childConsent: consent, verifyChildIdentity: identity, activity });
+    const api = createApi({ pipeline: {}, ...accounts, childConsent: consent, verifyChildIdentity: identity, accountData, activity, ratings, friends, graph, friendActivity, achievements, ghosts });
+    const nightly = async () => ({ childEnrollments: await consent.expire(), accountRemovals: await accountRemoval.resume() });
     server = createServer(async (req, res) => {
       try {
+        if (await files.handle(req, res)) return;
         const chunks = []; for await (const part of req) chunks.push(part);
         const raw = Buffer.concat(chunks).toString("utf8");
         const result = await api.handle({ method: req.method, path: req.url, headers: req.headers, ...(raw ? { body: JSON.parse(raw) } : {}) });
@@ -73,7 +119,7 @@ test("pending, signed parent ownership, private progress, both child token paths
       } catch (error) { res.writeHead(500); res.end(JSON.stringify({ error: error.message })); }
     });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-    const origin = `http://127.0.0.1:${server.address().port}`;
+    origin = `http://127.0.0.1:${server.address().port}`;
     const request = async (method, path, bearer, body) => {
       const r = await fetch(origin + path, { method, headers: { ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: r.status, body: await r.json(), cache: r.headers.get("cache-control") };
@@ -138,6 +184,113 @@ test("pending, signed parent ownership, private progress, both child token paths
     const unverifiedDevice = sessions.issue(unverifiedMe.body.athleteId, "id", Date.now());
     const limited = await request("POST", base, undefined, { parentEmail: "unverified@example.invalid", ageYears: 10, country: "US", residenceConfirmed: true, noticeVersion: "synthetic-notice-v1" });
     for (const auth of [unverifiedToken, unverifiedDevice]) assert.equal((await request("GET", `${base}/${limited.body.enrollmentId}`, auth)).status, 401, "current positively verified parent email is required; stored/device mailbox is not proof");
+
+    // Populate actual durable legacy data directly; current child upload APIs stay
+    // denied. These bytes are exported/downloaded/deleted, not simulated inventories.
+    const seedOwned = async (athleteId, label, digit) => {
+      const sha = digit.repeat(64), payload = new TextEncoder().encode(`private-owned-${label}`);
+      await social.putProfile(athleteId, { ageBand: digit === "a" || digit === "b" ? "adult" : "under13", enabled: false });
+      await activity.add({ athleteId, id: `legacy-${label}`, at: new Date().toISOString(), kind: "song_play", song: "beatsaver:legacy", durationSec: 123 });
+      await ratings.put(athleteId, { score: 42, history: [{ rating: 42 }] });
+      await picks.add(athleteId, "beatsaver:legacy", "pick"); await usage.charge(athleteId, { cold: 1, youtube: 0 });
+      await kv.put(`device#${athleteId}`, { athleteId, userCode: `private-code-${label}` }, 600);
+      await social.put(`achievements#${athleteId}`, "award#legacy", { workouts: 1 });
+      await social.put(`ath#${athleteId}`, "inbox#legacy", { body: `private-${label}`, token: "must-not-export" });
+      await social.put(`ath#${athleteId}`, `music#${sha}`, { sha, objectKey: `library-audio/${athleteId}/${sha}.wav` });
+      await social.put(`ghost#${sha}`, "meta", { ghostId: sha, owner: athleteId, pendingKey: `ghosts/pending/${sha}.gz`, objectKey: `ghosts/published/${sha}.gz` });
+      await social.put(`ath#${athleteId}`, `ghost#${sha}`, { ghostId: sha });
+      const keys = [`captures/${athleteId}/legacy.gz`, `library-audio/${athleteId}/${sha}.wav`, `ghosts/pending/${sha}.gz`, `ghosts/published/${sha}.gz`];
+      for (const key of keys) await blobs.put(key, payload);
+      return { keys, payload, sha };
+    };
+    const aId = (await request("GET", "/v1/me", parentToken)).body.athleteId;
+    const bId = (await request("GET", "/v1/me", otherToken)).body.athleteId;
+    const parentDevice = sessions.issue(aId, "id", Date.now());
+    const ownedA = await seedOwned(aId, "parent-a", "a"), ownedB = await seedOwned(bId, "parent-b", "b");
+    const beforeA = await athletes.get(aId), beforeB = await athletes.get(bId), profileB = await social.getProfile(bId);
+    const enrollChild = async sub => {
+      users.set(sub, true);
+      const signed = token(sub);
+      const result = await request("POST", base, undefined, { parentEmail: "a@example.invalid", ageYears: 10, country: "US", residenceConfirmed: true, noticeVersion: "synthetic-notice-v1" });
+      assert.equal(result.status, 201);
+      const enrollmentId = result.body.enrollmentId, endpoint = `${base}/${enrollmentId}`;
+      const c = [...challenges.values()].at(-1); c.status = "PASS";
+      assert.equal((await request("GET", endpoint, parentToken)).body.status, "approved");
+      const boot = await request("POST", `${endpoint}/bootstrap`, parentToken, { childToken: signed });
+      assert.equal(boot.status, 200, JSON.stringify(boot));
+      const childAthleteId = boot.body.childAthleteId, device = sessions.issue(childAthleteId, "id", Date.now());
+      for (const bearer of [signed, device]) assert.equal((await request("GET", "/v1/me", bearer)).status, 200);
+      return { enrollmentId, endpoint, childAthleteId, signed, device, challenge: c, sub };
+    };
+    const ownedChild = await enrollChild("rights-child");
+    const populated = await seedOwned(ownedChild.childAthleteId, "child", "c");
+    const listed = await request("GET", base, parentToken);
+    assert.equal(listed.status, 200); assert.ok(listed.body.children.some(c => c.enrollmentId === ownedChild.enrollmentId));
+    assert.equal((await request("GET", `${ownedChild.endpoint}/account`, parentToken)).body.status, "active");
+    assert.equal((await request("POST", `${ownedChild.endpoint}/retain`, parentToken)).body.retained, true);
+    const exported = await request("GET", `${ownedChild.endpoint}/data`, parentToken);
+    assert.equal(exported.status, 200); assert.equal(exported.cache, "private, no-store");
+    assert.equal(exported.body.account.athleteId, ownedChild.childAthleteId);
+    assert.ok(exported.body.activity.some(e => e.id === "legacy-child"));
+    assert.equal(exported.body.rating.score, 42); assert.equal(exported.body.picks.length, 1); assert.equal(exported.body.usage.cold, 1);
+    assert.equal(exported.body.files.length, 4);
+    let downloadedBytes = 0;
+    for (const file of exported.body.files) {
+      assert.ok(populated.keys.includes(file.key));
+      const response = await fetch(file.downloadUrl); assert.equal(response.status, 200);
+      const actual = new Uint8Array(await response.arrayBuffer()); assert.deepEqual(actual, populated.payload); downloadedBytes += actual.byteLength;
+    }
+    assert.ok(!JSON.stringify({ ...exported.body, files: [] }).includes("must-not-export"));
+    for (const auth of [otherToken, unverifiedToken, parentDevice, unverifiedDevice]) {
+      const expected = auth === otherToken ? 404 : 401;
+      for (const [method, suffix] of [["GET", "/account"], ["GET", "/data"], ["DELETE", "/account"], ["POST", "/retain"], ["POST", "/revoke"]]) assert.equal((await request(method, ownedChild.endpoint + suffix, auth)).status, expected);
+    }
+    const removed = await request("DELETE", `${ownedChild.endpoint}/account`, parentToken);
+    assert.equal(removed.status, 200, JSON.stringify(removed)); assert.equal(removed.body.deleted, true);
+    assert.equal(removed.body.providerErasureScope, "session-and-embedded-consent", "never claim global/KUID/challenge/adult/log/backup erasure");
+    assert.equal(await athletes.get(ownedChild.childAthleteId), null); assert.equal(users.has(ownedChild.sub), false);
+    for (const key of populated.keys) assert.equal(await blobs.has(key), false, key);
+    assert.deepEqual(await activity.recent(ownedChild.childAthleteId, ""), []);
+    assert.equal(await ratings.get(ownedChild.childAthleteId), null); assert.deepEqual(await picks.list(ownedChild.childAthleteId), []);
+    assert.deepEqual(await kv.get(`device#${ownedChild.childAthleteId}`), null);
+    assert.deepEqual(await social.query(`achievements#${ownedChild.childAthleteId}`, ""), []);
+    for (const bearer of [ownedChild.signed, ownedChild.device]) assert.equal((await request("GET", "/v1/me", bearer)).status, 401);
+    assert.equal((await social.query("parental-consent", ownedChild.enrollmentId)).length, 0);
+    assert.ok(cognitoCommands.some(c => c instanceof AdminDeleteUserCommand && c.input.Username === ownedChild.sub));
+
+    // A real failed provider transport must return202 after local deletion, retain
+    // retry references and let existing nightly finish without a deleted bearer.
+    const retryChild = await enrollChild("retry-child");
+    const retryFiles = await seedOwned(retryChild.childAthleteId, "retry-child", "d");
+    const originalDelete = blobs.delete;
+    let deniedBeforeDeletion = false;
+    blobs.delete = async key => {
+      if (retryFiles.keys.includes(key) && !deniedBeforeDeletion) {
+        assert.ok(await athletes.get(retryChild.childAthleteId), "identity still present when cleanup begins");
+        for (const bearer of [retryChild.signed, retryChild.device]) assert.equal((await request("GET", "/v1/me", bearer)).status, 401, "withdrawal denies both actual HTTP token paths before bytes/identity deletion");
+        deniedBeforeDeletion = true;
+      }
+      return originalDelete(key);
+    };
+    failProviderDelete = true;
+    const partial = await request("POST", `${retryChild.endpoint}/revoke`, parentToken);
+    assert.equal(partial.status, 202, JSON.stringify(partial)); assert.equal(partial.body.deletionPending, true); assert.equal(partial.body.deleted, false);
+    assert.equal(deniedBeforeDeletion, true);
+    assert.equal(await athletes.get(retryChild.childAthleteId), null); assert.equal(users.has(retryChild.sub), false);
+    for (const key of retryFiles.keys) assert.equal(await blobs.has(key), false);
+    const minimal = await social.get("parental-consent", retryChild.enrollmentId);
+    assert.equal(minimal.parentEmail, undefined); assert.equal(minimal.verificationUrl, undefined);
+    assert.ok(await social.get("parental-consent", `${retryChild.enrollmentId}:proof`));
+    for (const bearer of [retryChild.signed, retryChild.device]) assert.equal((await request("GET", "/v1/me", bearer)).status, 401);
+    const swept = await nightly();
+    assert.equal(swept.childEnrollments.failed, 0, JSON.stringify(swept));
+    assert.equal((await social.query("parental-consent", retryChild.enrollmentId)).length, 0);
+    assert.equal(providerDeletes.filter(p => p.sessionId === retryChild.challenge.session).length, 2, "one failed transport and one successful documented hard delete");
+    assert.equal(retryChild.challenge.deleted, true);
+    assert.deepEqual(await athletes.get(aId), beforeA); assert.deepEqual(await athletes.get(bId), beforeB); assert.deepEqual(await social.getProfile(bId), profileB);
+    for (const f of [ownedA, ownedB]) for (const key of f.keys) assert.deepEqual(await blobs.get(key), f.payload, "unrelated A/B owned bytes survive");
+    assert.equal((await request("GET", "/v1/me/data", otherToken)).status, 200);
+    console.log(`Actual child rights HTTP: ${downloadedBytes} private bytes downloaded across4 real grants; parent isolation/current-email checks; both signed/device tokens denied before deletion; actual local data+C9 identity erased; Kai session-only failure202 and bearerless nightly retry passed. Offline transports only; challenge/KUID/global/adult/log/backup erasure not attested.`);
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await rm(root, { recursive: true, force: true });

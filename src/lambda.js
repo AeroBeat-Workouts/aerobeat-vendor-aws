@@ -193,21 +193,39 @@ async function init() {
     activity: meta.activity, ratings: meta.ratings, picks: meta.picks, usage: stores.usage, kv: meta.kv,
     blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts,
     removeAccount: athleteId => accountRemoval.finish(athleteId),
+    family: {
+      inventory: athleteId => childConsent.inventory(athleteId),
+      beforeRemove: athleteId => childConsent.beforeRemove(athleteId),
+      afterRemove: athleteId => childConsent.afterRemove(athleteId),
+    },
   }) : undefined;
-  // Explicit test configuration only. Without it the existing under13 exclusion
-  // remains unchanged. The adapter cannot target Kai's production host.
-  if (env.KAI_TEST_SECRET_ARN) {
-    const raw = await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.KAI_TEST_SECRET_ARN }));
-    const kaiSecret = JSON.parse(String(raw.SecretString));
-    const parentPage = new URL(String(env.KAI_PARENT_APP_URL));
+  // Local family rights and cleanup stay available without a provider key. Only
+  // explicit test configuration loads a secret or enables Kai's test-only adapter.
+  if (meta.social) {
+    const providerUnavailable = async () => { throw Object.assign(new Error("Parental consent provider is not configured"), { code: "provider_unavailable" }); };
+    let kai = { createConsentRequest: providerUnavailable, verifyCurrentGrant: providerUnavailable, deleteConsentData: providerUnavailable };
+    if (env.KAI_TEST_SECRET_ARN) {
+      const raw = await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.KAI_TEST_SECRET_ARN }));
+      const kaiSecret = JSON.parse(String(raw.SecretString));
+      kai = createKaiConsentAdapter({ apiKey: kaiSecret.apiKey, fetch: globalThis.fetch, requiredPermissions: JSON.parse(env.KAI_PRIVATE_PERMISSIONS ?? "[]") });
+    }
     const email = createSesEmail();
     childConsent = createChildConsent({
-      social: meta.social,
-      provider: createKaiConsentAdapter({ apiKey: kaiSecret.apiKey, fetch: globalThis.fetch, requiredPermissions: JSON.parse(env.KAI_PRIVATE_PERMISSIONS ?? "[]") }),
+      social: meta.social, athletes: meta.athletes, activity: meta.activity,
+      provider: kai,
+      exportChild: athleteId => accountData.export(athleteId),
+      removeChild: athleteId => accountData.remove(athleteId),
+      eraseProviderData: binding => kai.deleteConsentData(binding),
       noticeVersion: env.KAI_NOTICE_VERSION,
       bootstrapChild: async ({ verifiedIdentity, enrollmentId, parentAthleteId }) => meta.athletes.createChildByIdentity(verifiedIdentity.identity, { enrollmentId, parentAthleteId }),
-      sendNotice: async ({ to, enrollmentId, noticeVersion }) => {
-        const link = new URL(parentPage); link.searchParams.set("parentEnrollment", enrollmentId);
+      sendNotice: async ({ to, enrollmentId, noticeVersion, reason, deleteAfter }) => {
+        if (!env.KAI_PARENT_APP_URL) throw Object.assign(new Error("Parent notice page is not configured"), { code: "provider_unavailable" });
+        const link = new URL(env.KAI_PARENT_APP_URL); link.search = ""; link.hash = ""; link.searchParams.set("parentEnrollment", enrollmentId);
+        if (reason === "inactivity") {
+          await email.send(to, "AeroBeat: an inactive child account is scheduled for deletion",
+            `Your child's private AeroBeat account has been inactive for twelve months. It is scheduled for deletion after ${deleteAfter}.\n\nSign in to your own normal adult account to review, export or delete the child's data, or retain the account before that date: ${link}\n\nOptional social features stay off. If you take no action, the account and its application data will be removed; failed cleanup is retried automatically.`);
+          return;
+        }
         await email.send(to, "AeroBeat: a child has asked for a private account",
           `A child asked you to finish a private AeroBeat account. No child athlete or workout history has been created.\n\nSign in to your own normal adult account to review the purposes, data, permissions and current notice (${noticeVersion}), then approve or refuse: ${link}\n\nVerification is not a subscription. Optional social features stay off. This limited request expires after seven days; refusal or expiry removes its local contact/link data. If you did not expect this request, do not approve it.`);
       },
