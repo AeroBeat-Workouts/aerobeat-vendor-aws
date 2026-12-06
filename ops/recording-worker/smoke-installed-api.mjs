@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const SHA = 'XtxFro6wpnocUdHAb1KKoxH5VtRFHNcxGDCFcxdDhY0=';
+const SHA = '1wSV+I93nXOQa+LTsABuei9mYlo+GSRDAC1/buu4ECg=';
 const API = 'https://api.aerobeat-workouts.com';
 const POOL = 'us-east-1_5vfqfRKzQ', REGION = 'us-east-1';
 const PROJECT = '__private_recording_analysis_compute__';
