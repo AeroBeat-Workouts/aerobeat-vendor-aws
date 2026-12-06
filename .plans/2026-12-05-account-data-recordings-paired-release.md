@@ -7,11 +7,19 @@ up the current Lambda, deploy the pair, then run the existing installed smoke.
 Next check: the real merged build must preserve account export/deletion for
 owned recording bytes as well as the existing recording flows.
 
-At21:25, the first candidate passed474 service checks,11 admission checks and181
-AWS checks, but its account export omitted the separate recording data. That
-observed lvzgo gap is being fixed before deployment; the e5QW candidate is NOT a
-release artifact. Existing installed runner source prep is nowf236bfb and includes
-actual DELETE/v1/me plus original-token replay. No production mutation has run.
+At21:34 the observed recording-export gap is FIXED. Final serviceef771449 and
+AWS48afbc2c are pushed; service474/474, AWS182/182, actual populated A/B Lambda
+fixture10/10, admission11/11 and renderer9/9 passed. Actual Node22 bundle/import
+passed. Deploy ONLY the final canonical993954-byte `dist/paired-014-recordings.zip`,
+SHA256base64 `1wSV+I93nXOQa+LTsABuei9mYlo+GSRDAC1/buu4ECg=`. All earlier e5QW/Xtx
+candidates are superseded. Source DTO now adds recordings.sessions and existing
+files entries for actual owned clip/chunk300s downloads; analysis and byte cleanup,
+other-account preservation and exact cost ledger were exercised locally.
+Existing installed runner source prep isf236bfb, with actual DELETE/v1/me plus
+original-token replay, awaiting final pin/DTO alignment and Parent installed GO.
+Production nine-key environment update is Active/Successful, preserving old code
+m3yN and all old variables, revision15fc1423-94b6-4430-9a99-04483a47831d. Next is
+the one paired code update; no live recording analysis/actor has run yet.
 Rollback code881830 bytes hashes exactly to the oldm3yN; full old configuration
 and environment are private0600 files under `.tmp/paired-014-recordings-release`.
 The nine-variable additive request is prepared and preserves all existing values.
