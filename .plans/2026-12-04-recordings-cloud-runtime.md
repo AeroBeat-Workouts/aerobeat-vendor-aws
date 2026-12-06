@@ -2,7 +2,18 @@
 
 Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. The historical A QA is source evidence. The current continuation is CFN-only as specified below; API source/env writes remain Backend2-owned and held for the new account-data merge.
 
-## Current authorized continuation — December5,20:57ET
+## Current result and next step — December5,21:16ET
+
+Human-appliedv11 is live. The EventBridge exception is unchanged from reviewedv10, and the only new CloudFront mutation exception covers the two exact response-header policies. C4 released CFN and CSP separately; old denials were not bypassed.
+
+- URGENT review index f8p9k is LIVE: exact top Quest build40 button/caption,20cards, all prior19/rest bytes preserved. Publisher proofaa1e722; index-only invalidation completed. This was done BEFORE CSP, as C4 requested for Derrick in VR.
+- CSP woiyf is COMPLETE: both actual Before strings matched the packet with fresh ETags. Only the recordings bucket origin was added to connect-src/media-src; other configured fields are exact. Both policy readbacks and actual main/review200 headers match After. New ETags ETVPDKIKX0DER; safe result `.plans/results/recording-csp-v11/result.json`. No more CSP writes or checks are needed.
+- CFN aplyu is INSTALLED: exact reviewed change set executed once after parent review. Actual stack UPDATE_COMPLETE at21:14ET;18 resources, all three additions CREATE_COMPLETE. Original15 definitions AND physical IDs, all other template fields, outputs/tags/parameters/options and compute-environment configuration are unchanged. Actual inline policy, terminal-rule pattern/single API target and narrow Lambda permission match the proposal. Installed template semantic SHA2563f5c0d71c6f3ddc1748d9998833b4c9efe583569db363ed64d57128a3afe4baf. No denial/rollback or model submission. EARLY actual-ready receipt was immediately sent to Backend2/C4; final safe evidence54dbbf9 is pushed and operations child has stopped. The completed CFN plan is archived under `.plans/archive/2026-12-05-recording-cfn-v11-update.md`, with results unchanged. Do not execute this consumed change set again.
+- API source/config remain Backend2-only. Current new0.1.4 base is service25edec3/AWSf890967. The exact recording APIb87 object is in the VENDOR-AWS repository, not the service clone; parent supplied its verified local object path. Backend2 is merging the frozen recording implementation onto the new tuple under its C4 assignment. NEVER deploy the old recording ZIP, replace account APIs, or let6364 write API env/code.
+
+Next owned action: receive Backend2's merged/deployed API receipt, then coordinate the actual installed recording flow with C4/Backend2/Form. Infrastructure, CSP and urgent navigation are complete; do not repeat them. CSP-header and infrastructure installation do not prove browser recording/playback/analysis. No new model submission, benchmark repeat or budget reset has been authorized by these cloud releases. Goal717 remains on human hold. R5 publication still awaits its qualified model bundle.
+
+## Authorized permission transition — December5,20:57ET
 
 Derrick personally applied IAMv10 at20:16ET. Actual defaultv10 was read at20:52. The actual document is structurally identical to frozen reviewed9cd8b68 and its JSON.parse→JSON.stringify/no-newline SHA256 is exactly `ccc1a594cacb44d4760c2d2f3c90e82c6e5d1b6d197a8cc9d78be8f9c089789e`. The initial raw-file hash mismatch was only the trailing newline: raw6030-byte file hashesc3b5242e, while the packet explicitly defines the6029-byte minified document hash. No permission difference or policy mutation occurred during verification.
 

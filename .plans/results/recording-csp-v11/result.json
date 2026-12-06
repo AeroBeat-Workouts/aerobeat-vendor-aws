@@ -1,0 +1,15 @@
+{
+  "scope": "C4-approved two-policy recording-origin CSP change under human-applied IAM v11",
+  "authority": "C4 explicit GO December 5 20:59 ET; urgent Quest index published first at 21:06 ET",
+  "beforeComparison": "Both live CSP strings exactly matched the reviewed packet Before values",
+  "onlyChangedDirectives": ["connect-src", "media-src"],
+  "onlyAddedOrigin": "https://aerobeat-recordings-843645575621.s3.us-east-1.amazonaws.com",
+  "allOtherConfiguredFieldsPreserved": true,
+  "policies": [
+    {"name":"aerobeat-site-game-v2","id":"425690f8-3c0b-44cb-bd46-23736faaa4b5","beforeETag":"E23ZP02F085DFQ","afterETag":"ETVPDKIKX0DER","updateAccepted":true,"exactPolicyReadback":true,"servedUrl":"https://www.aerobeat-workouts.com/","servedStatus":200,"exactServedCsp":true},
+    {"name":"aerobeat-site-review-v5","id":"601311d6-bcbf-4408-ae39-0a8db51e54b6","beforeETag":"E23ZP02F085DFQ","afterETag":"ETVPDKIKX0DER","updateAccepted":true,"exactPolicyReadback":true,"servedUrl":"https://www.aerobeat-workouts.com/review/","servedStatus":200,"exactServedCsp":true}
+  ],
+  "evidence": "Actual CLI policy readbacks and HTTP HEAD comparisons collected from .tmp/csp-v11-20261205T2108/readback-results.json; collected by parent at 21:12 ET",
+  "unchanged": ["private bucket permissions", "CORS", "API code", "API environment", "game builds", "default routes"],
+  "limits": "Installed policy and served-header checks only; private video playback and the full recording user flow remain unproven. No new paid compute or model submission."
+}
