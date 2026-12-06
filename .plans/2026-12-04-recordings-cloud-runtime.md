@@ -1,8 +1,18 @@
 # Production recording cloud runtime
 
-Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. A QA passed; current API m3yN remains unchanged, and this lane must not mutate that code or race its deployment.
+Status: IN PROGRESS. C4 assigned this lane20:44 under Derrick's18:30 approval. Owner6364; parent plan `2026-12-04-recordings-production.md`, parent Bead zsccl. Cloud lane0okon; runtime codert4gxg; operations source coder2qo29. Branch review/recordings-production. Backend2 owns API composition/deployment and child0192 owns lambda.js/API tests. The historical A QA is source evidence. The current continuation is CFN-only as specified below; API source/env writes remain Backend2-owned and held for the new account-data merge.
 
-## Current decision and next check — December4,22:02ET
+## Current authorized continuation — December5,20:57ET
+
+Derrick personally applied IAMv10 at20:16ET. Actual defaultv10 was read at20:52. The actual document is structurally identical to frozen reviewed9cd8b68 and its JSON.parse→JSON.stringify/no-newline SHA256 is exactly `ccc1a594cacb44d4760c2d2f3c90e82c6e5d1b6d197a8cc9d78be8f9c089789e`. The initial raw-file hash mismatch was only the trailing newline: raw6030-byte file hashesc3b5242e, while the packet explicitly defines the6029-byte minified document hash. No permission difference or policy mutation occurred during verification.
+
+C4 explicitly RELEASED only the fresh exact three-add CloudFormation UPDATE after that match. Next: read the actual current rolled-back template/outputs, render the existing minimal delta, create a NEW UPDATE change set, and return its actual changes for parent review BEFORE execution. Only additions allowed: RecordingApiRuntimePolicy, RecordingBatchTerminalRule, RecordingBatchTerminalPermission. All existing15 resources/template fields must stay exact; no reused consumed change set, new resource framework, paid/model job or idle compute.
+
+**HOLD API ZIP AND ENV.** Backend2 must first merge recording code onto its NEW0.1.4 account-data API tuple, service25edec3 / AWSf890967. The older recording ZIP below predates those APIs and MUST NOT be deployed over them. Backend2 alone owns the merged ZIP and API configuration/code writes;6364 never writes API env or code. A merged ZIP receipt and the applicable C4 release are required before that separate stage. Do not rebuild or use the old ZIP as a shortcut.
+
+Derrick appliedv11 and C4 released two exact CSP policy updates at20:59. Actualdefaultv11 was read at21:00; it supersedesv10. Parent6364 owns this separate slice: after the URGENT Quest-check index entry is LIVE, re-read both exact policy ETags and require their CSP to match the packet's Before strings. Then add only the private recordings bucket origin to connect-src and media-src; preserve all other configuration and verify both policies plus served main/review headers. Stop on any new denial; no workaround. The CFN operations child must NOT touch CSP. No clone, retag or principal switch is authorized. Old goal717's human hold remains intact. Original billing/global-one/$10-analysis-only/no-idle rules and benchmark evidence are preserved; no benchmark repeat or uncertain Submit retry.
+
+## Historical source and rollback record — December4,22:02ET
 
 The production profile is FIXED at4GiB aggregate,8MiB chunks,8192chunks/view and3600000ms. This supersedes the older queued suggestion to preserve smaller settings. Do not change that contract or its tests again. Keep the original settings methods and expose the same fixed flat values through factory.settings; no new settings endpoint.
 
