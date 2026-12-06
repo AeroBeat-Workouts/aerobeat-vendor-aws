@@ -90,3 +90,54 @@ test("invalid binding does not touch AWS", async () => {
   await assert.rejects(() => h.athletes.createChildByIdentity("cognito:synthetic-child", {}), e => e.code === "invalid_request");
   assert.equal(h.calls.length, 0);
 });
+
+test("managedChildren scans all pages including empty filtered pages and returns only genuine child bindings", async () => {
+  const good = child("orphan-before-consent-link");
+  const second = { ...child("other-child"), prefs: { childEnrollmentId: "other-enrollment", managingParentId: "other-parent" } };
+  const invalid = [
+    { ...child("identity-alias"), kind: "identity" }, { ...child("email-alias"), kind: "email" },
+    { ...child("ordinary"), prefs: {} }, { ...child("deleting"), deleting: true, prefs: undefined },
+    { ...child("deleting-with-prefs"), deleting: true }, { ...child("bad-identities"), identities: [] },
+    { ...child("bad-identity-value"), identities: [null] },
+    { ...child("bad-parent"), prefs: { childEnrollmentId: binding.enrollmentId, managingParentId: 9 } },
+    { ...child("bad-enrollment"), prefs: { childEnrollmentId: " ", managingParentId: binding.parentAthleteId } },
+    { ...child(""), email: "not-returned@example.test" },
+  ];
+  const pages = [
+    { Items: [good, ...invalid], LastEvaluatedKey: { athleteId: "page-one" } },
+    { Items: [], LastEvaluatedKey: { athleteId: "page-two" } },
+    { Items: [second] },
+  ], before = structuredClone(pages), calls = [];
+  const athletes = createDynamoAthleteStore({ table: "synthetic-athletes", doc: { send: async c => {
+    calls.push(c); assert.equal(c.constructor.name, "ScanCommand", "read-only native table scans only");
+    return pages[calls.length - 1];
+  } } });
+  assert.deepEqual(await athletes.managedChildren(), [
+    { athleteId: good.athleteId, enrollmentId: binding.enrollmentId, parentAthleteId: binding.parentAthleteId },
+    { athleteId: second.athleteId, enrollmentId: "other-enrollment", parentAthleteId: "other-parent" },
+  ]);
+  assert.equal(calls.length, 3); assert.equal(calls[0].input.ExclusiveStartKey, undefined);
+  assert.deepEqual(calls[1].input.ExclusiveStartKey, { athleteId: "page-one" });
+  assert.deepEqual(calls[2].input.ExclusiveStartKey, { athleteId: "page-two" });
+  for (const c of calls) {
+    const x = c.input;
+    assert.equal(x.TableName, "synthetic-athletes"); assert.equal(x.ConsistentRead, true);
+    assert.equal(x.ExpressionAttributeNames["#kind"], "kind"); assert.equal(x.ExpressionAttributeValues[":kind"], "athlete");
+    assert.match(x.FilterExpression, /prefs.childEnrollmentId/); assert.match(x.FilterExpression, /prefs.managingParentId/); assert.match(x.FilterExpression, /deleting/);
+    assert.equal(x.ExpressionAttributeValues[":no"], false);
+    assert.ok(!/email|billingRef|roles/.test(x.ProjectionExpression));
+  }
+  assert.deepEqual(pages, before, "scan results are never mutated");
+});
+
+test("managedChildren returns empty for no matches and propagates later-page failures instead of claiming a complete inventory", async () => {
+  const empty = createDynamoAthleteStore({ table: "synthetic-athletes", doc: { send: async c => { assert.equal(c.constructor.name, "ScanCommand"); return {}; } } });
+  assert.deepEqual(await empty.managedChildren(), []);
+  let calls = 0;
+  const failing = createDynamoAthleteStore({ table: "synthetic-athletes", doc: { send: async c => {
+    assert.equal(c.constructor.name, "ScanCommand");
+    if (++calls === 1) return { Items: [child()], LastEvaluatedKey: { athleteId: "next" } };
+    throw new Error("synthetic scan unavailable");
+  } } });
+  await assert.rejects(() => failing.managedChildren(), /synthetic scan unavailable/); assert.equal(calls, 2);
+});

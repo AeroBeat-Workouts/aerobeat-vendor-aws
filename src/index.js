@@ -563,6 +563,17 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
       } while (start);
       return out;
     },
+    /** Read-only protected-child inventory, independent of consent linkage. */
+    async managedChildren() {
+      const out = []; let start;
+      const text = v => typeof v === "string" && v.trim().length > 0;
+      do {
+        const page = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, FilterExpression: "#kind = :kind AND attribute_exists(prefs.childEnrollmentId) AND attribute_exists(prefs.managingParentId) AND (attribute_not_exists(deleting) OR deleting = :no)", ExpressionAttributeNames: { "#kind": "kind" }, ExpressionAttributeValues: { ":kind": "athlete", ":no": false }, ProjectionExpression: "athleteId, #kind, identities, prefs.childEnrollmentId, prefs.managingParentId, deleting", ExclusiveStartKey: start }));
+        for (const a of page.Items ?? []) if (a?.kind === "athlete" && !a.deleting && text(a.athleteId) && Array.isArray(a.identities) && a.identities.length > 0 && a.identities.every(text) && text(a.prefs?.childEnrollmentId) && text(a.prefs?.managingParentId)) out.push({ athleteId: a.athleteId, enrollmentId: a.prefs.childEnrollmentId, parentAthleteId: a.prefs.managingParentId });
+        start = page.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
     /** Remove an athlete and only aliases still targeting this athlete. Under-13
      * keeps its existing ordering; ordinary removal calls prepareRemoval first. */
     async remove(id) {
