@@ -191,7 +191,13 @@ async function init() {
   const accountData = meta.social ? createAccountData({ athletes: meta.athletes, social: meta.social,
     activity: meta.activity, ratings: meta.ratings, picks: meta.picks, usage: stores.usage, kv: meta.kv,
     blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts,
-    removeAccount: athleteId => accountRemoval.finish(athleteId),
+    removeAccount: async athleteId => {
+      // Self-account deletion bypasses the separate under-13 handler. Finish the
+      // existing private recording cleanup (including durable late-PUT retries)
+      // before billing cancellation, minimization or identity invalidation.
+      if (recordings) await recordings.forget(athleteId);
+      return accountRemoval.finish(athleteId);
+    },
   }) : undefined;
   const api = createApi({ accountData, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
