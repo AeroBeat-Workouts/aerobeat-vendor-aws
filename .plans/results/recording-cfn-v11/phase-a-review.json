@@ -1,0 +1,69 @@
+{
+  "scope": "Phase A: prepare fresh CloudFormation UPDATE only; NOT EXECUTED",
+  "account": "843645575621",
+  "region": "us-east-1",
+  "profile": "aerobeat",
+  "capturedAt": "2026-12-06T02:07:29.808Z",
+  "stackId": "arn:aws:cloudformation:us-east-1:843645575621:stack/aerobeat-recording-analysis/86325850-efed-11f1-8027-0affc7fd3875",
+  "stackStatusBeforeAndAfterPreparation": "UPDATE_ROLLBACK_COMPLETE",
+  "stackLastUpdatedTimeBeforeAndAfterPreparation": "2026-12-05T02:51:00.284000+00:00",
+  "tags": { "component": "recording-analysis", "project": "aerobeat" },
+  "outputsBeforeAndAfterPreparation": {
+    "CleanupRoleArn": "arn:aws:iam::843645575621:role/aerobeat-recording-analysis-cleanup",
+    "FinalizeQueue": "arn:aws:batch:us-east-1:843645575621:job-queue/aerobeat-recording-finalize",
+    "Bucket": "aerobeat-recordings-843645575621",
+    "ScheduleGroup": "aerobeat-recording-analysis",
+    "MediaOrigin": "https://aerobeat-recordings-843645575621.s3.us-east-1.amazonaws.com",
+    "AnalyzeJobDefinition": "arn:aws:batch:us-east-1:843645575621:job-definition/aerobeat-recording-analysis:1",
+    "DeadlineRoleArn": "arn:aws:iam::843645575621:role/aerobeat-recording-analysis-deadline",
+    "AnalyzeQueue": "arn:aws:batch:us-east-1:843645575621:job-queue/aerobeat-recording-analysis",
+    "TaskRole": "arn:aws:iam::843645575621:role/aerobeat-recording-analysis-task",
+    "ExecutionRole": "arn:aws:iam::843645575621:role/aerobeat-recording-analysis-execution",
+    "FinalizeJobDefinition": "arn:aws:batch:us-east-1:843645575621:job-definition/aerobeat-recording-finalize:1"
+  },
+  "compute": {
+    "state": "ENABLED", "status": "VALID", "maxVcpus": 3,
+    "ecsClusterArn": "arn:aws:ecs:us-east-1:843645575621:cluster/AWSBatch-aerobeat-recording-analysis-79b0b915-db21-30f8-85eb-1b96de5896a9"
+  },
+  "templateComparison": {
+    "baselineResources": 15,
+    "proposedResources": 18,
+    "allExistingResourcesDeepEqual": true,
+    "allOtherTemplateFieldsDeepEqual": true,
+    "baselineSemanticSha256": "3ad0d57e19f92bff1bb1f8369e1d14203ddc1a1d32de0c9bc6d2e7467e744627",
+    "proposedSemanticSha256": "3f5c0d71c6f3ddc1748d9998833b4c9efe583569db363ed64d57128a3afe4baf",
+    "baselineFileSha256": "02e1af201478f605aee14fc09d503f043bf23314a56aa8f73fa33fee239bcde5",
+    "proposedFileSha256": "ebe359bdaebe43284c51fa27ed8e3b89851dd488a602733c4748d5073292752a",
+    "semanticHashConvention": "JSON.stringify of parsed object, no newline",
+    "fileHashConvention": "SHA256 of exact private rendered file bytes"
+  },
+  "changeSet": {
+    "id": "arn:aws:cloudformation:us-east-1:843645575621:changeSet/recording-runtime-v11-1796522849807/619028b8-0d80-4f27-ae25-23d1e983ef48",
+    "name": "recording-runtime-v11-1796522849807",
+    "type": "UPDATE",
+    "createdAt": "2026-12-06T02:08:36.199000+00:00",
+    "status": "CREATE_COMPLETE",
+    "executionStatus": "AVAILABLE",
+    "executed": false,
+    "changes": [
+      { "action": "Add", "logicalResourceId": "RecordingApiRuntimePolicy", "resourceType": "AWS::IAM::Policy" },
+      { "action": "Add", "logicalResourceId": "RecordingBatchTerminalPermission", "resourceType": "AWS::Lambda::Permission" },
+      { "action": "Add", "logicalResourceId": "RecordingBatchTerminalRule", "resourceType": "AWS::Events::Rule" }
+    ],
+    "modifyCount": 0, "removeCount": 0, "replacementCount": 0,
+    "parameterKeysUsePreviousValue": ["VpcId", "SubnetIds"],
+    "retainedTagsAndStackOptions": true
+  },
+  "validation": {
+    "command": "PRODUCTION_RUNTIME_BASE_TEMPLATE=.tmp/recording-cfn-v11-2qo29/template-before.json node --test ops/recording-worker/production-runtime.test.mjs",
+    "pass": 9, "fail": 0,
+    "actual417CorrectionPreserved": true,
+    "freshRevisionRecheckedImmediatelyBeforeCreate": true,
+    "stackRevisionOutputsAndTagsUnchangedAfterPreparation": true,
+    "level": "source checks plus actual AWS change-set creation/description; not execution or installed acceptance"
+  },
+  "holds": ["No ExecuteChangeSet before separate explicit parent authorization", "API code/env/ZIP held for Backend2 NEW0.1.4 merge", "No old b87 ZIP deployment", "No CSP or IAM/policy mutation", "No SubmitJob/model/billing reset"],
+  "privateCaptureDirectory": ".tmp/recording-cfn-v11-2qo29/",
+  "privateTemplateNotCommitted": true,
+  "parentOwnsAllLedgerWrites": true
+}
