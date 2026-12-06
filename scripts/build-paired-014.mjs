@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile, access } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { aws, roots, pins } from "./paired-014-roots.mjs";
 
@@ -18,10 +18,9 @@ for (const [name, pin] of [["cognito", pins.cognito], ["stripe", pins.stripe]]) 
   assert.equal(git(root, "rev-parse", "HEAD"), pin);
   assert.equal(git(root, "status", "--porcelain", "--untracked-files=no"), "");
 }
-const out = join(aws, "dist/paired-014-recordings-rights");
-const zipPath = join(aws, "dist/paired-014-recordings-rights.zip");
-try { await access(zipPath); throw new Error(`Refusing to overwrite existing ZIP: ${zipPath}`); }
-catch (error) { if (error.code !== "ENOENT") throw error; }
+// Rebuild only this task's paired candidate at its single final path.
+const out = join(aws, "dist/paired-014-recordings");
+const zipPath = join(aws, "dist/paired-014-recordings.zip");
 await mkdir(out, { recursive: true });
 const result = await build({ absWorkingDir: aws, entryPoints: ["src/lambda.js"], bundle: true, platform: "node", target: "node22", format: "esm", outfile: join(out, "index.mjs"),
   banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" }, metafile: true,

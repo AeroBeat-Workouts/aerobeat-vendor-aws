@@ -32,9 +32,10 @@ node --test ops/recording-worker/production-runtime.test.mjs
 node scripts/build-paired-014.mjs
 ```
 
-The last command creates exactly one `dist/paired-014-recordings-rights.zip` containing
-root `index.mjs`. It refuses to overwrite an existing ZIP. Its neighboring
-`dist/paired-014-recordings-rights/` directory records the actual esbuild metafile, complete
+The last command replaces this task's candidate at the single final path
+`dist/paired-014-recordings.zip`, containing root `index.mjs`. It does not touch
+original frozen 0.1.4 or recording artifacts. Its neighboring
+`dist/paired-014-recordings/` directory records the actual esbuild metafile, complete
 input hashes/source tuple, and artifact size plus hexadecimal/base64 SHA256.
 The actual Node22-target bundle is imported and checked for OPTIONS204, protected
 self-data/recording routes and unconfigured private Batch handling before archiving.
