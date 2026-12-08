@@ -250,6 +250,20 @@ test('nightly actual eligibility resolves missing legacy availability only throu
   });
 });
 
+test('B2 cold cache null for beatsaver:15c6 is UNKNOWN and requires actual fresh provider verification', async () => {
+  for (const options of [{}, { metadata404: true }, { timeout: true }]) {
+    await withProvider(options, async calls => {
+      const eligible = createNightlySongEligibility({ activity: {
+        getSongInfo: async song => { assert.equal(song, 'beatsaver:15c6'); return null; },
+        putSongInfo: async () => assert.fail('cold-cache dry check must not write metadata'),
+      }, now: () => 0 });
+      assert.equal(await eligible(ref('15c6'), 9000), !options.metadata404 && !options.timeout);
+      assert.equal(calls[0].url, 'https://api.beatsaver.com/maps/id/15c6');
+      assert.equal(calls.length, options.metadata404 || options.timeout ? 1 : 2);
+    });
+  }
+});
+
 test('nightly explicit unavailable/NSFW and malformed availability reject without fresh probes; known public stays eligible', async () => {
   await withProvider({}, async calls => {
     for (const info of [{ available: false }, { available: false, nsfw: false }, { nsfw: true }, { available: true, nsfw: true }, { available: 'true' }]) {
@@ -282,11 +296,11 @@ test('nightly fresh checks require full existing two-probe budget and reject pri
   });
 });
 
-test('eight ready legacy current/NEXT songs pass actual-helper nightly dry with no writes, delivery, reservations or launch', async () => {
+test('eight ready cold-cache null current/NEXT songs pass actual-helper nightly dry with no writes, delivery, reservations or launch', async () => {
   await withProvider({}, async calls => {
     const f = fixture({ count: 8, ready: true });
     let reads = 0;
-    const activity = { getSongInfo: async () => { reads++; return legacyInfo; }, putSongInfo: async () => assert.fail('cache write') };
+    const activity = { getSongInfo: async () => { reads++; return null; }, putSongInfo: async () => assert.fail('cache write') };
     f.deps.eligible = createNightlySongEligibility({ activity, now: f.deps.now });
     f.deps.playlists.store.get = async id => ({ id, status: 'scheduled', date: id.slice(7), songs: f.rows.map(({ provider, mapId }) => ({ provider, mapId })) });
     f.deps.getJson = async path => {
