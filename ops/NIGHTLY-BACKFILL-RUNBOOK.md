@@ -2,6 +2,16 @@
 
 Source integration only. Parent owns implementation Bead2yuve; prior proposal Beadwz2wt is closed as draft delivered, not implementation. Backend2 is the sole API ZIP/environment deployer after C4 GO. The implementation child must not deploy, invoke a writing nightly, POST generation, publish worker code or change cloud resources. Existing predeploy guard `ops/guard-predeploy-daily.mjs` and its December 1 fixture remain required and unchanged.
 
+## P0 legacy availability correction (December 7, source only)
+
+Backend2's installed B2LDNF/386d read-only nightly reported eight `not an available public song` errors before default metadata/package reads, despite independent guard/package checks passing. The old nightly predicate required `activity.getSongInfo(...).available === true`; legacy cache records may not carry that field. Package presence alone is not source-availability permission.
+
+Only nightly now uses `src/nightly-song-eligibility.js`. Cached explicit `available:false` or `nsfw:true` still rejects. Cached `available:true` retains existing behavior. Missing/null availability reuses the **unchanged** `src/song-info.js` fresh BeatSaver metadata GET and one-byte ranged archive GET; fresh availability must be true and NSFW false. Failed/unknown/404/timeout results reject. No new provider, endpoint, retries, cache writes or Save/API behavior change is introduced. The unrelated `isKnownPublicSong` predicate is intentionally unchanged.
+
+The reconciler's existing provider and tombstone gates run before this helper, for both readiness and admission. Each song is checked once per invocation, with no result retained across invocations. Before a fresh lookup, at least eight seconds must remain in the applicable existing deadline (60-second readiness budget or overall run deadline), for the existing two four-second probes. Insufficient budget rejects; it never assumes a catalog hit means public. No concurrency or retry expansion is added.
+
+Offline actual-helper regression now covers eight ready legacy current/NEXT references through real `fetchSongInfo` with fixture HTTP boundaries, sixteen metadata/package reads and zero cache/state/reservation/queue/delivery/launch writes. This is SOURCE-ONLY proof, not installed readiness. Backend2 must bundle the new helper with the source pin and exact paired service, retain the guard/identity/cap/settings/global flags, and under a new C4 GO rerun only `{"job":"nightly","backfillDryRun":true}`. Read back all eight actual song outcomes and zero submitted/queued. This correction authorizes no cloud deployment, production metadata patch, paid generation, POST or resubmission from the source child. Ops Delivery proof remains separate and pending.
+
 ## What runs
 
 The existing `aerobeat-nightly` event (`{"job":"nightly"}`) now calls `src/nightly-backfill.js` from `src/lambda.js`, then retains referral, DMCA and notification work. There is no additional schedule, 15-minute identity poll, dashboard, provider, database or worker service. The existing rule is 07:30 UTC (02:30 ET in winter); it is not moved by this change.

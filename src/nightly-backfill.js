@@ -64,6 +64,14 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
       queued: 0, submitted: 0, nightlyBudgetExhausted: false, joined: 0, ready: 0, excluded: 0, inspected: 0, pending: 0, failures: [], failureCount: 0, reconciled: false };
     const fail = (message) => { report.failureCount++; if (report.failures.length < 16) report.failures.push(message); };
     const within = () => now() < deadline;
+    // Daily readiness and admission share one availability result per song/run.
+    // Do not retain stale provider results across nightly invocations.
+    const eligibility = new Map();
+    const isEligible = (ref, until) => {
+      const id = key(ref);
+      if (!eligibility.has(id)) eligibility.set(id, eligible(ref, until));
+      return eligibility.get(id);
+    };
     const cfg = await settings.all();
     const day = await playlists.today(), tomorrow = nextDay(day);
     const hour = Number(cfg["daily.releaseHourUtc"] ?? 5);
@@ -95,7 +103,7 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
       if (now() >= readinessDeadline) { fail("readiness deadline exhausted; unchecked daily songs are NOT ready"); break; }
       const path = `/v1/maps/${encodeURIComponent(ref.provider)}/${encodeURIComponent(ref.mapId)}`;
       try {
-        if (ref.provider !== "beatsaver" || await takenDown(ref) || !await eligible(ref)) throw new Error("not an available public song");
+        if (ref.provider !== "beatsaver" || await takenDown(ref) || !await isEligible(ref, readinessDeadline)) throw new Error("not an available public song");
         const metadata = await getJson(path, readinessDeadline);
         if (metadata.cache !== "hit" || metadata.provider !== ref.provider || metadata.mapId !== ref.mapId || !hex(metadata.chartKey) || !hex(metadata.packageSha256)) throw new Error("invalid metadata/cache miss");
         // The stored record binds the GET to this runtime's default, not merely any cached chart.
@@ -124,7 +132,7 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
     }
     async function inspect(ref) {
       report.inspected++;
-      if (ref.provider !== "beatsaver" || await takenDown(ref) || !await eligible(ref)) { report.excluded++; return; }
+      if (ref.provider !== "beatsaver" || await takenDown(ref) || !await isEligible(ref, deadline)) { report.excluded++; return; }
       const row = latest.get(key(ref));
       const keys = row?.inputDigest ? keysFor(ref, row.inputDigest) : null;
       const record = keys ? await catalog.getChart(keys.chartKey) : null;

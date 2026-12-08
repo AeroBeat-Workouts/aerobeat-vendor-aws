@@ -5,6 +5,7 @@ import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalQueueStore } from '../../aerobeat-bsgen-service/src/local/queue-store.js';
+import { createNightlySongEligibility } from '../src/nightly-song-eligibility.js';
 
 suite('nightly default reconciliation (offline source fixtures only)');
 const g = 'a'.repeat(64), c = 'b'.repeat(64);
@@ -216,6 +217,124 @@ test('source worker template drains priority zero while athlete priority one is 
     await queue.complete(first.id, first.leaseId);
     const second = await queue.claim({ minPriority }); assert.equal(second.id, backfill.id);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+// Stub only HTTP/store boundaries: the production helper calls actual fetchSongInfo.
+async function withProvider(options, check) {
+  const original = globalThis.fetch, calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    assert(init.signal instanceof AbortSignal, 'existing provider timeout required');
+    if (options.timeout) throw Object.assign(new Error('provider timeout'), { name: 'TimeoutError' });
+    if (String(url).startsWith('https://api.beatsaver.com/')) {
+      if (options.metadata404) return new Response('', { status: 404 });
+      return new Response(JSON.stringify({ metadata: { bpm: 120, songName: 'public fixture' }, nsfw: options.nsfw ?? false,
+        versions: options.noVersion ? [] : [{ downloadURL: 'https://fixture.invalid/archive.zip', diffs: [] }] }));
+    }
+    assert.equal(init.headers.range, 'bytes=0-0');
+    return new Response('x', { status: options.archive404 ? 404 : 206 });
+  };
+  try { await check(calls); } finally { globalThis.fetch = original; }
+}
+
+const legacyInfo = { title: 'legacy fixture', bpm: 120, tags: ['electronic'], nsfw: false };
+
+test('nightly actual eligibility resolves missing legacy availability only through fresh verified metadata AND archive', async () => {
+  await withProvider({}, async calls => {
+    const cached = structuredClone(legacyInfo);
+    const eligible = createNightlySongEligibility({ activity: { getSongInfo: async song => { assert.equal(song, 'beatsaver:abc'); return cached; } }, now: () => 0 });
+    assert.equal(await eligible(ref('ABC'), 8000), true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, 'https://api.beatsaver.com/maps/id/abc');
+    assert.deepEqual(cached, legacyInfo, 'legacy cache is not mutated');
+  });
+});
+
+test('nightly explicit unavailable/NSFW and malformed availability reject without fresh probes; known public stays eligible', async () => {
+  await withProvider({}, async calls => {
+    for (const info of [{ available: false }, { available: false, nsfw: false }, { nsfw: true }, { available: true, nsfw: true }, { available: 'true' }]) {
+      const eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => info }, now: () => 0 });
+      assert.equal(await eligible(ref('abc'), 9000), false);
+    }
+    const eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => ({ available: true, nsfw: false }) } });
+    assert.equal(await eligible(ref('abc'), 0), true);
+    assert.equal(calls.length, 0);
+  });
+});
+
+for (const options of [{ metadata404: true }, { archive404: true }, { timeout: true }, { nsfw: true }, { noVersion: true }]) {
+  test(`nightly actual fresh provider fails closed: ${JSON.stringify(options)}`, async () => {
+    await withProvider(options, async () => {
+      const eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => legacyInfo }, now: () => 0 });
+      assert.equal(await eligible(ref('abc'), 9000), false);
+    });
+  });
+}
+
+test('nightly fresh checks require full existing two-probe budget and reject private providers without reads', async () => {
+  await withProvider({}, async calls => {
+    let reads = 0;
+    const eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => { reads++; return legacyInfo; } }, now: () => 1000 });
+    for (const deadline of [undefined, NaN, 1000, 8999]) assert.equal(await eligible(ref('abc'), deadline), false);
+    const before = reads;
+    for (const provider of ['upload', 'youtube']) assert.equal(await eligible({ provider, mapId: 'private' }, 9000), false);
+    assert.equal(reads, before); assert.equal(calls.length, 0);
+  });
+});
+
+test('eight ready legacy current/NEXT songs pass actual-helper nightly dry with no writes, delivery, reservations or launch', async () => {
+  await withProvider({}, async calls => {
+    const f = fixture({ count: 8, ready: true });
+    let reads = 0;
+    const activity = { getSongInfo: async () => { reads++; return legacyInfo; }, putSongInfo: async () => assert.fail('cache write') };
+    f.deps.eligible = createNightlySongEligibility({ activity, now: f.deps.now });
+    f.deps.playlists.store.get = async id => ({ id, status: 'scheduled', date: id.slice(7), songs: f.rows.map(({ provider, mapId }) => ({ provider, mapId })) });
+    f.deps.getJson = async path => {
+      f.gets.push(path);
+      if (path.endsWith('/package')) return { schema: 'aerobeat/generated-converted-charts', version: 1, packages: [{ package: {} }] };
+      const r = ref(path.split('/').at(-1));
+      return { cache: 'hit', ...r, chartKey: r.mapId.padEnd(64, 'c'), packageSha256: 'd'.repeat(64) };
+    };
+    f.deps.reserveAdmission = async () => assert.fail('reservation write');
+    const notify = { deliver: async () => assert.fail('delivery'), opsNightly: async () => assert.fail('alert') };
+    const result = await runNightly({ reconcile: createNightlyBackfill(f.deps), notify,
+      referrals: { run: async () => assert.fail('referral write') }, dmca: { run: async () => assert.fail('DMCA write') } }, { dryRun: true });
+    assert.equal(result.backfill.failureCount, 0); assert.equal(result.backfill.ready, 8);
+    assert.equal(result.backfill.reconciled, true); assert.equal(result.backfill.submitted, 0); assert.equal(result.backfill.queued, 0);
+    assert.equal(f.gets.length, 16, 'eight actual default metadata/package reads');
+    assert.equal(reads, 8, 'daily/admission deduplicated per run'); assert.equal(calls.length, 16, 'two existing HTTP probes per song');
+    assert.equal(f.calls.length + f.writes.length + f.alerts.length + f.launched, 0);
+    await createNightlyBackfill(f.deps)({ dryRun: true });
+    assert.equal(calls.length, 32, 'no provider-result cache survives into next run');
+  });
+});
+
+test('tombstone/private gates stop before actual nightly helper/provider and budget bounds slow unknown probes', async () => {
+  await withProvider({}, async calls => {
+    const f = fixture({ count: 2, ready: true, blocked: ['000', '001'] });
+    let reads = 0;
+    f.deps.eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => { reads++; return legacyInfo; } }, now: f.deps.now });
+    f.rows.push({ provider: 'upload', mapId: 'private' });
+    const report = await createNightlyBackfill(f.deps)({ dryRun: true });
+    assert.equal(report.excluded, 3); assert.equal(reads, 0); assert.equal(calls.length, 0);
+    assert.match(report.failures[0], /not an available public song/);
+  });
+  await withProvider({}, async calls => {
+    let clock = Date.parse('2026-12-08T07:30:00Z');
+    const f = fixture({ count: 8, ready: true, clock: () => clock });
+    const underlying = globalThis.fetch;
+    globalThis.fetch = async (...args) => { const response = await underlying(...args); clock += 4000; return response; };
+    f.deps.eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => legacyInfo }, now: f.deps.now });
+    const report = await createNightlyBackfill(f.deps)({ dryRun: true, budgetMs: 16000 });
+    assert.equal(calls.length, 4, 'only two complete provider probes fit the run budget');
+    assert.equal(report.bounded, true); assert.equal(report.reconciled, false);
+  });
+});
+
+test('lambda composes nightly helper without replacing unrelated cached Save/API predicate', async () => {
+  const source = await readFile(new URL('../src/lambda.js', import.meta.url), 'utf8');
+  assert.match(source, /eligible: createNightlySongEligibility\(\{ activity: meta\.activity \}\)/);
+  assert.match(source, /return info\?\.available === true && info\.nsfw !== true;/);
 });
 
 test('deadline stops admission and leaves state unfinished', async () => {
