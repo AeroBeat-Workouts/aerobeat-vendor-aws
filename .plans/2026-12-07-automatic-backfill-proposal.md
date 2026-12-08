@@ -1,6 +1,14 @@
 # Proposal: keep generation online and tomorrow's playlists ready
 
-Status: PROPOSAL ONLY for C4 to take to Derrick. Beadwz2wt, owner6364. C4 corrected the worker assignment19:38: existing November30 EC2 overflow already launches on queue and stops after10 idle minutes. Backend2 will prove cold generation. Persistent Spark-B immff was CANCELLED; engineer interrupted and reconciling partial effects, not permission to launch. No scheduler, bulk backfill, health alert service or always-on worker is implemented by this proposal. The options below require Derrick's decision.
+Status: APPROVED IMPLEMENTATION by Derrick through C4, December 7 19:50 ET. Parent owns the new Bead and ledger; implementation child has read-only ledger scope. Existing November30 on-demand EC2 worker is retained, including one-worker limit, existing runtime timeout and ten-minute idle termination. No always-on Spark, capacity claim, new polling service, cloud mutation or deployment is authorized for this child. Backend2 is the sole API ZIP/environment deployer after C4 GO.
+
+## Current checkpoint (19:53 ET)
+
+Next: implement vendor-owned nightly reconciliation and readiness integration in `src/lambda.js`, with a small pure module, focused offline tests and documentation. Read the service actually bundled at runtime; normalize its default with STABLE_VERSION/STABLE_WEIGHTS and converter environment, omitting analysis options. Keep guard7t3df/ebbcaea and its ae4c fixture unchanged. First-run enqueue cap is eight, sequential admission within a bounded nightly time budget; unfinished batches resume on following nights. Never claim fully reconciled until all eligible packages are ready. Existing 02:30 ET nightly checks both the release-calendar current day (which may already have missed its release) and NEXT day; no new 15-minute schedule. Log explicit calendar/deadline and failures. Use existing metastore and notification/operations mechanisms. No new database, queue, framework, dashboard or provider.
+
+Acceptance: controlled source tests for identity/no-op, bounded missing-only admission, repeat dedup, private/tombstone exclusion, failed/unknown jobs without resubmission, readiness actual package GET failure, and worker progress. Then full vendor suite, owned commit/push and early Backend2 API/runbook handoff. These are source-only results, not installed-nightly acceptance. Backend2 must separately perform the approved bounded installed dry/readiness and authorized enqueue test. Child must not deploy, POST queues, generate paid work or edit paired service worktrees.
+
+Historical options below are superseded by this approval where they propose 15-minute polling, Spark services or unbounded bulk generation; they remain context only.
 
 ## Why
 
