@@ -1,7 +1,7 @@
 # Predeploy default recipe and daily package guard
 
 Status: complete APPROVEDC4Dec7 19:22. Plan checkpoint 0c6390d and implementation ebbcaea committed/pushed on main; final documentation records that outcome.
-Owner: delegated coder; parent owns Bead creation/updates (child ledger read-only).
+Owner: delegated coder; parent Bead 7t3df is in progress/as assigned. Parent owns all ledger updates; child ledger is read-only.
 Branch: existing main. Foreign untracked .tmp/ and .wt-vendor-api013-proof/ remain untouched.
 
 ## Current decision and next check
@@ -42,7 +42,7 @@ From any working directory, set SERVICE_SOURCE to the actual staged/resolver-sel
 AWS_PROFILE=aerobeat node /home/derrick/.dsh/projects/aerobeat/aerobeat-vendor-aws/ops/guard-predeploy-daily.mjs --service-source "$SERVICE_SOURCE"
 ```
 
-Use the candidate Lambda's same STABLE_VERSION/STABLE_WEIGHTS if nondefault. Run immediately before the separately approved paired deploy; require exit 0 with `&&` or `set -e`. This lane does not know or invent Backend2's current staging root. A current live failure must be reported and repaired by its owner, not bypassed; source landing does not depend on live repair.
+Use the candidate Lambda's same STABLE_VERSION/STABLE_WEIGHTS if nondefault. Run immediately before the separately approved paired deploy; require exit 0 with `&&` or `set -e`. Parent supplied Backend2 default repair 225118b on Dec7 at 19:43; read-only git inspection confirms its subject is `fix: preserve legacy cached map identity when analysis is omitted`. Its deployment and paired source selection remain Backend2's responsibility; this lane does not know or invent the current staging root or claim that repair was deployed. Candidate service source, including src/api/handler.js, must come from the actual paired build selection. A current live failure must be reported and repaired by its owner, not bypassed; source landing does not depend on live repair.
 
 ## Resume / ownership
 Implementation and validation complete. Parent owns Bead creation/updates and any separate automatic-backfill proposal. Child ledger is read-only. Final source commit includes only this plan, README.md, ops/deploy.sh, ops/guard-predeploy-daily.mjs and test/predeploy-daily-guard.test.js. Foreign .tmp/ and .wt-vendor-api013-proof/ remain untracked and untouched. Plan retained at explicitly requested path for parent handoff.
