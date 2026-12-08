@@ -96,11 +96,12 @@ test("receipt persistence errors propagate for retry", async () => {
   await assert.rejects(() => handler(envelope()), (e) => e === failure);
 });
 
-test("real notify and Dynamo social adapter record a protected pre-send receipt using only GetItem/PutItem", async () => {
+for (const marker of [{ copyright: { noticeId: "synthetic-notice", kind: "notice" } }, { tag: "ops-nightly" }]) {
+test(`real notify and Dynamo social adapter record ${marker.tag ?? "copyright"} receipt using only GetItem/PutItem`, async () => {
   const commands = [];
   const doc = { async send(command) {
     commands.push(command);
-    if (command instanceof GetCommand) return { Item: { d: { notificationId: "synthetic-notification", copyright: { noticeId: "synthetic-notice", kind: "notice" }, status: "queued" } } };
+    if (command instanceof GetCommand) return { Item: { d: { notificationId: "synthetic-notification", ...marker, status: "queued" } } };
     assert.ok(command instanceof PutCommand);
     return {};
   } };
@@ -114,6 +115,8 @@ test("real notify and Dynamo social adapter record a protected pre-send receipt 
     d: { notificationId: "synthetic-notification", messageId: "synthetic-message", type: "Delivery", at },
   } });
 });
+
+}
 
 test("real notify ignores unknown notification receipts without creating data", async () => {
   const commands = [];

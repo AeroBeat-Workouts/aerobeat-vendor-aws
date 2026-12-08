@@ -1,5 +1,17 @@
 # aerobeat-vendor-aws
 
+## Nightly internal email (C4 source integration)
+
+Nightly alerts call only service `notify.opsNightly({text})`, with fixed
+`aerobeat.workouts@gmail.com` recipient and subject. `NIGHTLY_ALERT_TO` is unused;
+there is no arbitrary recipient or transactional fallback. The only new switch is
+actual boolean `notify.opsNightly.email.enabled: true` through existing admin
+settings; keep global email OFF. Existing SES suppression and receipt events are
+reused. Bundle the matching paired service into both API and private SES receiver.
+See `ops/NIGHTLY-BACKFILL-RUNBOOK.md` for bounds and separately authorized installed
+checks. Source tests do not prove live email. Dry nightly skips all writing work,
+including the frozen account-removal retry; ordinary nightly retains that retry.
+
 AWS implementations of the `aerobeat-bsgen-service` vendor seams. The service
 itself never imports AWS; this package supplies the stores it runs on in production.
 
@@ -636,4 +648,4 @@ terminated itself after ~10 idle minutes.
 - **Bucket:** lifecycle (transient audio 1 day, captures 90 days, abort uploads) and CORS for capture uploads are set by `deploy.sh`.
 - **Live E2E scripts:** `ops/e2e-playlists.sh`, `e2e-curation.sh`, `e2e-roles.sh`, `e2e-rating-capture.sh` (dev accounts from Secrets Manager `aerobeat-dev-accounts`).
 - **My Music:** `ops/e2e-music.sh [youtubeVideoId]` is the live E2E (34 checks). It makes a throwaway paid athlete and free friend, uploads a synthesized track, adds a YouTube link through the relay, shares a playlist, checks the limits, and cleans up (`KEEP=1` keeps the data). Library audio is stored per athlete at `library-audio/<athlete>/<sha256>.<ext>`: private (served only by short-lived presigned URL) and deliberately outside every lifecycle rule, so it never expires. `upload-meta/<sha256>.json` tells the generator where one copy of the file is.
-- **Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs`; backfill is priority 0 and never runs on AWS. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.
+- **Manual Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs` retain the older manual priority-zero path. The approved nightly source admits at most eight default-only submissions per release-calendar night through the existing EC2 launcher after compatible worker pins and MIN_PRIORITY=0 are verified. No new timer or worker service is added. See `ops/NIGHTLY-BACKFILL-RUNBOOK.md`; this is source integration, not a deployment claim. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.

@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict';
+import { suite, test } from '../scripts/run-tests.js';
+import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, createNightlyAlert, runNightly, STATE_KEY } from '../src/nightly-backfill.js';
+import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createLocalQueueStore } from '../../aerobeat-bsgen-service/src/local/queue-store.js';
+
+suite('nightly default reconciliation (offline source fixtures only)');
+const g = 'a'.repeat(64), c = 'b'.repeat(64);
+const identity = { generatorFingerprint: g, converterFingerprint: c };
+const ref = mapId => ({ provider: 'beatsaver', mapId });
+function fixture({ count = 1, ready = false, stored = null, jobs = [], incompatible = false, badPackage = false, blocked = [], privateIds = [], inspectCap = 128, clock } = {}) {
+  const rows = Array.from({ length: count }, (_, i) => ({ ...ref(String(i).padStart(3, '0')), inputDigest: 'digest', createdAt: '2026-12-01' }));
+  const records = new Map(), calls = [], gets = [], alerts = [], writes = [];
+  let state = stored, launched = 0;
+  const admissions = new Map();
+  const chartKey = r => r.mapId.padEnd(64, 'c');
+  function putReady(r) { records.set(chartKey(r), { ...r, chartKey: chartKey(r), packageBlobKey: `converted/${r.mapId}`, generatorFingerprint: g, converterFingerprint: c }); }
+  if (ready) rows.forEach(putReady);
+  const queue = { list: async () => jobs, findByKey: async k => jobs.find(j => j.intermediateKey === k) ?? null };
+  const deps = {
+    identity, workerIdentity: incompatible ? {} : { ...identity, minPriority: 0 },
+    reserveAdmission: async (day, cap) => { const n = admissions.get(day) ?? 0; if (n >= cap) return false; admissions.set(day, n + 1); return true; },
+    keysFor: r => ({ chartKey: chartKey(r), intermediateKey: `i-${r.mapId}` }),
+    catalogRows: async () => rows, catalog: { getChart: async k => records.get(k) ?? null }, blobs: { has: async () => true }, queue,
+    pipeline: { submit: async (r, recipe, options) => {
+      calls.push({ r, recipe, options });
+      const job = { id: `job-${r.mapId}`, intermediateKey: `i-${r.mapId}`, state: 'queued', enqueuedAt: '2026-12-08T07:30:00Z' };
+      jobs.push(job); return { state: 'queued', fresh: true, jobId: job.id };
+    } },
+    playlists: { today: async () => '2026-12-08', store: {
+      getDay: async d => `custom-${d}`, get: async id => ({ id, status: 'scheduled', date: id.slice(7), songs: [ref('000')] }), all: async () => [] } },
+    settings: { all: async () => ({ 'daily.releaseHourUtc': 5 }) },
+    kv: { get: async () => state, put: async (k, v) => { assert.equal(k, STATE_KEY); writes.push(v); state = v; } },
+    eligible: async r => !privateIds.includes(r.mapId), takenDown: async r => blocked.includes(r.mapId),
+    getJson: async path => {
+      gets.push(path);
+      if (path.endsWith('/package')) { if (badPackage) throw new Error(`${path}: HTTP 404`); return { schema: 'aerobeat/generated-converted-charts', version: 1, packages: [{ package: {} }] }; }
+      return { cache: 'hit', ...ref('000'), chartKey: chartKey(ref('000')), packageSha256: 'd'.repeat(64) };
+    },
+    launch: async () => { launched++; return { launched: true, live: 0 }; }, alert: async r => alerts.push(r),
+    inspectCap, now: clock ?? (() => Date.parse('2026-12-08T07:30:00Z')),
+  };
+  return { run: createNightlyBackfill(deps), deps, rows, calls, gets, alerts, records, writes, putReady, jobs,
+    get state() { return state; }, get launched() { return launched; } };
+}
+
+test('completed unchanged default does not submit or sweep general catalog', async () => {
+  const f = fixture({ count: 12, ready: true, stored: { target: JSON.stringify(identity), reconciled: true } });
+  const r = await f.run();
+  assert.equal(f.calls.length, 0); assert.equal(r.inspected, 1); assert.equal(r.reconciled, true);
+  assert.equal(f.gets.length, 2); assert.equal(f.launched, 0);
+});
+
+test('new default admits missing only once and caps first batch at eight', async () => {
+  const f = fixture({ count: 20 });
+  const r = await f.run();
+  assert.equal(f.calls.length, 8); assert.equal(r.queued, 8); assert.equal(r.remainingCatalog, 12);
+  assert.equal(r.reconciled, false); assert.equal(f.state.reconciled, false);
+  assert.equal(f.launched, 1);
+  for (const call of f.calls) { assert.deepEqual(call.recipe, {}); assert.deepEqual(call.options, { priority: 0, purpose: 'backfill' }); }
+  assert.equal(new Set(f.calls.map(x => x.r.mapId)).size, 8);
+});
+
+test('repeat invocations cannot exceed eight reservations per release-calendar night; next night resumes', async () => {
+  const f = fixture({ count: 20 }); await f.run();
+  const repeated = await f.run();
+  assert.equal(f.calls.length, 8); assert.equal(repeated.submitted, 0); assert.equal(repeated.nightlyBudgetExhausted, true);
+  assert.equal(repeated.reconciled, false);
+  f.deps.playlists.today = async () => '2026-12-09';
+  const next = await f.run(); assert.equal(f.calls.length, 16); assert.equal(next.submitted, 8);
+});
+
+test('nightly reservation uses one conditional native update and only cap conflicts return false', async () => {
+  let command;
+  assert.equal(await reserveNightlyAdmission({ send: async c => { command = c; } }, 'existing-meta', '2026-12-08', 8), true);
+  assert.equal(command.constructor.name, 'UpdateCommand');
+  assert.equal(command.input.TableName, 'existing-meta');
+  assert.deepEqual(command.input.Key, { pk: 'kv#nightly-default-backfill-budget#2026-12-08' });
+  assert.equal(command.input.ConditionExpression, 'attribute_not_exists(#n) OR #n < :cap');
+  assert.equal(command.input.ExpressionAttributeValues[':cap'], 8);
+  assert.equal(command.input.ExpressionAttributeValues[':one'], 1);
+  assert.equal(await reserveNightlyAdmission({ send: async () => { throw Object.assign(new Error(), { name: 'ConditionalCheckFailedException' }); } }, 'existing-meta', '2026-12-08', 8), false);
+  await assert.rejects(() => reserveNightlyAdmission({ send: async () => { throw new Error('access denied'); } }, 'existing-meta', '2026-12-08', 8), /access denied/);
+});
+
+test('repeat tick joins existing queued work instead of duplicating jobs', async () => {
+  const f = fixture({ count: 2 });
+  await f.run(); const r = await f.run();
+  assert.equal(f.calls.length, 2); assert.equal(r.queued, 0); assert.equal(r.joined, 2); assert.equal(r.reconciled, false);
+});
+
+test('unfinished scan resumes and only marks reconciled after ready packages across a complete pass', async () => {
+  const f = fixture({ count: 6, ready: true, inspectCap: 3 });
+  assert.equal((await f.run()).reconciled, false);
+  assert.equal((await f.run()).reconciled, false);
+  assert.equal((await f.run()).reconciled, true);
+  assert.deepEqual(f.state.lastReconciledIdentity, identity); assert.equal(f.calls.length, 0);
+});
+
+test('public only; private, unavailable and tombstoned references excluded', async () => {
+  const f = fixture({ count: 4, blocked: ['001'], privateIds: ['002'] });
+  f.rows.push({ provider: 'upload', mapId: 'private', inputDigest: 'digest' });
+  const r = await f.run();
+  assert.equal(r.excluded, 3); assert.deepEqual(f.calls.map(c => c.r.mapId), ['000', '003']);
+});
+
+test('terminal or unknown jobs never resubmitted; queued and healthy leased jobs join', async () => {
+  const jobs = ['done', 'failed', 'unknown', 'queued', 'leased'].map((state, i) => ({ id: `j${i}`, state, intermediateKey: `i-${String(i).padStart(3, '0')}`, enqueuedAt: '2026-12-08T07:30:00Z', leaseExpiresAt: Date.parse('2026-12-08T07:40:00Z') }));
+  const f = fixture({ count: 5, jobs }); const r = await f.run();
+  assert.equal(f.calls.length, 0); assert.equal(r.joined, 2);
+  assert.equal(r.failures.filter(s => s.includes('operator action')).length, 3);
+  assert(!r.failures.some(s => s.includes('stale')));
+});
+
+test('terminal preservation applies even if a terminal row appears during submit', async () => {
+  for (const state of ['done', 'failed', 'unknown', 'leased', 'queued']) {
+    let writes = 0; const old = { state };
+    const queue = preserveTerminalJobs({ findByKey: async () => old, enqueue: async () => { writes++; } });
+    assert.equal(await queue.enqueue({ intermediateKey: 'i' }), old); assert.equal(writes, 0);
+  }
+});
+
+test('tomorrow package 404 is an operational alert, not ready', async () => {
+  const f = fixture({ ready: true, badPackage: true }); const r = await f.run();
+  assert.equal(r.reconciled, false); assert(r.failures.some(s => s.includes('/package: HTTP 404')));
+  assert.equal(f.alerts.length, 1); assert.equal(f.calls.length, 0);
+  assert.deepEqual(r.calendar, { current: '2026-12-08', next: '2026-12-09', currentRelease: '2026-12-08T05:00:00.000Z', nextRelease: '2026-12-09T05:00:00.000Z' });
+});
+
+test('readiness uses exact calendar owner and alerts a missing current day, no archive fallback', async () => {
+  const f = fixture({ ready: true }); f.deps.playlists.store.getDay = async d => d === '2026-12-08' ? null : 'custom-2026-12-09';
+  const r = await f.run(); assert(r.failures.some(s => s.includes('current release missed'))); assert.equal(r.reconciled, false);
+});
+
+test('incompatible worker does not admit and reports concrete failure', async () => {
+  const f = fixture({ incompatible: true }); const r = await f.run();
+  assert.equal(f.calls.length, 0); assert.equal(f.launched, 0); assert(r.failures.some(s => s.includes('incompatible')));
+});
+
+test('dry/readiness makes no enqueue, metastore, notification or launcher writes', async () => {
+  const f = fixture(); const r = await f.run({ dryRun: true });
+  assert.equal(r.dryRun, true); assert.equal(f.calls.length + f.writes.length + f.alerts.length + f.launched, 0);
+});
+
+test('stale queue, expired lease and launch failure are visible', async () => {
+  const f = fixture({ jobs: [{ id: 'stale', state: 'queued', enqueuedAt: '2026-12-07T07:00:00Z' }, { id: 'dead', state: 'leased', leaseExpiresAt: 0 }] });
+  f.deps.launch = async () => ({ error: 'capacity unavailable' });
+  const r = await createNightlyBackfill(f.deps)();
+  for (const word of ['stale queued stale', 'stale worker lease dead', 'worker launch failed']) assert(r.failures.some(s => s.includes(word)));
+});
+
+test('missing catalog blob alerts without submit falsely reporting a cached done record', async () => {
+  const f = fixture({ count: 2, ready: true }); f.deps.blobs.has = async () => false;
+  const r = await createNightlyBackfill(f.deps)();
+  assert.equal(f.calls.length, 0); assert.equal(r.ready, 0); assert.equal(r.reconciled, false);
+  assert(r.failures.some(s => s.includes('missing package blob'))); assert.equal(f.alerts.length, 1);
+});
+
+test('launch failure cannot advance successful reconciliation state', async () => {
+  const f = fixture({ ready: true, jobs: [{ id: 'other', state: 'queued', enqueuedAt: '2026-12-08T07:30:00Z' }] });
+  f.deps.launch = async () => ({ error: 'capacity unavailable' });
+  const r = await createNightlyBackfill(f.deps)();
+  assert.equal(r.reconciled, false); assert.equal(f.state.reconciled, false); assert.equal(f.state.lastReconciledIdentity, null);
+});
+
+test('incompatible new default preserves prior target and progress', async () => {
+  const old = { target: 'old-target', cursor: 13, reconciled: true, lastReconciledIdentity: { old: true } };
+  const f = fixture({ incompatible: true, stored: old }); await f.run();
+  assert.equal(f.state.target, old.target); assert.equal(f.state.cursor, 13); assert.deepEqual(f.state.lastReconciledIdentity, { old: true });
+  assert(f.state.lastCheckedAt); assert.equal(f.state.lastReport.reconciled, false);
+});
+
+for (const failureAt of ['store', 'fetch setup', 'fetch']) {
+  test(`${failureAt} failure notifies configured recipient once then delivers; dry run emits/writes nothing`, async () => {
+    for (const dryRun of [false, true]) {
+      const f = fixture({ ready: true }); const effects = [];
+      const notify = { opsNightly: async m => { effects.push(['queue', m]); }, deliver: async () => { effects.push(['deliver']); } };
+      const alert = createNightlyAlert({ notify, log: () => effects.push(['log']) });
+      f.deps.alert = alert;
+      if (failureAt === 'store') f.deps.settings.all = async () => { throw new Error('store unavailable'); };
+      if (failureAt === 'fetch setup') f.deps.catalogRows = async () => { throw new Error('fetch setup unavailable'); };
+      if (failureAt === 'fetch') f.deps.getJson = async () => { throw new Error('fetch unavailable'); };
+      const result = await runNightly({ reconcile: createNightlyBackfill(f.deps), alert, notify,
+        accountRemoval: { resume: async () => effects.push(['accountRemovals']) },
+        referrals: { run: async () => effects.push(['referrals']) }, dmca: { run: async () => effects.push(['dmca']) } }, { dryRun });
+      assert.equal(result.backfill.reconciled, false);
+      if (dryRun) { assert.deepEqual(effects, []); assert.equal(f.writes.length + f.calls.length + f.launched, 0); }
+      else {
+        assert.equal(effects.filter(e => e[0] === 'queue').length, 1);
+        assert.deepEqual(Object.keys(effects.find(e => e[0] === 'queue')[1]), ['text'], 'nightly cannot supply a recipient or subject');
+        assert.match(effects.find(e => e[0] === 'queue')[1].text, /unavailable/);
+        assert.deepEqual(effects.map(e => e[0]), ['log', 'queue', 'accountRemovals', 'referrals', 'dmca', 'deliver']);
+      }
+    }
+  });
+}
+
+test('shared alert handles an exception without calendar fields', async () => {
+  const messages = [];
+  const alert = createNightlyAlert({ notify: { opsNightly: async m => messages.push(m) }, log: () => {} });
+  await alert(new Error('unexpected store failure'));
+  assert.equal(messages.length, 1); assert.match(messages[0].text, /unexpected store failure/);
+});
+
+test('source worker template drains priority zero while athlete priority one is still claimed first', async () => {
+  const template = await readFile(new URL('../ops/worker-template.sh', import.meta.url), 'utf8');
+  const minPriority = Number(template.match(/^MIN_PRIORITY=(\d+)$/m)?.[1]);
+  assert.equal(minPriority, 0);
+  const root = await mkdtemp(join(tmpdir(), 'nightly-priority-'));
+  try {
+    const queue = createLocalQueueStore({ root });
+    const backfill = await queue.enqueue({ intermediateKey: 'backfill', provider: 'beatsaver', mapId: 'backfill', inputDigest: 'x', priority: 0 });
+    const athlete = await queue.enqueue({ intermediateKey: 'athlete', provider: 'beatsaver', mapId: 'athlete', inputDigest: 'x', priority: 1 });
+    const first = await queue.claim({ minPriority }); assert.equal(first.id, athlete.id);
+    await queue.complete(first.id, first.leaseId);
+    const second = await queue.claim({ minPriority }); assert.equal(second.id, backfill.id);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('deadline stops admission and leaves state unfinished', async () => {
+  const f = fixture({ count: 12, ready: true }); const r = await f.run({ budgetMs: 0 });
+  assert.equal(f.calls.length, 0); assert.equal(r.reconciled, false); assert.equal(r.bounded, true);
+});
