@@ -1,5 +1,16 @@
 # aerobeat-vendor-aws
 
+## Nightly availability correction (source only)
+
+Nightly alone resolves missing legacy cached availability through the existing
+fresh BeatSaver metadata + ranged archive availability check. Explicit unavailable,
+NSFW, tombstones and private providers remain excluded; network/unknown results fail
+closed. Fresh probes share existing deadlines and are deduplicated per invocation.
+Dry runs perform no metadata-cache, state, reservation, queue, delivery or launch
+writes. The unrelated cached public Save/API predicate is unchanged. See
+`ops/NIGHTLY-BACKFILL-RUNBOOK.md`; Backend2 owns separately authorized deployment and
+actual installed dry/readiness verification. Source tests are not installed PASS.
+
 ## Nightly internal email (C4 source integration)
 
 Nightly alerts call only service `notify.opsNightly({text})`, with fixed

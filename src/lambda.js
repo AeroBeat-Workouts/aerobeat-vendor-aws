@@ -14,6 +14,7 @@
 
 import { gzipSync } from "node:zlib";
 import { fetchSongInfo } from "./song-info.js";
+import { createNightlySongEligibility } from "./nightly-song-eligibility.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher } from "./launcher.js";
 import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, createNightlyAlert, runNightly } from "./nightly-backfill.js";
@@ -227,7 +228,7 @@ async function init() {
     catalogRows: () => catalogMaps(true), catalog: stores.catalog, blobs: stores.blobs, queue: stores.queue, pipeline: nightlyPipeline,
     playlists, settings: meta.settings, kv: meta.kv,
     takenDown: ref => stores.takedowns.get(ref.provider, ref.mapId),
-    eligible: async ref => { const info = await meta.activity?.getSongInfo(`beatsaver:${String(ref.mapId).toLowerCase()}`); return info?.available === true && info.nsfw !== true; },
+    eligible: createNightlySongEligibility({ activity: meta.activity }),
     getJson: async (path, deadline) => {
       const response = await fetch(`${env.API_BASE_URL ?? "https://api.aerobeat-workouts.com"}${path}`, { method: "GET", redirect: "error",
         headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(Math.max(1, Math.min(20000, deadline - Date.now()))) });
