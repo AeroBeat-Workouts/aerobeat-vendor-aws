@@ -15,7 +15,7 @@ import { gzipSync } from "node:zlib";
 import { fetchSongInfo } from "./song-info.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher } from "./launcher.js";
-import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission } from "./nightly-backfill.js";
+import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, createNightlyAlert, runNightly } from "./nightly-backfill.js";
 import { normalizeRecipe, generatorFingerprint, converterFingerprint, bsIntermediateKey, chartKey } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
@@ -174,6 +174,7 @@ async function init() {
     stableVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, converterVersion: env.CONVERTER_VERSION };
   const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
     countQueued: async () => (await stores.queue.list()).filter(i => i.state === "queued").length }) : null;
+  const alert = createNightlyAlert({ notify, to: env.NIGHTLY_ALERT_TO });
   let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,
     reserveAdmission: async (day, cap) => {
@@ -198,23 +199,10 @@ async function init() {
       return response.json();
     },
     launch: backfillLauncher ? () => backfillLauncher.ensureWorker() : undefined,
-    alert: async report => {
-      // Existing CloudWatch operations output, plus existing transactional notification queue when configured.
-      console.error(JSON.stringify({ level: "alert", nightlyBackfill: report }));
-      if (notify && env.NIGHTLY_ALERT_TO) await notify.transactional({ to: env.NIGHTLY_ALERT_TO, subject: "AeroBeat nightly readiness needs attention",
-        text: `${report.failureCount} failures; ${report.calendar.current} / ${report.calendar.next}: ${report.failures.join("; ")}` });
-    },
+    alert,
   });
   // Same existing nightly controller; no additional timer or service.
-  const nightly = async (options = {}) => {
-    const backfill = await reconcile(options).catch(error => {
-      const failure = { checkedAt: new Date().toISOString(), reconciled: false, error: String(error.message) };
-      console.error(JSON.stringify({ level: "alert", nightlyBackfill: failure }));
-      return failure;
-    });
-    if (options.dryRun) return { backfill }; // installed read-only check: no other nightly writes
-    return { backfill, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null };
-  };
+  const nightly = options => runNightly({ reconcile, alert, referrals, dmca, notify }, options);
   return { api, nightly };
 }
 
@@ -227,7 +215,8 @@ export async function handler(event, context) {
   if (event.job === "nightly") {
     const r = await nightly({ dryRun: event.backfillDryRun === true,
       budgetMs: context?.getRemainingTimeInMillis ? Math.max(0, context.getRemainingTimeInMillis() - 25000) : 180000 });
-    console.log(JSON.stringify({ nightly: r })); return r;
+    if (!event.backfillDryRun) console.log(JSON.stringify({ nightly: r }));
+    return r;
   }
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
   const type = String(event.headers?.["content-type"] ?? "");

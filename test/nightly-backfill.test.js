@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { suite, test } from '../scripts/run-tests.js';
-import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, STATE_KEY } from '../src/nightly-backfill.js';
+import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, createNightlyAlert, runNightly, STATE_KEY } from '../src/nightly-backfill.js';
+import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createLocalQueueStore } from '../../aerobeat-bsgen-service/src/local/queue-store.js';
 
 suite('nightly default reconciliation (offline source fixtures only)');
 const g = 'a'.repeat(64), c = 'b'.repeat(64);
@@ -166,6 +170,52 @@ test('incompatible new default preserves prior target and progress', async () =>
   const f = fixture({ incompatible: true, stored: old }); await f.run();
   assert.equal(f.state.target, old.target); assert.equal(f.state.cursor, 13); assert.deepEqual(f.state.lastReconciledIdentity, { old: true });
   assert(f.state.lastCheckedAt); assert.equal(f.state.lastReport.reconciled, false);
+});
+
+for (const failureAt of ['store', 'fetch setup', 'fetch']) {
+  test(`${failureAt} failure notifies configured recipient once then delivers; dry run emits/writes nothing`, async () => {
+    for (const dryRun of [false, true]) {
+      const f = fixture({ ready: true }); const effects = [];
+      const notify = { transactional: async m => { effects.push(['queue', m]); }, deliver: async () => { effects.push(['deliver']); } };
+      const alert = createNightlyAlert({ notify, to: 'aerobeat.workouts@gmail.com', log: () => effects.push(['log']) });
+      f.deps.alert = alert;
+      if (failureAt === 'store') f.deps.settings.all = async () => { throw new Error('store unavailable'); };
+      if (failureAt === 'fetch setup') f.deps.catalogRows = async () => { throw new Error('fetch setup unavailable'); };
+      if (failureAt === 'fetch') f.deps.getJson = async () => { throw new Error('fetch unavailable'); };
+      const result = await runNightly({ reconcile: createNightlyBackfill(f.deps), alert, notify,
+        referrals: { run: async () => effects.push(['referrals']) }, dmca: { run: async () => effects.push(['dmca']) } }, { dryRun });
+      assert.equal(result.backfill.reconciled, false);
+      if (dryRun) { assert.deepEqual(effects, []); assert.equal(f.writes.length + f.calls.length + f.launched, 0); }
+      else {
+        assert.equal(effects.filter(e => e[0] === 'queue').length, 1);
+        assert.equal(effects.find(e => e[0] === 'queue')[1].to, 'aerobeat.workouts@gmail.com');
+        assert.match(effects.find(e => e[0] === 'queue')[1].text, /unavailable/);
+        assert.deepEqual(effects.map(e => e[0]), ['log', 'queue', 'referrals', 'dmca', 'deliver']);
+      }
+    }
+  });
+}
+
+test('shared alert handles an exception without calendar fields', async () => {
+  const messages = [];
+  const alert = createNightlyAlert({ notify: { transactional: async m => messages.push(m) }, to: 'aerobeat.workouts@gmail.com', log: () => {} });
+  await alert(new Error('unexpected store failure'));
+  assert.equal(messages.length, 1); assert.match(messages[0].text, /unexpected store failure/);
+});
+
+test('source worker template drains priority zero while athlete priority one is still claimed first', async () => {
+  const template = await readFile(new URL('../ops/worker-template.sh', import.meta.url), 'utf8');
+  const minPriority = Number(template.match(/^MIN_PRIORITY=(\d+)$/m)?.[1]);
+  assert.equal(minPriority, 0);
+  const root = await mkdtemp(join(tmpdir(), 'nightly-priority-'));
+  try {
+    const queue = createLocalQueueStore({ root });
+    const backfill = await queue.enqueue({ intermediateKey: 'backfill', provider: 'beatsaver', mapId: 'backfill', inputDigest: 'x', priority: 0 });
+    const athlete = await queue.enqueue({ intermediateKey: 'athlete', provider: 'beatsaver', mapId: 'athlete', inputDigest: 'x', priority: 1 });
+    const first = await queue.claim({ minPriority }); assert.equal(first.id, athlete.id);
+    await queue.complete(first.id, first.leaseId);
+    const second = await queue.claim({ minPriority }); assert.equal(second.id, backfill.id);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test('deadline stops admission and leaves state unfinished', async () => {

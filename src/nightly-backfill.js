@@ -13,6 +13,32 @@ export async function reserveNightlyAdmission(doc, table, day, cap) {
   } catch (e) { if (e.name === "ConditionalCheckFailedException") return false; throw e; }
 }
 
+// Shared by ordinary readiness failures and unexpected controller exceptions.
+export function createNightlyAlert({ notify, to, log = console.error }) {
+  return async reportOrError => {
+    const report = reportOrError instanceof Error
+      ? { reconciled: false, failureCount: 1, failures: [reportOrError.message], error: reportOrError.message }
+      : reportOrError;
+    log(JSON.stringify({ level: "alert", nightlyBackfill: report }));
+    const dates = report.calendar ? `${report.calendar.current} / ${report.calendar.next}: ` : "";
+    if (notify && to) await notify.transactional({ to, subject: "AeroBeat nightly readiness needs attention",
+      text: `${report.failureCount ?? 1} failures; ${dates}${(report.failures ?? [report.error ?? "unexpected reconciliation failure"]).join("; ")}` });
+    return report;
+  };
+}
+
+// Existing nightly controller extracted for its error/dry-run regression checks.
+export async function runNightly({ reconcile, alert, referrals, dmca, notify }, options = {}) {
+  let backfill;
+  try { backfill = await reconcile(options); }
+  catch (error) {
+    backfill = { checkedAt: new Date().toISOString(), reconciled: false, failureCount: 1, failures: [String(error.message)], error: String(error.message) };
+    if (!options.dryRun) await alert(backfill);
+  }
+  if (options.dryRun) return { backfill };
+  return { backfill, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null };
+}
+
 export const STATE_KEY = "nightly-default-backfill";
 export const BATCH_CAP = 8;
 const key = r => `${r.provider}:${String(r.mapId).toLowerCase()}`;
