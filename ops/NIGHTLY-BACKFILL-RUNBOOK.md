@@ -1,6 +1,6 @@
 # Nightly default backfill and readiness
 
-Source integration only. Parent owns implementation Bead2yuve; prior proposal Beadwz2wt is closed as draft delivered, not implementation. Backend2 is the sole API ZIP/environment deployer after C4 GO. The implementation child must not deploy, invoke a writing nightly, POST generation, publish worker code or change cloud resources. Existing predeploy guard `ops/guard-predeploy-daily.mjs` and its December 1 fixture remain required and unchanged.
+Installed release complete December7. Parent native tracker874426 records3/3 required installed outcomes: read-only current/NEXT readiness, one priority-zero package plus automatic idle termination, and one narrow internal email Delivery. Parent owns implementation Bead2yuve; prior proposal Beadwz2wt closed as draft delivered. The first natural scheduled writing run is morning follow-up rt35s, assigned to6364; no whole-catalog completion is implied. Backend2 is the sole API ZIP/environment deployer after C4 GO. The implementation child must not deploy, invoke a writing nightly, POST generation, publish worker code or change cloud resources. Existing predeploy guard `ops/guard-predeploy-daily.mjs` and its December 1 fixture remain required and unchanged.
 
 ## P0 legacy availability correction (December 7, source only)
 

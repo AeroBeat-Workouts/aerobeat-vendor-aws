@@ -1,6 +1,12 @@
 # aerobeat-vendor-aws
 
-## Nightly availability correction (source only)
+## Nightly availability correction
+
+Installed December7: corrected read-only readiness, one real priority-zero
+package, and one narrow support-email Delivery all passed. The EC2 worker
+terminated normally after idle; no persistent Spark worker was added.
+The first natural scheduled nightly is a December8 morning follow-up (rt35s),
+not a claim that the entire catalog has already been regenerated.
 
 Nightly alone resolves missing legacy cached availability through the existing
 fresh BeatSaver metadata + ranged archive availability check. Explicit unavailable,
@@ -11,7 +17,7 @@ writes. The unrelated cached public Save/API predicate is unchanged. See
 `ops/NIGHTLY-BACKFILL-RUNBOOK.md`; Backend2 owns separately authorized deployment and
 actual installed dry/readiness verification. Source tests are not installed PASS.
 
-## Nightly internal email (C4 source integration)
+## Nightly internal email
 
 Nightly alerts now call only service `notify.opsNightly({text})`, with fixed
 `aerobeat.workouts@gmail.com` recipient/subject and no marketing footer.

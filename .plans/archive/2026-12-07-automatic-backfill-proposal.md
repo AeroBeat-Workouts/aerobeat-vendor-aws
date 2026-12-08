@@ -1,8 +1,16 @@
 # Approved nightly backfill and daily readiness
 
-Status: APPROVED IMPLEMENTATION by Derrick through C4, December 7 19:50 ET. Implementation Bead: 2yuve, in progress, parent-owned; implementation child has read-only ledger scope. Prior proposal Bead wz2wt was closed as draft delivered, not implementation. Existing November30 on-demand EC2 worker is retained, including one-worker limit, existing runtime timeout and ten-minute idle termination. No always-on Spark, capacity claim, new polling service, cloud mutation or deployment is authorized for this child. Backend2 is the sole API ZIP/environment deployer after C4 GO.
+Status: COMPLETE, December7 22:24ET. Approved implementation2yuve and childrenneemr/7vbuu delivered; parent6364 owns closure. Source children stayed ledger-read-only. Prior proposal Bead wz2wt was closed as draft delivered, not implementation. Existing November30 on-demand EC2 worker is retained, including one-worker limit, existing runtime timeout and ten-minute idle termination. No always-on Spark, capacity claim, new polling service, cloud mutation or deployment is authorized for this child. Backend2 is the sole API ZIP/environment deployer after C4 GO.
 
-## Installed checkpoint —December7,22:03ET
+## Final installed result —3/3 passed
+
+Parent native tracker874426 records all three required installed outcomes passing on APIUQfN/revf54ab964 with unchanged SES704o/rev3e341ccb. Parent read the actual corrected dry report, priority-zero result, email receipt and final worker observations. The successful workeri-08f94db1d8025c2b3 was running03:09:03.939Z, shutting down03:10:04.298Z and **terminated03:16:05.654Z**, without manual stop or terminate. Backend2 collected its package and idle-observation jobs with exit0; release yco6f is closed. No test worker remains running. No duplicate job submission, extra alert or broader mail queue was used.
+
+Source pins: selective servicecef6926 (never excluded canonical parent7e83), vendor5cfd901, eligibility correction1b83a63 with null regressionsffad30c. Actual worker archiveec4e6645…/c18 remains the C4-approved known-good runtime with template64/MIN0/idle10. Optional publisher-label alignment belongs to Backend2 follow-up0gsxi; it does not block the verified working runtime. Source tests and earlier failures are retained below, not relabeled.
+
+Follow-up **rt35s**:6364 will read the first natural scheduled nightly's lastCheckedAt and tomorrow-readiness on December8 morning and report to C4. This follows the existing daily maintenance/timer; no new monitoring service. A missed/failed run is reported, not automatically retried or reseeded. The full catalog is not declared reconciled: the observed dry correctly retained its bounded cursor and4214 remaining references. No additional writing nightly was invoked solely for proof. The source and installed approved slice is complete; archive this plan after parent closure.
+
+## Historical installed checkpoint —December7,22:03ET
 
 Parent native tracker873241: two of three required installed outcomes pass. Readiness passed on corrected APIUQfN/revf54ab964 with generatorae4c/converter86f/currentDec7-nextDec8/all eight daily songs included: ready128/inspected128/failureCount0/submitted0/queued0, drytrue. It truthfully reports boundedtrue/reconciledfalse and4214 remaining catalog references; no whole-catalog completion or normal writing nightly is claimed. Parent read actual `dry-nightly-corrected.json` from Backend2's installed release evidence. The cold-cache bug7vbuu is fixed and ready to close.
 
