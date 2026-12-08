@@ -2,6 +2,32 @@
 
 Status: APPROVED IMPLEMENTATION by Derrick through C4, December 7 19:50 ET. Implementation Bead: 2yuve, in progress, parent-owned; implementation child has read-only ledger scope. Prior proposal Bead wz2wt was closed as draft delivered, not implementation. Existing November30 on-demand EC2 worker is retained, including one-worker limit, existing runtime timeout and ten-minute idle termination. No always-on Spark, capacity claim, new polling service, cloud mutation or deployment is authorized for this child. Backend2 is the sole API ZIP/environment deployer after C4 GO.
 
+## P0 nightly eligibility diagnosis (21:11 ET; source-only correction authorized)
+
+Current action: child fixes only the nightly eligibility boundary; parent owns Bead2yuve and its ledger (child READ ONLY). Backend2 remains sole deployer after C4 GO. Next check: eight ready current/NEXT fixtures with actual production eligibility helper and legacy cached shape, then bounded installed dry readback by Backend2. No readiness PASS is claimed.
+
+- **Exact observed failure:** Backend2 reports installed B2LDNF/386d dry run with failureCount8, all eight current/NEXT songs rejected as `not an available public song`; submitted0/queued0, actual default GFae4/converter86f, timeout240s and compatible MIN_PRIORITY0. Separately the existing guard passed eight metadata/package checks and four anonymous package GETs returned200. These are parent-supplied observations, not child cloud reads.
+- **Expected behavior:** legacy metadata lacking availability is unknown, not proof of public availability and not proof of unavailability. Only an actual successful existing provider availability check may resolve that unknown; explicit unavailable/NSFW/private/tombstoned references still fail closed.
+- **Execution path:** nightly handler → runNightly → createNightlyBackfill → current/NEXT scheduled refs → provider/takedown checks → lambda eligibility at line194 → activity.getSongInfo → strict available===true. An absent field returns false before deployed metadata/package GETs. Admission repeats the same eligibility boundary.
+- **Most likely root cause:** the nightly composition assumes cached activity metadata always contains available. Its strict comparison rejects the legacy shape. Existing src/song-info.js fetchSongInfo already verifies fresh BeatSaver metadata AND archive availability with two bounded read-only GETs; it is wired to API/playlist checks but not nightly eligibility.
+- **Alternatives (ranked):** genuinely unavailable archive or NSFW/tombstone remains possible until exact cached shapes/fresh provider reads arrive; successful independent guard/package reads contradict a missing generated package but do not alone prove source availability. Wrong default/worker pins are contradicted by the reported runtime identity/compatibility and do not explain this exact pre-GET error.
+- **Previous fixes:** worker priority, timeout and fixed ops mail addressed separate defects; none corrected the cached availability assumption. No prior attempt to repair this eligibility bug is claimed.
+- **Unknowns:** exact installed cached metadata shape and fresh provider availability for eight IDs await Backend2/parent. Child will not duplicate a raw DB scan. Source diagnosis identifies the causal rejection; installed confirmation remains Backend2-owned.
+- **Minimal reproduction / proposed verification:** provide cached tags/BPM/title without available, fresh BeatSaver metadata with non-NSFW and readable archive, ready default chart records and packages. Existing predicate rejects; actual new helper must allow the eight-song dry readiness checks without cache writes/enqueue/delivery/launch. Explicit false/NSFW, 404/timeout/unknown, tombstones/private and exhausted provider budget must reject. HTTP fixtures exercise the existing fetchSongInfo, not a mocked eligible-only predicate.
+- **Recommended fix:** a nightly-only helper reuses fetchSongInfo for unknown cached availability, with per-run memoization and deadline admission. Keep existing security gates in the reconciler; do not duplicate them or alter unrelated isKnownPublicSong Save/API cache behavior. Preserve all identity/cap/counter/settings/guard controls.
+
+```text
+Problem: nightly treats legacy cached availability as false.
+Observed symptom: eight installed current/NEXT readiness exclusions before package GETs.
+Root cause: strict cached available===true with no unknown-field resolution (source-confirmed causal path; installed shape pending).
+Evidence: lambda eligibility line194; nightly lines98/127; existing fresh provider src/song-info.js lines9-26; parent installed report.
+Failed approaches: prior worker/timeout/email fixes do not touch this predicate.
+Corrective action: nightly-only existing fresh availability fallback; no cache writes or unrelated Save change.
+Verification test: actual helper + existing fetchSongInfo through eight-ready nightly dry fixtures and failure/budget cases.
+Related files/components: src/lambda.js, src/song-info.js, src/nightly-backfill.js, focused tests and runbook.
+Remaining uncertainty: exact installed metadata shape and fresh eight-ID availability; installed acceptance remains pending.
+```
+
 ## C4 narrow ops email follow-up (20:23 approval; implemented after5314968)
 
 Owning follow-up Beadneemr, child of2yuve; child ledger remains read-only. Canonical service plan `.plans/2026-12-07-nightly-ops-email.md` owns the narrow fixed-recipient method, tag, setting, render and receipt change. This vendor follow-up replaces only the nightly alert call with `notify.opsNightly({text})`, no transactional fallback or NIGHTLY_ALERT_TO dependency. Fixed support recipient cannot be redirected. Counters/caps/default identity/readiness/controller and source MIN_PRIORITY=0 remain unchanged.
