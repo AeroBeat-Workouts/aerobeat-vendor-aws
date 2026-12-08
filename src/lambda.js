@@ -15,6 +15,8 @@ import { gzipSync } from "node:zlib";
 import { fetchSongInfo } from "./song-info.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher } from "./launcher.js";
+import { createNightlyBackfill, preserveTerminalJobs } from "./nightly-backfill.js";
+import { normalizeRecipe, generatorFingerprint, converterFingerprint, bsIntermediateKey, chartKey } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
@@ -59,7 +61,7 @@ async function init() {
     ? JSON.parse((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.STRIPE_SECRET_ARN }))).SecretString ?? "{}")
     : null;
   const unavailable = async () => { throw Object.assign(new Error("generation runs on GPU workers"), { code: "compute_unavailable" }); };
-  const pipeline = createPipeline({
+  const pipelineDeps = {
     ...stores,
     compute: { run: unavailable, capacity: async () => ({ available: false, devices: 0 }), weightsHash: async () => String(env.STABLE_WEIGHTS) },
     providers: {
@@ -76,7 +78,9 @@ async function init() {
     workDir: "/tmp/aerobeat",
     converter: { converterVersion: String(env.CONVERTER_VERSION), profileHash: String(env.CONVERTER_PROFILE ?? "default") },
     versions: { stable: { version: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) }, preview: null, legacy: null },
-  });
+  };
+  const pipeline = createPipeline(pipelineDeps);
+  const nightlyPipeline = createPipeline({ ...pipelineDeps, queue: preserveTerminalJobs(stores.queue) });
   // Vendors are composed here, the only place that names them.
   // Session-token signing key for device-code sign-in (Secrets Manager).
   const sessionKey = env.SESSION_SECRET_ARN ? String((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.SESSION_SECRET_ARN }))).SecretString) : null;
@@ -129,13 +133,13 @@ async function init() {
   const ghosts = meta.social ? createGhosts({ social: meta.social, blobs: stores.blobs, files: captures, graph }) : undefined;
   // Charted maps for the offline mirror; cached per Lambda instance for an hour.
   let catalogCache = { at: 0, rows: /** @type {any[]} */ ([]) };
-  const catalogMaps = async () => {
-    if (Date.now() - catalogCache.at < 3_600_000) return catalogCache.rows;
+  const catalogMaps = async (fresh = false) => {
+    if (!fresh && Date.now() - catalogCache.at < 3_600_000) return catalogCache.rows;
     const { DynamoDBClient } = await import("@aws-sdk/client-dynamodb");
     const { DynamoDBDocumentClient, ScanCommand } = await import("@aws-sdk/lib-dynamodb");
     const d = DynamoDBDocumentClient.from(new DynamoDBClient({}));
     /** @type {any[]} */ const rows = []; let start;
-    do { const r = await d.send(new ScanCommand({ TableName: "aerobeat-catalog", ProjectionExpression: "provider, mapId", ExclusiveStartKey: start })); rows.push(...(r.Items ?? [])); start = r.LastEvaluatedKey; } while (start);
+    do { const r = await d.send(new ScanCommand({ TableName: `${prefix}catalog`, ProjectionExpression: "provider, mapId, inputDigest, createdAt", ExclusiveStartKey: start })); rows.push(...(r.Items ?? [])); start = r.LastEvaluatedKey; } while (start);
     catalogCache = { at: Date.now(), rows }; return rows;
   };
   // The daily fallback skips playlists with a tombstoned song (DMCA).
@@ -164,18 +168,58 @@ async function init() {
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
   const api = createApi({ ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
-  // Nightly jobs (EventBridge rule aerobeat-nightly): referral credits and reversals.
-  const nightly = async () => ({ referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null });
+  // Normalize the actual bundled service default, deliberately omitting analysis overrides.
+  const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
+  const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
+    stableVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, converterVersion: env.CONVERTER_VERSION };
+  const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
+    countQueued: async () => (await stores.queue.list()).filter(i => i.state === "queued").length }) : null;
+  const reconcile = createNightlyBackfill({ identity,
+    // Backend2 supplies these existing worker-runtime pins only after verifying its actual rollout.
+    workerIdentity: { generatorFingerprint: env.WORKER_GENERATOR_FINGERPRINT, converterFingerprint: env.WORKER_CONVERTER_FINGERPRINT, minPriority: Number(env.WORKER_MIN_PRIORITY ?? 1) },
+    keysFor: (ref, digest) => { const intermediateKey = bsIntermediateKey(defaultRecipe, ref, digest); return { intermediateKey, chartKey: chartKey(intermediateKey, identity.converterFingerprint) }; },
+    catalogRows: () => catalogMaps(true), catalog: stores.catalog, blobs: stores.blobs, queue: stores.queue, pipeline: nightlyPipeline,
+    playlists, settings: meta.settings, kv: meta.kv,
+    takenDown: ref => stores.takedowns.get(ref.provider, ref.mapId),
+    eligible: async ref => { const info = await meta.activity?.getSongInfo(`beatsaver:${String(ref.mapId).toLowerCase()}`); return info?.available === true && info.nsfw !== true; },
+    getJson: async (path, deadline) => {
+      const response = await fetch(`${env.API_BASE_URL ?? "https://api.aerobeat-workouts.com"}${path}`, { method: "GET", redirect: "error",
+        headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(Math.max(1, Math.min(20000, deadline - Date.now()))) });
+      if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+      return response.json();
+    },
+    launch: backfillLauncher ? () => backfillLauncher.ensureWorker() : undefined,
+    alert: async report => {
+      // Existing CloudWatch operations output, plus existing transactional notification queue when configured.
+      console.error(JSON.stringify({ level: "alert", nightlyBackfill: report }));
+      if (notify && env.NIGHTLY_ALERT_TO) await notify.transactional({ to: env.NIGHTLY_ALERT_TO, subject: "AeroBeat nightly readiness needs attention",
+        text: `${report.failureCount} failures; ${report.calendar.current} / ${report.calendar.next}: ${report.failures.join("; ")}` });
+    },
+  });
+  // Same existing nightly controller; no additional timer or service.
+  const nightly = async (options = {}) => {
+    const backfill = await reconcile(options).catch(error => {
+      const failure = { checkedAt: new Date().toISOString(), reconciled: false, error: String(error.message) };
+      console.error(JSON.stringify({ level: "alert", nightlyBackfill: failure }));
+      return failure;
+    });
+    if (options.dryRun) return { backfill }; // installed read-only check: no other nightly writes
+    return { backfill, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null };
+  };
   return { api, nightly };
 }
 
 /** @param {any} event */
-export async function handler(event) {
+export async function handler(event, context) {
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
   if (event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
   const { api, nightly } = await ready;
-  if (event.job === "nightly") { const r = await nightly(); console.log(JSON.stringify({ nightly: r })); return r; }
+  if (event.job === "nightly") {
+    const r = await nightly({ dryRun: event.backfillDryRun === true,
+      budgetMs: context?.getRemainingTimeInMillis ? Math.max(0, context.getRemainingTimeInMillis() - 25000) : 180000 });
+    console.log(JSON.stringify({ nightly: r })); return r;
+  }
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
   const type = String(event.headers?.["content-type"] ?? "");
   // Stripe webhooks are verified against the exact bytes, so they stay unparsed.

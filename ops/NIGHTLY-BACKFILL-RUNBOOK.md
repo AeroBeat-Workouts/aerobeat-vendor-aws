@@ -1,0 +1,78 @@
+# Nightly default backfill and readiness
+
+Source integration only. Backend2 is the sole API ZIP/environment deployer after C4 GO. The implementation child must not deploy, invoke a writing nightly, POST generation, publish worker code or change cloud resources. Existing predeploy guard `ops/guard-predeploy-daily.mjs` and its December 1 fixture remain required and unchanged.
+
+## What runs
+
+The existing `aerobeat-nightly` event (`{"job":"nightly"}`) now calls `src/nightly-backfill.js` from `src/lambda.js`, then retains referral, DMCA and notification work. There is no additional schedule, 15-minute identity poll, dashboard, provider, database or worker service. The existing rule is 07:30 UTC (02:30 ET in winter); it is not moved by this change.
+
+The nightly reads the actual bundled service's default recipe, using the Lambda's STABLE_VERSION/STABLE_WEIGHTS and CONVERTER_VERSION/CONVERTER_PROFILE. Analysis options are omitted, not explicitly set to null. It does not import an identity from a different checkout or generate recipe combinations. The current candidate is the Backend2-selected paired service, not necessarily canonical main.
+
+Each invocation checks the configured release-calendar current date and NEXT date. Exact calendar owners must be scheduled with songs; an archive fallback never counts. Current-day missing readiness is already a release miss at 02:30 ET and is reported as such, rather than silently checking only a later tomorrow. Output includes both release instants and the run deadline. Default release is 05:00 UTC; the configured `daily.releaseHourUtc` controls date semantics.
+
+Readiness GETs deployed default metadata and actual converted-package JSON. Metadata must refer to the same runtime generator/converter identity in the existing catalog. Cache hits without readable packages are failures. These reads are bounded to 60 seconds within the run budget; unchecked songs are explicitly NOT ready. Queued work never counts as ready.
+
+## Bounded work and state
+
+- At most **eight sequential submit calls per invocation**, including failed calls and CPU reconversions. This is not the historical manual 1300-song batch.
+- At most 128 candidate references inspected, and at most 180 seconds of reconciliation work (further reduced by Lambda's remaining time, reserving 25 seconds for finishing/other nightly work). One provider resolve may finish after the admission deadline; the existing provider caps it at 20 seconds. Enumeration uses the existing paged catalog/playlist/queue adapters, not a new bulk-generation path.
+- Current/NEXT songs go first; remaining scheduled references and distinct public catalog songs follow in stable order. Only available, non-NSFW public BeatSaver references are admitted. Private uploads/YouTube references and tombstones are excluded. Missing provider-availability metadata is not permission to generate.
+- Existing `pipeline.submit(ref, {}, {priority:0,purpose:"backfill"})` is used. Its nightly queue adapter preserves existing queued, leased, done, failed and unknown rows instead of resubmitting terminal jobs. Missing packages behind terminal rows require an operator action, not an automatic retry loop.
+- `kv#nightly-default-backfill` in the existing meta table stores the target identity, cursor, cycle-pending bit, last successful identity, lastCheckedAt and bounded last report. The next night resumes unfinished scanning. A full pass with no missing packages or failures is required before success. Submitting eight jobs is never recorded as fully reconciled. An incompatible worker does not advance target/progress state.
+- The small cap trades immediate whole-catalog repair for legible bounded cost. Large catalogs can take many nights. The per-invocation cap is not a monthly dollar budget or a guarantee against duplicate operator invocations; C4 owns any material cost approval and scheduling policy.
+
+## Compatible existing EC2 worker
+
+The existing launcher is reused with maxWorkers=1. Backfill counts for this nightly launch. Athlete-request launcher behavior stays unchanged. The existing worker still terminates after ten idle minutes; its boot hard stop remains six hours. No Spark service or hardware claim is introduced.
+
+**Observed prerequisite:** the current worker template has MIN_PRIORITY=1 and cannot drain priority-zero jobs. Backend2 must perform the separately approved compatible worker rollout with MIN_PRIORITY=0 and verify actual recipe/model/converter pins, then set these Lambda environment values from that runtime:
+
+- `WORKER_GENERATOR_FINGERPRINT`: worker's actual default generator fingerprint.
+- `WORKER_CONVERTER_FINGERPRINT`: worker's actual converter fingerprint (including profile).
+- `WORKER_MIN_PRIORITY=0`.
+
+Missing/mismatched pins or a minimum priority other than zero are reported and prevent new bulk admission. These values document actual compatible runtime pins, not a waiver for publishing canonical source blindly. Current approved service reference is STABLE_VERSION 1.5.3, STABLE_WEIGHTS 9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c, converter web-content-authoring@0.1.0+src.105a65b55f8c, with omitted analysis normalizing to the ae4c legacy fixture.
+
+Backend2 must set the existing Lambda timeout to 240 seconds before enabling the nightly controller; the current deployed/source-script default of 29 seconds leaves less than four seconds after the finishing reserve and is not a usable nightly budget. This source does not modify the deployed timeout or deployment script. A shorter timeout can repeatedly leave work unfinished. Backend2 owns verifying timeout and existing EC2 permissions with the affected bundle, not the implementation child.
+
+## Alerts and missing-run detection
+
+Launch errors, queued age over 30 minutes, expired worker leases, failed/unknown readiness jobs, unavailable/private daily songs, missing calendar rows, identity mismatch and actual package GET errors appear in the bounded report. `failureCount` is the total; `failures` retains the first 16 details. Existing CloudWatch operations output logs `{level:"alert",nightlyBackfill:...}`. Unexpected reconciliation errors are logged without suppressing the other existing nightly jobs.
+
+If an approved recipient is configured in `NIGHTLY_ALERT_TO`, the same report is also queued through the existing transactional notification mechanism. No recipient or provider is invented, no global delivery flag is enabled, and a queued email is NOT delivery acceptance. With the existing notification channel disabled, C4's existing operations/phone relay must carry the alert. Do not claim independent alert delivery from source tests.
+
+C4 must independently check that the existing nightly invocation succeeded and `lastCheckedAt` advanced after 07:30 UTC. A dead scheduler cannot alert through its own worker heartbeat. Query the existing meta row or existing Lambda logs using the approved read-only operations identity; do not install a competing polling service. `lastReport` records current errors even when incompatible workers prevent progress.
+
+## Backend2 installed checks (separate authorization)
+
+First bundle this owning vendor source with the exact paired service chosen for deployment. Run the unchanged predeploy guard against that same tree and environment. Only C4 GO permits deployment. Do not weaken the guard for a known missing package.
+
+After the separately approved deployment, a read-only invocation skips ALL writing nightly work, including referral/DMCA/notification delivery:
+
+```sh
+AWS_PROFILE=aerobeat aws lambda invoke --function-name aerobeat-api \
+  --cli-binary-format raw-in-base64-out \
+  --payload '{"job":"nightly","backfillDryRun":true}' /tmp/aerobeat-nightly-dry.json
+```
+
+Read `backfill.identity`, `calendar`, `failureCount`, `pending`, `remainingCatalog`, `bounded` and `reconciled`. Dry run does not write state, queue notifications, submit jobs or launch a worker. The function returns a budgeted diagnosis, not permission to perform paid work.
+
+Only after separate authorization for the production batch:
+
+```sh
+AWS_PROFILE=aerobeat aws lambda invoke --function-name aerobeat-api \
+  --cli-binary-format raw-in-base64-out \
+  --payload '{"job":"nightly"}' /tmp/aerobeat-nightly-result.json
+```
+
+This second invocation also performs the existing nightly jobs. Inspect the actual submitted count (<=8), job states and launch result. Backend2 must prove one compatible existing EC2 worker drains priority-zero work, the resulting default metadata and actual packages are readable, and repeat invocation does not duplicate/resubmit those jobs. Observe actual idle termination; a source fixture does not prove it. Distinguish dry/readiness acceptance from authorized enqueue/worker/package acceptance. No new generation test or paid work is authorized for the implementation child.
+
+## Offline tests
+
+```sh
+node scripts/run-tests.js all nightly-backfill.test.js
+node scripts/run-tests.js all predeploy-daily-guard.test.js
+npm test
+```
+
+These are source fixtures and existing adapter tests, not installed nightly, live DynamoDB, paid generation or alert-delivery acceptance. Screenshots are not applicable to this nonvisual change. Backend2 retains the installed checks above.

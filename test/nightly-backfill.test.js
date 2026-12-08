@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { suite, test } from '../scripts/run-tests.js';
+import { createNightlyBackfill, preserveTerminalJobs, STATE_KEY } from '../src/nightly-backfill.js';
+
+suite('nightly default reconciliation (offline source fixtures only)');
+const g = 'a'.repeat(64), c = 'b'.repeat(64);
+const identity = { generatorFingerprint: g, converterFingerprint: c };
+const ref = mapId => ({ provider: 'beatsaver', mapId });
+function fixture({ count = 1, ready = false, stored = null, jobs = [], incompatible = false, badPackage = false, blocked = [], privateIds = [], inspectCap = 128, clock } = {}) {
+  const rows = Array.from({ length: count }, (_, i) => ({ ...ref(String(i).padStart(3, '0')), inputDigest: 'digest', createdAt: '2026-12-01' }));
+  const records = new Map(), calls = [], gets = [], alerts = [], writes = [];
+  let state = stored, launched = 0;
+  const chartKey = r => r.mapId.padEnd(64, 'c');
+  function putReady(r) { records.set(chartKey(r), { ...r, chartKey: chartKey(r), packageBlobKey: `converted/${r.mapId}`, generatorFingerprint: g, converterFingerprint: c }); }
+  if (ready) rows.forEach(putReady);
+  const queue = { list: async () => jobs, findByKey: async k => jobs.find(j => j.intermediateKey === k) ?? null };
+  const deps = {
+    identity, workerIdentity: incompatible ? {} : { ...identity, minPriority: 0 },
+    keysFor: r => ({ chartKey: chartKey(r), intermediateKey: `i-${r.mapId}` }),
+    catalogRows: async () => rows, catalog: { getChart: async k => records.get(k) ?? null }, blobs: { has: async () => true }, queue,
+    pipeline: { submit: async (r, recipe, options) => {
+      calls.push({ r, recipe, options });
+      const job = { id: `job-${r.mapId}`, intermediateKey: `i-${r.mapId}`, state: 'queued', enqueuedAt: '2026-12-08T07:30:00Z' };
+      jobs.push(job); return { state: 'queued', fresh: true, jobId: job.id };
+    } },
+    playlists: { today: async () => '2026-12-08', store: {
+      getDay: async d => `custom-${d}`, get: async id => ({ id, status: 'scheduled', date: id.slice(7), songs: [ref('000')] }), all: async () => [] } },
+    settings: { all: async () => ({ 'daily.releaseHourUtc': 5 }) },
+    kv: { get: async () => state, put: async (k, v) => { assert.equal(k, STATE_KEY); writes.push(v); state = v; } },
+    eligible: async r => !privateIds.includes(r.mapId), takenDown: async r => blocked.includes(r.mapId),
+    getJson: async path => {
+      gets.push(path);
+      if (path.endsWith('/package')) { if (badPackage) throw new Error(`${path}: HTTP 404`); return { schema: 'aerobeat/generated-converted-charts', version: 1, packages: [{ package: {} }] }; }
+      return { cache: 'hit', ...ref('000'), chartKey: chartKey(ref('000')), packageSha256: 'd'.repeat(64) };
+    },
+    launch: async () => { launched++; return { launched: true, live: 0 }; }, alert: async r => alerts.push(r),
+    inspectCap, now: clock ?? (() => Date.parse('2026-12-08T07:30:00Z')),
+  };
+  return { run: createNightlyBackfill(deps), deps, rows, calls, gets, alerts, records, writes, putReady, jobs,
+    get state() { return state; }, get launched() { return launched; } };
+}
+
+test('completed unchanged default does not submit or sweep general catalog', async () => {
+  const f = fixture({ count: 12, ready: true, stored: { target: JSON.stringify(identity), reconciled: true } });
+  const r = await f.run();
+  assert.equal(f.calls.length, 0); assert.equal(r.inspected, 1); assert.equal(r.reconciled, true);
+  assert.equal(f.gets.length, 2); assert.equal(f.launched, 0);
+});
+
+test('new default admits missing only once and caps first batch at eight', async () => {
+  const f = fixture({ count: 20 });
+  const r = await f.run();
+  assert.equal(f.calls.length, 8); assert.equal(r.queued, 8); assert.equal(r.remainingCatalog, 12);
+  assert.equal(r.reconciled, false); assert.equal(f.state.reconciled, false);
+  assert.equal(f.launched, 1);
+  for (const call of f.calls) { assert.deepEqual(call.recipe, {}); assert.deepEqual(call.options, { priority: 0, purpose: 'backfill' }); }
+  assert.equal(new Set(f.calls.map(x => x.r.mapId)).size, 8);
+});
+
+test('repeat tick joins existing queued work instead of duplicating jobs', async () => {
+  const f = fixture({ count: 2 });
+  await f.run(); const r = await f.run();
+  assert.equal(f.calls.length, 2); assert.equal(r.queued, 0); assert.equal(r.joined, 2); assert.equal(r.reconciled, false);
+});
+
+test('unfinished scan resumes and only marks reconciled after ready packages across a complete pass', async () => {
+  const f = fixture({ count: 6, ready: true, inspectCap: 3 });
+  assert.equal((await f.run()).reconciled, false);
+  assert.equal((await f.run()).reconciled, false);
+  assert.equal((await f.run()).reconciled, true);
+  assert.deepEqual(f.state.lastReconciledIdentity, identity); assert.equal(f.calls.length, 0);
+});
+
+test('public only; private, unavailable and tombstoned references excluded', async () => {
+  const f = fixture({ count: 4, blocked: ['001'], privateIds: ['002'] });
+  f.rows.push({ provider: 'upload', mapId: 'private', inputDigest: 'digest' });
+  const r = await f.run();
+  assert.equal(r.excluded, 3); assert.deepEqual(f.calls.map(c => c.r.mapId), ['000', '003']);
+});
+
+test('terminal or unknown jobs never resubmitted; queued and healthy leased jobs join', async () => {
+  const jobs = ['done', 'failed', 'unknown', 'queued', 'leased'].map((state, i) => ({ id: `j${i}`, state, intermediateKey: `i-${String(i).padStart(3, '0')}`, enqueuedAt: '2026-12-08T07:30:00Z', leaseExpiresAt: Date.parse('2026-12-08T07:40:00Z') }));
+  const f = fixture({ count: 5, jobs }); const r = await f.run();
+  assert.equal(f.calls.length, 0); assert.equal(r.joined, 2);
+  assert.equal(r.failures.filter(s => s.includes('operator action')).length, 3);
+  assert(!r.failures.some(s => s.includes('stale')));
+});
+
+test('terminal preservation applies even if a terminal row appears during submit', async () => {
+  for (const state of ['done', 'failed', 'unknown', 'leased', 'queued']) {
+    let writes = 0; const old = { state };
+    const queue = preserveTerminalJobs({ findByKey: async () => old, enqueue: async () => { writes++; } });
+    assert.equal(await queue.enqueue({ intermediateKey: 'i' }), old); assert.equal(writes, 0);
+  }
+});
+
+test('tomorrow package 404 is an operational alert, not ready', async () => {
+  const f = fixture({ ready: true, badPackage: true }); const r = await f.run();
+  assert.equal(r.reconciled, false); assert(r.failures.some(s => s.includes('/package: HTTP 404')));
+  assert.equal(f.alerts.length, 1); assert.equal(f.calls.length, 0);
+  assert.deepEqual(r.calendar, { current: '2026-12-08', next: '2026-12-09', currentRelease: '2026-12-08T05:00:00.000Z', nextRelease: '2026-12-09T05:00:00.000Z' });
+});
+
+test('readiness uses exact calendar owner and alerts a missing current day, no archive fallback', async () => {
+  const f = fixture({ ready: true }); f.deps.playlists.store.getDay = async d => d === '2026-12-08' ? null : 'custom-2026-12-09';
+  const r = await f.run(); assert(r.failures.some(s => s.includes('current release missed'))); assert.equal(r.reconciled, false);
+});
+
+test('incompatible worker does not admit and reports concrete failure', async () => {
+  const f = fixture({ incompatible: true }); const r = await f.run();
+  assert.equal(f.calls.length, 0); assert.equal(f.launched, 0); assert(r.failures.some(s => s.includes('incompatible')));
+});
+
+test('dry/readiness makes no enqueue, metastore, notification or launcher writes', async () => {
+  const f = fixture(); const r = await f.run({ dryRun: true });
+  assert.equal(r.dryRun, true); assert.equal(f.calls.length + f.writes.length + f.alerts.length + f.launched, 0);
+});
+
+test('stale queue, expired lease and launch failure are visible', async () => {
+  const f = fixture({ jobs: [{ id: 'stale', state: 'queued', enqueuedAt: '2026-12-07T07:00:00Z' }, { id: 'dead', state: 'leased', leaseExpiresAt: 0 }] });
+  f.deps.launch = async () => ({ error: 'capacity unavailable' });
+  const r = await createNightlyBackfill(f.deps)();
+  for (const word of ['stale queued stale', 'stale worker lease dead', 'worker launch failed']) assert(r.failures.some(s => s.includes(word)));
+});
+
+test('missing catalog blob alerts without submit falsely reporting a cached done record', async () => {
+  const f = fixture({ count: 2, ready: true }); f.deps.blobs.has = async () => false;
+  const r = await createNightlyBackfill(f.deps)();
+  assert.equal(f.calls.length, 0); assert.equal(r.ready, 0); assert.equal(r.reconciled, false);
+  assert(r.failures.some(s => s.includes('missing package blob'))); assert.equal(f.alerts.length, 1);
+});
+
+test('launch failure cannot advance successful reconciliation state', async () => {
+  const f = fixture({ ready: true, jobs: [{ id: 'other', state: 'queued', enqueuedAt: '2026-12-08T07:30:00Z' }] });
+  f.deps.launch = async () => ({ error: 'capacity unavailable' });
+  const r = await createNightlyBackfill(f.deps)();
+  assert.equal(r.reconciled, false); assert.equal(f.state.reconciled, false); assert.equal(f.state.lastReconciledIdentity, null);
+});
+
+test('incompatible new default preserves prior target and progress', async () => {
+  const old = { target: 'old-target', cursor: 13, reconciled: true, lastReconciledIdentity: { old: true } };
+  const f = fixture({ incompatible: true, stored: old }); await f.run();
+  assert.equal(f.state.target, old.target); assert.equal(f.state.cursor, 13); assert.deepEqual(f.state.lastReconciledIdentity, { old: true });
+  assert(f.state.lastCheckedAt); assert.equal(f.state.lastReport.reconciled, false);
+});
+
+test('deadline stops admission and leaves state unfinished', async () => {
+  const f = fixture({ count: 12, ready: true }); const r = await f.run({ budgetMs: 0 });
+  assert.equal(f.calls.length, 0); assert.equal(r.reconciled, false); assert.equal(r.bounded, true);
+});
