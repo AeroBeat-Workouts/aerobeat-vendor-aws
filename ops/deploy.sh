@@ -21,6 +21,13 @@ DOMAIN="${DOMAIN:-api.aerobeat-workouts.com}"
 ZONE_NAME="aerobeat-workouts.com"
 STABLE_VERSION="${STABLE_VERSION:-1.5.3}"
 STABLE_WEIGHTS="${STABLE_WEIGHTS:-9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c}"
+# src/lambda.js imports this exact sibling; esbuild below uses those relative imports.
+# Custom paired/resolver builds must run the standalone guard against THEIR selected
+# service root instead. Do not accept a source override that this bundle would ignore.
+SERVICE_SOURCE="$(node -e 'console.log(require("node:fs").realpathSync("../aerobeat-bsgen-service"))')"
+API="${API:-https://$DOMAIN}" STABLE_VERSION="$STABLE_VERSION" STABLE_WEIGHTS="$STABLE_WEIGHTS" \
+  node ops/guard-predeploy-daily.mjs --service-source "$SERVICE_SOURCE"
+# Nothing above this line mutates AWS or builds/writes a deployment archive.
 # Converter identity is PINNED in ops/converter-version. It is the cache key for every stored
 # chart, so changing it hides the whole catalog until charts are reconverted. When the
 # converter source changes, deploy warns; bump the pin only together with a reconversion.

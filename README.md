@@ -560,11 +560,52 @@ terminated itself after ~10 idle minutes.
 ## Operations (2026-12-01)
 
 - **Converter identity is pinned** in `ops/converter-version`: it is part of every chart's cache key. Deploy warns when the converter source drifts; bump it only together with a reconversion (a mismatch hid the whole catalog on 2026-12-01).
-- **Post-deploy guard:** `ops/guard-scheduled-packages.mjs` fails the deploy if any song in an approved/scheduled playlist stops serving.
+- **Predeploy guard:** `ops/guard-predeploy-daily.mjs` runs before any cloud mutation or deployment build. It checks the actual candidate service's default generator fingerprint against the December 1 catalog fixture, then requires today's and tomorrow's daily IDs to have valid metadata and successful actual package GETs. See the paired-deploy command below.
+- **Post-deploy guard:** `ops/guard-scheduled-packages.mjs` retains the broader approved/scheduled-playlist metadata check. It does not fetch package bodies and does not replace the predeploy guard.
 - **Bucket:** lifecycle (transient audio 1 day, captures 90 days, abort uploads) and CORS for capture uploads are set by `deploy.sh`.
 - **Live E2E scripts:** `ops/e2e-playlists.sh`, `e2e-curation.sh`, `e2e-roles.sh`, `e2e-rating-capture.sh` (dev accounts from Secrets Manager `aerobeat-dev-accounts`).
 - **My Music:** `ops/e2e-music.sh [youtubeVideoId]` is the live E2E (34 checks). It makes a throwaway paid athlete and free friend, uploads a synthesized track, adds a YouTube link through the relay, shares a playlist, checks the limits, and cleans up (`KEEP=1` keeps the data). Library audio is stored per athlete at `library-audio/<athlete>/<sha256>.<ext>`: private (served only by short-lived presigned URL) and deliberately outside every lifecycle rule, so it never expires. `upload-meta/<sha256>.json` tells the generator where one copy of the file is.
 - **Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs`; backfill is priority 0 and never runs on AWS. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.
+
+### Required before a custom paired API deploy (Backend2)
+
+The normal deploy bundles `src/lambda.js` with its fixed relative sibling service
+imports. Its guard selects that same real service root, not a `SERVICE_SOURCE`
+environment override which esbuild would ignore. A custom staging/resolver build
+must instead check **the exact service tree its bundle will use** immediately
+before its separately authorized deployment:
+
+```sh
+# Set this to the service root actually selected by the paired build/resolver.
+# Do not point it at canonical main when the bundle uses an isolated worktree.
+SERVICE_SOURCE=/absolute/path/to/actual-staged-aerobeat-bsgen-service
+AWS_PROFILE=aerobeat node /home/derrick/.dsh/projects/aerobeat/aerobeat-vendor-aws/ops/guard-predeploy-daily.mjs --service-source "$SERVICE_SOURCE"
+# Continue the separately approved paired deploy ONLY on exit 0 (use && or set -e).
+```
+
+Pass the same `STABLE_VERSION` and `STABLE_WEIGHTS` as the candidate Lambda when
+nondefault (defaults are the catalog's 1.5.3 and pinned weights). `API` optionally
+selects the API base; `ADMIN_TOKEN` optionally supplies an existing admin token,
+otherwise the command reads the existing token from Secrets Manager using the
+selected AWS profile. Never print or commit the token.
+
+The guard only imports candidate identity code and makes read-only secret/API
+GETs. It does not deploy, build/write a ZIP, queue generation, repair packages,
+change Lambda environment or touch caches. It deliberately omits analysis options
+when normalizing the candidate recipe. The expected legacy fingerprint is
+`ae4c76432d1613a7e10a671be4e0b86adb64601d709f2530dc08e704cb732080`, verified against
+`ops/chart-sweep-2026-12-01-rows.json`. Today's date comes from the API's daily
+release calendar, not the operator's timezone. It requires `daily-<today>` and
+`daily-<tomorrow>` (no archive fallback), checks every distinct song's default
+metadata and downloads/parses its converted package. A missing day, cache miss,
+non-2xx, invalid JSON or malformed response fails closed. A known live failure
+must be repaired by its owner, not bypassed; it does not prevent landing guard
+source. A pass protects this predeploy boundary, not subsequent installed behavior.
+The existing post-deploy check remains required.
+
+Focused offline regression: `node scripts/run-tests.js all predeploy-daily-guard.test.js`.
+The local mock HTTP checks both dates and actual GETs, candidate-source mismatch,
+response failures, and source ordering before cloud commands/build steps.
 
 ## Capped recording analysis
 

@@ -1,6 +1,6 @@
 # Predeploy default recipe and daily package guard
 
-Status: approved APPROVEDC4Dec7 19:22; checkpoint before implementation.
+Status: implemented and verified APPROVEDC4Dec7 19:22; final source commit/push in progress.
 Owner: delegated coder; parent owns Bead creation/updates (child ledger read-only).
 Branch: existing main. Foreign untracked .tmp/ and .wt-vendor-api013-proof/ remain untouched.
 
@@ -18,13 +18,31 @@ Minimal reproduction/verification: candidate with implicit analysis 1.0.0 fails 
 Recommended fix: standalone reusable guard taking actual candidate service root, plus deploy wiring using the same service root as its bundle. Retain existing broader post-deploy guard; it currently checks only metadata and is not a substitute.
 
 ## Tasks
-1. [in progress] Checkpoint this plan, commit and push before consequential code.
-2. [pending] Implement candidate default identity check and bounded read-only today/tomorrow metadata + package GETs. Align candidate selection with deploy's actual relative imports; custom paired deployment supplies its staging service root explicitly.
-3. [pending] Focused mock HTTP regressions: both dates, bad metadata/package responses, fingerprint mismatch and alternate candidate source. Source-order or isolated failure invocation proves guard precedes cloud mutations. Run read-only live guard; record failures truthfully, do not block source landing on known live P0.
-4. [pending] Update small affected ops README handoff, record tests/results, commit and push only owned files.
+1. [complete] Checkpoint plan committed and pushed as 0c6390d before consequential code.
+2. [complete] Implemented ops/guard-predeploy-daily.mjs with required explicit service root, fixture-derived identity, bounded GETs and fail-closed response validation. ops/deploy.sh selects the exact sibling its bundle imports; custom paired deployment supplies its staging service root explicitly.
+3. [complete] Focused mock HTTP regressions and read-only live check passed; results below. Source-order regression proves placement before cloud commands, provisioning and ZIP/build steps.
+4. [complete] Updated README paired-deploy handoff and recorded results; final owned-files-only commit/push is the next step.
 
 ## Acceptance and gates
 Nonvisual operational change; screenshots N/A. Local subprocess + HTTP tests exercise the real guard. No deployment acceptance is claimed. Existing post-deploy check remains. No speculative new gates.
 
 ## Results
-Pending implementation. Source landing is independent of pending live API repair.
+- `node scripts/run-tests.js all predeploy-daily-guard.test.js`: 19 passing, 0 failing. Real local HTTP and CLI test default identity, alternate bad paired source, today/tomorrow metadata AND package GETs, missing day, cache miss, non-2xx/404, invalid JSON/hash/body, and guard source order before all cloud/build commands.
+- `npm test`: 126 passing, 0 failing; existing AWS-emulator contract cases explicitly skipped because emulators are unavailable.
+- `bash -n ops/deploy.sh`, `node --check ops/guard-predeploy-daily.mjs`, and `git diff --check`: pass.
+- Real read-only guard, Dec 7 about 19:35 ET: `AWS_PROFILE=aerobeat node ops/guard-predeploy-daily.mjs --service-source ../aerobeat-bsgen-service` exits 0. Default fingerprint exactly matches fixture. Daily IDs 2026-12-07 and 2026-12-08: all 8 distinct songs pass metadata + downloaded/parsed package GET (15c6, 2c785, 11b49, 1a0b8, 5270, 2e9e, 26f6, 4a2a). Do not infer a deployment or global API repair from this bounded live observation.
+- Earlier probes: no-profile invocation failed credential loading. First profile-selected development run rejected a healthy package because an unnecessary checksum check compared decompressed response bytes against a stored-gzip hash. Inspection of service generate.js (323 and 603-607) established the cause; that incorrect added comparison was removed, not bypassed. Final guard validates successful GET, JSON and converted-package shape; it does not claim a raw-blob checksum audit.
+- No deployment, cloud mutation, environment/ZIP writes, generation, cache changes or backfill implementation. Only own temporary local test fixtures were created/removed.
+- Observed avoidable complexity: the discarded gzip-vs-response checksum check was unnecessary and wrong for this API contract. No additional framework, dashboard, backup or bundler abstraction added. Existing metadata-only postdeploy guard retained, accurately documented.
+
+## Backend2 handoff / exact reusable command
+From any working directory, set SERVICE_SOURCE to the actual staged/resolver-selected service root (not canonical main unless that is truly the build input), then run:
+
+```sh
+AWS_PROFILE=aerobeat node /home/derrick/.dsh/projects/aerobeat/aerobeat-vendor-aws/ops/guard-predeploy-daily.mjs --service-source "$SERVICE_SOURCE"
+```
+
+Use the candidate Lambda's same STABLE_VERSION/STABLE_WEIGHTS if nondefault. Run immediately before the separately approved paired deploy; require exit 0 with `&&` or `set -e`. This lane does not know or invent Backend2's current staging root. A current live failure must be reported and repaired by its owner, not bypassed; source landing does not depend on live repair.
+
+## Resume / ownership
+Implementation and validation complete. Parent owns Bead creation/updates and any separate automatic-backfill proposal. Child ledger is read-only. Final source commit includes only this plan, README.md, ops/deploy.sh, ops/guard-predeploy-daily.mjs and test/predeploy-daily-guard.test.js. Foreign .tmp/ and .wt-vendor-api013-proof/ remain untracked and untouched. Plan retained at explicitly requested path for parent handoff.
