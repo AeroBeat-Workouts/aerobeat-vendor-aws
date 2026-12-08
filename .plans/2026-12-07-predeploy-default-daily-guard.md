@@ -1,6 +1,6 @@
 # Predeploy default recipe and daily package guard
 
-Status: implemented and verified APPROVEDC4Dec7 19:22; final source commit/push in progress.
+Status: complete APPROVEDC4Dec7 19:22. Plan checkpoint 0c6390d and implementation ebbcaea committed/pushed on main; final documentation records that outcome.
 Owner: delegated coder; parent owns Bead creation/updates (child ledger read-only).
 Branch: existing main. Foreign untracked .tmp/ and .wt-vendor-api013-proof/ remain untouched.
 
@@ -21,7 +21,7 @@ Recommended fix: standalone reusable guard taking actual candidate service root,
 1. [complete] Checkpoint plan committed and pushed as 0c6390d before consequential code.
 2. [complete] Implemented ops/guard-predeploy-daily.mjs with required explicit service root, fixture-derived identity, bounded GETs and fail-closed response validation. ops/deploy.sh selects the exact sibling its bundle imports; custom paired deployment supplies its staging service root explicitly.
 3. [complete] Focused mock HTTP regressions and read-only live check passed; results below. Source-order regression proves placement before cloud commands, provisioning and ZIP/build steps.
-4. [complete] Updated README paired-deploy handoff and recorded results; final owned-files-only commit/push is the next step.
+4. [complete] Updated README paired-deploy handoff and recorded results. Implementation ebbcaea committed and pushed; branch main matched origin/main with only the two pre-existing untracked paths remaining.
 
 ## Acceptance and gates
 Nonvisual operational change; screenshots N/A. Local subprocess + HTTP tests exercise the real guard. No deployment acceptance is claimed. Existing post-deploy check remains. No speculative new gates.
