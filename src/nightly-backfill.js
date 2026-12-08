@@ -14,14 +14,14 @@ export async function reserveNightlyAdmission(doc, table, day, cap) {
 }
 
 // Shared by ordinary readiness failures and unexpected controller exceptions.
-export function createNightlyAlert({ notify, to, log = console.error }) {
+export function createNightlyAlert({ notify, log = console.error }) {
   return async reportOrError => {
     const report = reportOrError instanceof Error
       ? { reconciled: false, failureCount: 1, failures: [reportOrError.message], error: reportOrError.message }
       : reportOrError;
     log(JSON.stringify({ level: "alert", nightlyBackfill: report }));
     const dates = report.calendar ? `${report.calendar.current} / ${report.calendar.next}: ` : "";
-    if (notify && to) await notify.transactional({ to, subject: "AeroBeat nightly readiness needs attention",
+    if (notify) await notify.opsNightly({
       text: `${report.failureCount ?? 1} failures; ${dates}${(report.failures ?? [report.error ?? "unexpected reconciliation failure"]).join("; ")}` });
     return report;
   };

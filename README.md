@@ -1,5 +1,18 @@
 # aerobeat-vendor-aws
 
+## Nightly internal email (C4 source integration)
+
+Nightly alerts now call only service `notify.opsNightly({text})`, with fixed
+`aerobeat.workouts@gmail.com` recipient/subject and no marketing footer.
+`NIGHTLY_ALERT_TO` is unused; no arbitrary recipient or transactional fallback
+exists. The only new switch is actual boolean
+`notify.opsNightly.email.enabled: true` through existing admin settings; keep
+global email OFF. Existing SES provider, suppression and receipt events are reused.
+Backend2 must selectively apply the narrow service patch onto paired37f60a6 and
+bundle it into **both API and private SES receipt receiver** before testing actual
+Delivery. See `ops/NIGHTLY-BACKFILL-RUNBOOK.md` for exact approved-test/readback
+contract. Source tests do not prove live email; this child performs no cloud writes.
+
 AWS implementations of the `aerobeat-bsgen-service` vendor seams. The service
 itself never imports AWS; this package supplies the stores it runs on in production.
 

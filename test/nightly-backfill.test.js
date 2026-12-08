@@ -176,8 +176,8 @@ for (const failureAt of ['store', 'fetch setup', 'fetch']) {
   test(`${failureAt} failure notifies configured recipient once then delivers; dry run emits/writes nothing`, async () => {
     for (const dryRun of [false, true]) {
       const f = fixture({ ready: true }); const effects = [];
-      const notify = { transactional: async m => { effects.push(['queue', m]); }, deliver: async () => { effects.push(['deliver']); } };
-      const alert = createNightlyAlert({ notify, to: 'aerobeat.workouts@gmail.com', log: () => effects.push(['log']) });
+      const notify = { opsNightly: async m => { effects.push(['queue', m]); }, deliver: async () => { effects.push(['deliver']); } };
+      const alert = createNightlyAlert({ notify, log: () => effects.push(['log']) });
       f.deps.alert = alert;
       if (failureAt === 'store') f.deps.settings.all = async () => { throw new Error('store unavailable'); };
       if (failureAt === 'fetch setup') f.deps.catalogRows = async () => { throw new Error('fetch setup unavailable'); };
@@ -188,7 +188,7 @@ for (const failureAt of ['store', 'fetch setup', 'fetch']) {
       if (dryRun) { assert.deepEqual(effects, []); assert.equal(f.writes.length + f.calls.length + f.launched, 0); }
       else {
         assert.equal(effects.filter(e => e[0] === 'queue').length, 1);
-        assert.equal(effects.find(e => e[0] === 'queue')[1].to, 'aerobeat.workouts@gmail.com');
+        assert.deepEqual(Object.keys(effects.find(e => e[0] === 'queue')[1]), ['text'], 'nightly cannot supply a recipient or subject');
         assert.match(effects.find(e => e[0] === 'queue')[1].text, /unavailable/);
         assert.deepEqual(effects.map(e => e[0]), ['log', 'queue', 'referrals', 'dmca', 'deliver']);
       }
@@ -198,7 +198,7 @@ for (const failureAt of ['store', 'fetch setup', 'fetch']) {
 
 test('shared alert handles an exception without calendar fields', async () => {
   const messages = [];
-  const alert = createNightlyAlert({ notify: { transactional: async m => messages.push(m) }, to: 'aerobeat.workouts@gmail.com', log: () => {} });
+  const alert = createNightlyAlert({ notify: { opsNightly: async m => messages.push(m) }, log: () => {} });
   await alert(new Error('unexpected store failure'));
   assert.equal(messages.length, 1); assert.match(messages[0].text, /unexpected store failure/);
 });

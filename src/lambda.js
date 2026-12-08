@@ -174,7 +174,7 @@ async function init() {
     stableVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, converterVersion: env.CONVERTER_VERSION };
   const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
     countQueued: async () => (await stores.queue.list()).filter(i => i.state === "queued").length }) : null;
-  const alert = createNightlyAlert({ notify, to: env.NIGHTLY_ALERT_TO });
+  const alert = createNightlyAlert({ notify });
   let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,
     reserveAdmission: async (day, cap) => {
