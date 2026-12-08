@@ -5,8 +5,9 @@
 Installed December7: corrected read-only readiness, one real priority-zero
 package, and one narrow support-email Delivery all passed. The EC2 worker
 terminated normally after idle; no persistent Spark worker was added.
-The first natural scheduled nightly is a December8 morning follow-up (rt35s),
-not a claim that the entire catalog has already been regenerated.
+The first natural scheduled nightly passed the December8 morning check (rt35s):
+zero failures, and all eight current/NEXT daily metadata and package reads passed.
+The catalog scan remains bounded; this is not whole-catalog regeneration.
 
 Nightly alone resolves missing legacy cached availability through the existing
 fresh BeatSaver metadata + ranged archive availability check. Explicit unavailable,
