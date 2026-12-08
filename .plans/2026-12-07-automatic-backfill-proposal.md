@@ -1,6 +1,6 @@
 # Proposal: keep generation online and tomorrow's playlists ready
 
-Status: PROPOSAL ONLY for C4 to take to Derrick. Beadwz2wt, owner6364. No scheduler, backfill, alert service, queue scan or cloud change is implemented by this document. The separately approved always-on Spark-B worker (immff) is active implementation, not approval for automatic bulk generation.
+Status: PROPOSAL ONLY for C4 to take to Derrick. Beadwz2wt, owner6364. C4 corrected the worker assignment19:38: existing November30 EC2 overflow already launches on queue and stops after10 idle minutes. Backend2 will prove cold generation. Persistent Spark-B immff was CANCELLED; engineer interrupted and reconciling partial effects, not permission to launch. No scheduler, bulk backfill, health alert service or always-on worker is implemented by this proposal. The options below require Derrick's decision.
 
 ## Why
 
@@ -8,7 +8,7 @@ The existing Spark script is a manual launcher, not a scheduled backfill service
 
 ## Recommended small design
 
-1. **Keep the production worker always on.** Retain the approved single systemd user worker on Spark-B, Restart=on-failure, CPUs8–15 and an enforced GPU-memory bound under the Coordinator's claim. Keep athlete work above priority-zero backfill. A worker being enabled is not readiness: check recent heartbeat, queue pickup and successful package output. Alert C4 if the service is inactive, heartbeat stops, or queued work ages without progress. Do not automatically kill/restart foreign GPU work or release claims.
+1. **Retain existing on-demand EC2 generation as the initial option.** Its launcher already reacts to queue work and stops after10 idle minutes; no new always-on process is needed just because Spark worker count is zero. Add health reporting for launch failure, queued-job age, heartbeat and successful package output. Backend2 owns the genuine cold pick→poll→package check. A future Spark-aware launcher could prefer a currently claimed, compatible Spark worker and use EC2 only when none is healthy; an always-on Spark worker is another OPTIONAL choice, not an approved implementation. It would require systemd restart/logs, explicit CPU/GPU-memory limits, health alerts and agreement with Spark Center. Never kill/restart foreign GPU work or release claims.
 2. **One scheduled reconciliation job.** At a fixed interval, read the actual deployed default recipe identity: generator fingerprint, converter identity and immutable source/model pins. Compare with the last reconciled identity. On a genuine changed default, enumerate unique public catalog and scheduled daily songs, and use the existing pipeline.submit/dedup mechanism to enqueue only missing packages for THAT deployed identity at priority0/purposebackfill. Also resume unfinished batches on later ticks. Do not delete old packages or mutate playlists. Respect tombstones, unavailable/private songs, queue leases and existing generation admission.
 3. **Tomorrow readiness every night.** Before the agreed overnight deadline, resolve tomorrow's daily IDs and GET both metadata and actual packages from the public API. Missing rows/blobs, wrong identity, failed jobs and unavailable workers produce a concise readiness alert; “queued” is not “ready”. Prioritize tomorrow's missing songs ahead of general catalog backfill, while remaining below active athlete requests. Record the deployed identity and each concrete failure so a schedule can never be mistaken for a successful run.
 
@@ -20,10 +20,18 @@ The API and workers must use the same immutable recipe/converter/model identity.
 
 A fingerprint change does not by itself authorize unlimited spend. Bound each run's enqueue count, concurrent worker count, GPU memory, job timeout/retries and daily compute/cost budget. Use the Coordinator/Spark Center's current allocation; no claim takeover or broad midnight GPU reservation. Preserve global-one and any explicit analysis-only budget until superseded by an approved production-generation budget. Source retrieval remains provider audio streaming; do not revive server audio dedup/storage work.
 
+## Cost and availability options
+
+- **Existing EC2 on demand (recommended initially):** pay for generation runtime plus startup and up to10 idle minutes after the last job. Approximate cost per active period is instance hourly price ×(startup+generation+idle minutes)/60. No guaranteed zero-startup latency; use existing measured launch/job logs before estimating monthly cost.
+- **Spark-aware on demand:** prefer an available, correctly pinned and claimed Spark worker; retain EC2 overflow. Lower EC2 spend only when Spark capacity is actually free. Costs include local power and the opportunity cost of delaying Ghosts/other GPU work, plus health/routing implementation. Avoid duplicate EC2 launches by checking a real compatible worker lease rather than generic process presence.
+- **Always-on Spark option:** no EC2 hourly charge for jobs it serves, but occupies reserved CPU/GPU memory continuously and needs power, restart and health ownership. It may reduce cold latency but competes with art work. It is not automatically cheaper than occasional EC2 use. Requires a new explicit approval; cancelled immff is not that approval.
+
+No dollar total is asserted without current instance price, job arrival rate, generation duration and Spark utilization. Compare one representative measured day, reporting compute minutes, EC2 idle minutes, Spark occupancy and completion latency. Keep existing production launcher while collecting those measurements; do not disable overflow based on an unproven replacement.
+
 ## What Derrick needs to approve
 
 - Reconciliation frequency and nightly readiness deadline (recommend15-minute identity checks and a nightly tomorrow check early enough to remediate before midnight).
-- Per-run batch and daily compute/cost budget, plus how backfill shares the existing always-on worker with athlete requests.
+- Per-run batch and daily compute/cost budget, plus how backfill shares the selected on-demand worker with athlete requests.
 - Approved alert recipient/escalation delay, and owner of an intentional default identity/fixture change.
 
 Tradeoff: a single scheduled reconciler and existing worker are simpler than a deployment-event bus. Detection is bounded by the interval rather than immediate. The predeploy compatibility guard catches accidental drift earlier; the scheduler handles approved identity changes and future readiness. Do not weaken either check to make a known bad deployment look ready.
