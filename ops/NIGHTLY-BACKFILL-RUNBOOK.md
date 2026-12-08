@@ -56,6 +56,8 @@ Parent6364 owns morning maintenance: independently verify that the existing nigh
 
 ## Backend2 installed checks (separate authorization)
 
+The sole NIGHTLY acceptance matrix belongs to parent session6364 (reported native revision866805). Required installed row keys are `nightly-default-readiness-installed`, `nightly-priorityzero-package-installed`, and `nightly-internal-ops-alert-installed`; all remain pending until Backend2 returns actual installed evidence under C4 GO. Screenshots N/A for these nonvisual backend checks. Offline tests below do not establish installed acceptance. Do not duplicate the matrix/percentages or modify the unrelated completed website QA6ed matrix.
+
 First bundle this owning vendor source with the exact paired service chosen for deployment. Run the unchanged predeploy guard against that same tree and environment. Only C4 GO permits deployment. Do not weaken the guard for a known missing package.
 
 After the separately approved deployment, a read-only invocation skips ALL writing nightly work, including referral/DMCA/notification delivery:
