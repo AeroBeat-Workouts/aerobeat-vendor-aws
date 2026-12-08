@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { suite, test } from '../scripts/run-tests.js';
-import { createNightlyBackfill, preserveTerminalJobs, STATE_KEY } from '../src/nightly-backfill.js';
+import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, STATE_KEY } from '../src/nightly-backfill.js';
 
 suite('nightly default reconciliation (offline source fixtures only)');
 const g = 'a'.repeat(64), c = 'b'.repeat(64);
@@ -10,12 +10,14 @@ function fixture({ count = 1, ready = false, stored = null, jobs = [], incompati
   const rows = Array.from({ length: count }, (_, i) => ({ ...ref(String(i).padStart(3, '0')), inputDigest: 'digest', createdAt: '2026-12-01' }));
   const records = new Map(), calls = [], gets = [], alerts = [], writes = [];
   let state = stored, launched = 0;
+  const admissions = new Map();
   const chartKey = r => r.mapId.padEnd(64, 'c');
   function putReady(r) { records.set(chartKey(r), { ...r, chartKey: chartKey(r), packageBlobKey: `converted/${r.mapId}`, generatorFingerprint: g, converterFingerprint: c }); }
   if (ready) rows.forEach(putReady);
   const queue = { list: async () => jobs, findByKey: async k => jobs.find(j => j.intermediateKey === k) ?? null };
   const deps = {
     identity, workerIdentity: incompatible ? {} : { ...identity, minPriority: 0 },
+    reserveAdmission: async (day, cap) => { const n = admissions.get(day) ?? 0; if (n >= cap) return false; admissions.set(day, n + 1); return true; },
     keysFor: r => ({ chartKey: chartKey(r), intermediateKey: `i-${r.mapId}` }),
     catalogRows: async () => rows, catalog: { getChart: async k => records.get(k) ?? null }, blobs: { has: async () => true }, queue,
     pipeline: { submit: async (r, recipe, options) => {
@@ -55,6 +57,28 @@ test('new default admits missing only once and caps first batch at eight', async
   assert.equal(f.launched, 1);
   for (const call of f.calls) { assert.deepEqual(call.recipe, {}); assert.deepEqual(call.options, { priority: 0, purpose: 'backfill' }); }
   assert.equal(new Set(f.calls.map(x => x.r.mapId)).size, 8);
+});
+
+test('repeat invocations cannot exceed eight reservations per release-calendar night; next night resumes', async () => {
+  const f = fixture({ count: 20 }); await f.run();
+  const repeated = await f.run();
+  assert.equal(f.calls.length, 8); assert.equal(repeated.submitted, 0); assert.equal(repeated.nightlyBudgetExhausted, true);
+  assert.equal(repeated.reconciled, false);
+  f.deps.playlists.today = async () => '2026-12-09';
+  const next = await f.run(); assert.equal(f.calls.length, 16); assert.equal(next.submitted, 8);
+});
+
+test('nightly reservation uses one conditional native update and only cap conflicts return false', async () => {
+  let command;
+  assert.equal(await reserveNightlyAdmission({ send: async c => { command = c; } }, 'existing-meta', '2026-12-08', 8), true);
+  assert.equal(command.constructor.name, 'UpdateCommand');
+  assert.equal(command.input.TableName, 'existing-meta');
+  assert.deepEqual(command.input.Key, { pk: 'kv#nightly-default-backfill-budget#2026-12-08' });
+  assert.equal(command.input.ConditionExpression, 'attribute_not_exists(#n) OR #n < :cap');
+  assert.equal(command.input.ExpressionAttributeValues[':cap'], 8);
+  assert.equal(command.input.ExpressionAttributeValues[':one'], 1);
+  assert.equal(await reserveNightlyAdmission({ send: async () => { throw Object.assign(new Error(), { name: 'ConditionalCheckFailedException' }); } }, 'existing-meta', '2026-12-08', 8), false);
+  await assert.rejects(() => reserveNightlyAdmission({ send: async () => { throw new Error('access denied'); } }, 'existing-meta', '2026-12-08', 8), /access denied/);
 });
 
 test('repeat tick joins existing queued work instead of duplicating jobs', async () => {

@@ -15,7 +15,7 @@ import { gzipSync } from "node:zlib";
 import { fetchSongInfo } from "./song-info.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher } from "./launcher.js";
-import { createNightlyBackfill, preserveTerminalJobs } from "./nightly-backfill.js";
+import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission } from "./nightly-backfill.js";
 import { normalizeRecipe, generatorFingerprint, converterFingerprint, bsIntermediateKey, chartKey } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
@@ -174,7 +174,16 @@ async function init() {
     stableVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, converterVersion: env.CONVERTER_VERSION };
   const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
     countQueued: async () => (await stores.queue.list()).filter(i => i.state === "queued").length }) : null;
+  let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,
+    reserveAdmission: async (day, cap) => {
+      if (!admissionDoc) {
+        const { DynamoDBClient } = await import("@aws-sdk/client-dynamodb");
+        const { DynamoDBDocumentClient } = await import("@aws-sdk/lib-dynamodb");
+        admissionDoc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+      }
+      return reserveNightlyAdmission(admissionDoc, `${prefix}meta`, day, cap);
+    },
     // Backend2 supplies these existing worker-runtime pins only after verifying its actual rollout.
     workerIdentity: { generatorFingerprint: env.WORKER_GENERATOR_FINGERPRINT, converterFingerprint: env.WORKER_CONVERTER_FINGERPRINT, minPriority: Number(env.WORKER_MIN_PRIORITY ?? 1) },
     keysFor: (ref, digest) => { const intermediateKey = bsIntermediateKey(defaultRecipe, ref, digest); return { intermediateKey, chartKey: chartKey(intermediateKey, identity.converterFingerprint) }; },

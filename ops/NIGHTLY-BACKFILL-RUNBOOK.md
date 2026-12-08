@@ -1,6 +1,6 @@
 # Nightly default backfill and readiness
 
-Source integration only. Backend2 is the sole API ZIP/environment deployer after C4 GO. The implementation child must not deploy, invoke a writing nightly, POST generation, publish worker code or change cloud resources. Existing predeploy guard `ops/guard-predeploy-daily.mjs` and its December 1 fixture remain required and unchanged.
+Source integration only. Parent owns implementation Bead2yuve; prior proposal Beadwz2wt is closed as draft delivered, not implementation. Backend2 is the sole API ZIP/environment deployer after C4 GO. The implementation child must not deploy, invoke a writing nightly, POST generation, publish worker code or change cloud resources. Existing predeploy guard `ops/guard-predeploy-daily.mjs` and its December 1 fixture remain required and unchanged.
 
 ## What runs
 
@@ -14,12 +14,12 @@ Readiness GETs deployed default metadata and actual converted-package JSON. Meta
 
 ## Bounded work and state
 
-- At most **eight sequential submit calls per invocation**, including failed calls and CPU reconversions. This is not the historical manual 1300-song batch.
+- At most **eight submit calls per release-calendar night**, sequential within each invocation, including failed calls and CPU reconversions. A native conditional UpdateItem reserves each slot before submission in the existing meta table (`kv#nightly-default-backfill-budget#<date>`). Repeated, overlapping or interrupted invocations cannot reserve more than eight total; unused/failed reservations are conservatively not refunded. Dry runs never reserve a slot. This is not the historical manual 1300-song batch.
 - At most 128 candidate references inspected, and at most 180 seconds of reconciliation work (further reduced by Lambda's remaining time, reserving 25 seconds for finishing/other nightly work). One provider resolve may finish after the admission deadline; the existing provider caps it at 20 seconds. Enumeration uses the existing paged catalog/playlist/queue adapters, not a new bulk-generation path.
 - Current/NEXT songs go first; remaining scheduled references and distinct public catalog songs follow in stable order. Only available, non-NSFW public BeatSaver references are admitted. Private uploads/YouTube references and tombstones are excluded. Missing provider-availability metadata is not permission to generate.
 - Existing `pipeline.submit(ref, {}, {priority:0,purpose:"backfill"})` is used. Its nightly queue adapter preserves existing queued, leased, done, failed and unknown rows instead of resubmitting terminal jobs. Missing packages behind terminal rows require an operator action, not an automatic retry loop.
 - `kv#nightly-default-backfill` in the existing meta table stores the target identity, cursor, cycle-pending bit, last successful identity, lastCheckedAt and bounded last report. The next night resumes unfinished scanning. A full pass with no missing packages or failures is required before success. Submitting eight jobs is never recorded as fully reconciled. An incompatible worker does not advance target/progress state.
-- The small cap trades immediate whole-catalog repair for legible bounded cost. Large catalogs can take many nights. The per-invocation cap is not a monthly dollar budget or a guarantee against duplicate operator invocations; C4 owns any material cost approval and scheduling policy.
+- The small cap trades immediate whole-catalog repair for legible bounded cost. Large catalogs can take many nights. The per-night cap also applies to duplicate operator invocations, but is not a monthly dollar budget; C4 owns any material cost approval and scheduling policy.
 
 ## Compatible existing EC2 worker
 
@@ -30,6 +30,8 @@ The existing launcher is reused with maxWorkers=1. Backfill counts for this nigh
 - `WORKER_GENERATOR_FINGERPRINT`: worker's actual default generator fingerprint.
 - `WORKER_CONVERTER_FINGERPRINT`: worker's actual converter fingerprint (including profile).
 - `WORKER_MIN_PRIORITY=0`.
+
+The existing API role must retain UpdateItem permission on the existing meta table for the atomic per-night admission counter. No new table or IAM expansion is introduced by this source change.
 
 Missing/mismatched pins or a minimum priority other than zero are reported and prevent new bulk admission. These values document actual compatible runtime pins, not a waiver for publishing canonical source blindly. Current approved service reference is STABLE_VERSION 1.5.3, STABLE_WEIGHTS 9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c, converter web-content-authoring@0.1.0+src.105a65b55f8c, with omitted analysis normalizing to the ae4c legacy fixture.
 

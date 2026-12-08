@@ -1,5 +1,18 @@
 // Nightly default-only reconciliation. No timers, compute or host operations.
 // Identity/key functions come from the SAME service source bundled with Lambda.
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
+
+// One bounded counter in the existing metastore, not a new queue/database.
+// Reserve before submission so a crash or overlapping invocation cannot overspend.
+export async function reserveNightlyAdmission(doc, table, day, cap) {
+  try {
+    await doc.send(new UpdateCommand({ TableName: table, Key: { pk: `kv#nightly-default-backfill-budget#${day}` },
+      UpdateExpression: "SET exp = :exp ADD #n :one", ConditionExpression: "attribute_not_exists(#n) OR #n < :cap",
+      ExpressionAttributeNames: { "#n": "admitted" }, ExpressionAttributeValues: { ":exp": Date.now() + 366 * 86400000, ":one": 1, ":cap": cap } }));
+    return true;
+  } catch (e) { if (e.name === "ConditionalCheckFailedException") return false; throw e; }
+}
+
 export const STATE_KEY = "nightly-default-backfill";
 export const BATCH_CAP = 8;
 const key = r => `${r.provider}:${String(r.mapId).toLowerCase()}`;
@@ -17,12 +30,12 @@ export function preserveTerminalJobs(queue) {
 
 export function createNightlyBackfill({ identity, workerIdentity, keysFor, catalogRows,
   catalog, blobs, queue, pipeline, playlists, settings, kv, eligible, takenDown,
-  getJson, launch, alert, now = Date.now, timeBudgetMs = 180000, inspectCap = 128 }) {
+  getJson, launch, alert, reserveAdmission, now = Date.now, timeBudgetMs = 180000, inspectCap = 128 }) {
   const target = JSON.stringify(identity);
   return async function run({ dryRun = false, budgetMs = timeBudgetMs } = {}) {
     const started = now(), deadline = started + Math.min(timeBudgetMs, Math.max(0, budgetMs));
     const report = { identity, dryRun, checkedAt: new Date(started).toISOString(), deadline: new Date(deadline).toISOString(),
-      queued: 0, submitted: 0, joined: 0, ready: 0, excluded: 0, inspected: 0, pending: 0, failures: [], failureCount: 0, reconciled: false };
+      queued: 0, submitted: 0, nightlyBudgetExhausted: false, joined: 0, ready: 0, excluded: 0, inspected: 0, pending: 0, failures: [], failureCount: 0, reconciled: false };
     const fail = (message) => { report.failureCount++; if (report.failures.length < 16) report.failures.push(message); };
     const within = () => now() < deadline;
     const cfg = await settings.all();
@@ -104,6 +117,9 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
       }
       if (!compatible || dryRun) return;
       try {
+        // Atomic existing-metastore counter is charged BEFORE submit. Retries,
+        // overlapping invocations and interrupted runs cannot exceed eight/night.
+        if (!await reserveAdmission(day, BATCH_CAP)) { report.nightlyBudgetExhausted = true; return; }
         report.submitted++;
         const out = await pipeline.submit(ref, {}, { priority: 0, purpose: "backfill" });
         if (out.state === "done" && out.record) {
@@ -116,18 +132,19 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
       } catch (e) { fail(`${key(ref)}: ${e.code ?? "submit"}: ${e.message}`); }
     }
     for (const ref of dailyRefs) {
-      if (!within() || report.inspected >= inspectCap || report.submitted >= BATCH_CAP) break;
+      if (!within() || report.inspected >= inspectCap || report.submitted >= BATCH_CAP || report.nightlyBudgetExhausted) break;
       await inspect(ref);
     }
-    if (sweep) while (position < general.length && within() && report.inspected < inspectCap && report.submitted < BATCH_CAP) {
-      await inspect(general[position++]);
+    if (sweep) while (position < general.length && within() && report.inspected < inspectCap && report.submitted < BATCH_CAP && !report.nightlyBudgetExhausted) {
+      await inspect(general[position]);
+      if (!report.nightlyBudgetExhausted) position++;
     }
     const dailyComplete = report.inspected >= dailyRefs.length;
     const end = (!sweep || position >= general.length) && dailyComplete;
     report.remainingCatalog = Math.max(0, general.length - position);
     report.catalogTotal = general.length;
     report.cursor = end ? 0 : position;
-    report.bounded = !end;
+    report.bounded = !end || report.nightlyBudgetExhausted;
     // Launch also retries a previous night's queued work; dry mode never launches.
     if (!dryRun && compatible && (report.queued || jobs.some(j => j.state === "queued"))) {
       report.worker = launch ? await launch() : { error: "no existing EC2 launcher configured" };
