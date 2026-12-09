@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
-import { aws, roots, pins } from "./paired-014-roots.mjs";
+import { aws, roots, pins, selectedDependencyPath } from "./paired-014-roots.mjs";
 
 const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const service = roots["aerobeat-bsgen-service"];
@@ -13,8 +13,7 @@ for (const [root, required] of [[service, [pins.service014, pins.serviceRecordin
   for (const pin of required) git(root, "merge-base", "--is-ancestor", pin, "HEAD");
   assert.equal(git(root, "status", "--porcelain", "--untracked-files=no"), "", `tracked source is dirty: ${root}`);
 }
-for (const [name, pin] of [["cognito", pins.cognito], ["stripe", pins.stripe]]) {
-  const root = roots[`aerobeat-vendor-${name}`];
+for (const [root, pin] of [[roots["aerobeat-vendor-cognito"], pins.cognito], [roots["aerobeat-vendor-stripe"], pins.stripe], [roots["@aerobeat/web-content-authoring"], pins.selectedAuthoring], [roots["@aerobeat/web-contracts"], pins.selectedContracts]]) {
   assert.equal(git(root, "rev-parse", "HEAD"), pin);
   assert.equal(git(root, "status", "--porcelain", "--untracked-files=no"), "");
 }
@@ -25,6 +24,7 @@ await mkdir(out, { recursive: true });
 const result = await build({ absWorkingDir: aws, entryPoints: ["src/lambda.js"], bundle: true, platform: "node", target: "node22", format: "esm", outfile: join(out, "index.mjs"),
   banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" }, metafile: true,
   plugins: [{ name: "frozen-paired-siblings", setup(b) {
+    b.onResolve({ filter: /^@aerobeat\/(?:web-content-authoring|web-contracts)(?:\/|$)/ }, args => ({ path: selectedDependencyPath(args.path) }));
     b.onResolve({ filter: /aerobeat-(bsgen-service|vendor-cognito|vendor-stripe)\// }, args => {
       for (const [name, root] of Object.entries(roots)) {
         const marker = `/${name}/`;
