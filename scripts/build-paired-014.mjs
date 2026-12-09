@@ -13,7 +13,7 @@ for (const [root, required] of [[service, [pins.service014, pins.serviceRecordin
   for (const pin of required) git(root, "merge-base", "--is-ancestor", pin, "HEAD");
   assert.equal(git(root, "status", "--porcelain", "--untracked-files=no"), "", `tracked source is dirty: ${root}`);
 }
-for (const [root, pin] of [[roots["aerobeat-vendor-cognito"], pins.cognito], [roots["aerobeat-vendor-stripe"], pins.stripe], [roots["@aerobeat/web-content-authoring"], pins.selectedAuthoring], [roots["@aerobeat/web-contracts"], pins.selectedContracts]]) {
+for (const [root, pin] of [[roots["aerobeat-vendor-cognito"], pins.cognito], [roots["aerobeat-vendor-stripe"], pins.stripe], [roots["@aerobeat/web-content-authoring"], pins.selectedAuthoring], [roots["@aerobeat/web-contracts"], pins.selectedContracts], [roots["@aerobeat/web-content"], pins.selectedContent]]) {
   assert.equal(git(root, "rev-parse", "HEAD"), pin);
   assert.equal(git(root, "status", "--porcelain", "--untracked-files=no"), "");
 }

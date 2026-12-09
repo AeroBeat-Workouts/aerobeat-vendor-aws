@@ -9,6 +9,7 @@ export const roots = {
   "aerobeat-vendor-stripe": fileURLToPath(new URL("../../.paired-014-recordings-stripe/", import.meta.url)),
   "@aerobeat/web-content-authoring": fileURLToPath(new URL("../../.paired-014-selected-authoring/", import.meta.url)),
   "@aerobeat/web-contracts": fileURLToPath(new URL("../../.paired-014-selected-contracts/", import.meta.url)),
+  "@aerobeat/web-content": fileURLToPath(new URL("../../.paired-014-selected-content/", import.meta.url)),
 };
 
 // Resolve only each pinned package's declared public exports, for both Node tests
@@ -33,4 +34,5 @@ export const pins = {
   stripe: "64852a91823abf8bab8cea220f6001a80730008d",
   selectedAuthoring: "91bedbcbaef8831bae520a89bdf03d5ddd7cdc92",
   selectedContracts: "5b6e536edc0a3502beeb77d0b5f6bcab66aa8f1f",
+  selectedContent: "e4f42d7e99dd3c993f90b0741b34755c4833cca3",
 };
