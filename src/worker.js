@@ -31,7 +31,11 @@ const stores = await createAwsStores({
   tables: { catalog: `${prefix}catalog`, queue: `${prefix}queue`, takedowns: `${prefix}takedowns` },
   ensure: false,
 });
-const compute = createLocalComputeRunner({ bsgenRoot: String(env.BSGEN_ROOT), python: String(env.PYTHON), device: "cuda" });
+const analyzerPath = new URL("../../aerobeat-musical-analysis/musical_analysis.py", import.meta.url).pathname;
+// Fail before weights or queue claims if the separately shipped pure analyzer or
+// its decoder dependencies are missing. Never import the bsgen/model runtime here.
+await run(String(env.PYTHON), ["-c", "import runpy,sys,numpy,soundfile; assert callable(runpy.run_path(sys.argv[1])['analyze_audio'])", analyzerPath]);
+const compute = createLocalComputeRunner({ bsgenRoot: String(env.BSGEN_ROOT), python: String(env.PYTHON), device: "cuda", analyzerPath });
 const weights = await compute.weightsHash();
 if (env.STABLE_WEIGHTS && weights !== env.STABLE_WEIGHTS) {
   // Refuse rather than store charts under the wrong cache identity.
