@@ -192,6 +192,32 @@ AWS-emulator cases. The actual bundle contains 41 pinned service inputs, includi
 built Lambda OPTIONS preflight (204), and `bash -n ops/deploy.sh` passed. These are
 source/local-build checks only, not an authenticated ghost flow or deployment.
 
+## Paired Lambda audio codecs (source/local)
+
+`scripts/build-paired-014.mjs` includes static Linux arm64 `bin/ffmpeg` and
+`bin/ffprobe`, mode 0755, and GPL notices under `licenses/` in the normal ZIP.
+Its module banner prepends the ZIP-relative `bin/` directory to this process's
+PATH only; no Lambda environment, architecture or layer change is needed.
+Read-only AWS configuration confirmed `aerobeat-api` is arm64 / Node 22 with no
+layers on 2026-12-10. Existing sibling pins and clean-source guards are unchanged.
+
+Install with `npm ci --force --ignore-scripts --no-audit --no-fund` when building
+this arm64 artifact on an x86 host (`--force` permits the pinned ARM npm packages).
+Run `node scripts/build-paired-014.mjs` once both paired owners' tracked source
+is committed. The ZIP is checked below 50,000,000 compressed and 250,000,000
+extracted bytes. The API bundle shares the remaining compressed-size budget.
+
+`node scripts/smoke-audio-codecs.mjs` extracts the real packaged executables,
+checks modes and module-relative PATH, runs both `-version`, and encodes/probes/
+decodes a tiny Vorbis Ogg using the service's `adelay=150:all=1` filter.
+On x86, set `AUDIO_CODEC_RUNNER` to an absolute `qemu-aarch64-static` path;
+no system emulator registration or container is required. This is local binary
+proof, not deployed Lambda acceptance. FFmpeg 7.0.2 comes from pinned npm package
+`@defrex/ffmpeg-linux-arm64@6.1.1`; FFprobe 4.3.1 comes from
+`@ffprobe-installer/linux-arm64@4.3.2`. The older FFmpeg installer binary was
+rejected because it lacks the existing service's delay-filter option. See
+`licenses/audio-codecs.txt` for attribution and redistribution obligations.
+
 ## Tests
 
 `npm test` runs the seam contract against both the service's local stores and these

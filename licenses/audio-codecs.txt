@@ -1,0 +1,21 @@
+Audio codec executables (separate programs; not covered by AeroBeat's MIT license)
+
+bin/ffmpeg: @defrex/ffmpeg-linux-arm64 6.1.1 (ffmpeg-static release b6.1.1)
+FFmpeg 7.0.2-static, Copyright (c) 2000-2024 the FFmpeg developers.
+Package source: https://github.com/defrex/flint/tree/main/vendor/ffmpeg
+Binary release: https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1
+
+bin/ffprobe: @ffprobe-installer/linux-arm64 4.3.2
+FFprobe 4.3.1-static, Copyright (c) 2007-2020 the FFmpeg developers.
+Package source: https://github.com/SavageCore/node-ffprobe-installer
+
+Both static Linux aarch64 builds originate from https://johnvansickle.com/ffmpeg/
+and enable GPL and version3. They are GPL version 3 or later, WITHOUT ANY
+WARRANTY; see GPL-3.0.txt. The upstream builder provides corresponding source
+archives and dependency/build information at https://johnvansickle.com/ffmpeg/ .
+FFmpeg source history: https://git.ffmpeg.org/ffmpeg.git (tags n7.0.2 and n4.3.1).
+
+Retain these notices with the binaries. Before redistributing this artifact outside
+our hosted service, provide the exact corresponding source for both static builds
+(including linked libraries and build scripts), as required by GPL section 6;
+a generic upstream link alone is not a substitute for that obligation.

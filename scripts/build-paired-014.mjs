@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { aws, roots, pins, selectedDependencyPath } from "./paired-014-roots.mjs";
+import { packageAudioCodecs, codecPathBanner, codecZipEntries } from "./package-audio-codecs.mjs";
 
 const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const service = roots["aerobeat-bsgen-service"];
@@ -22,7 +23,7 @@ const out = join(aws, "dist/paired-014-recordings");
 const zipPath = join(aws, "dist/paired-014-recordings.zip");
 await mkdir(out, { recursive: true });
 const result = await build({ absWorkingDir: aws, entryPoints: ["src/lambda.js"], bundle: true, platform: "node", target: "node22", format: "esm", outfile: join(out, "index.mjs"),
-  banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" }, metafile: true,
+  banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" + codecPathBanner }, metafile: true,
   plugins: [{ name: "frozen-paired-siblings", setup(b) {
     b.onResolve({ filter: /^@aerobeat\/(?:web-content-authoring|web-contracts)(?:\/|$)/ }, args => ({ path: selectedDependencyPath(args.path) }));
     b.onResolve({ filter: /aerobeat-(bsgen-service|vendor-cognito|vendor-stripe)\// }, args => {
@@ -50,8 +51,15 @@ for (const name of Object.keys(smokeEnv)) if (name.startsWith("RECORDINGS_") || 
 Object.assign(smokeEnv, { BUCKET: "synthetic-paired-build", TABLE_PREFIX: "synthetic-paired-build-", AWS_REGION: "us-east-1", AWS_EC2_METADATA_DISABLED: "true", ADMIN_TOKEN: "synthetic-paired-build-admin" });
 console.log(execFileSync(process.execPath, [join(aws, "scripts/smoke-paired-014.mjs"), join(out, "index.mjs")], { env: smokeEnv, encoding: "utf8" }).trim());
 execFileSync("node", ["--check", join(out, "index.mjs")]);
-execFileSync("zip", ["-q", "-j", zipPath, join(out, "index.mjs")]);
+await packageAudioCodecs(out);
+// Keep paths and Unix executable modes. -FS removes stale members on rebuild.
+const zipEntries = ["index.mjs", ...codecZipEntries];
+execFileSync("zip", ["-q", "-9", "-FS", zipPath, ...zipEntries], { cwd: out });
+const extractedBytes = (await Promise.all(zipEntries.map(async name => (await readFile(join(out, name))).length))).reduce((a, b) => a + b, 0);
 const bytes = await readFile(zipPath);
-const artifact = { path: zipPath, bytes: bytes.length, sha256Hex: sha(bytes), sha256Base64: createHash("sha256").update(bytes).digest("base64"), inputs: inputs.length, sourceTuple, smoke: { options: 204, unauthenticatedRoutes: 5, unconfiguredBatch: "not-handled" } };
+assert.ok(bytes.length < 50_000_000, `direct Lambda ZIP too large: ${bytes.length}`);
+assert.ok(extractedBytes < 250_000_000, `extracted Lambda ZIP too large: ${extractedBytes}`);
+console.log(JSON.stringify({ architecture: "arm64", extractedBytes, codecZipEntries }));
+const artifact = { path: zipPath, architecture: "arm64", extractedBytes, bytes: bytes.length, sha256Hex: sha(bytes), sha256Base64: createHash("sha256").update(bytes).digest("base64"), inputs: inputs.length, sourceTuple, smoke: { options: 204, unauthenticatedRoutes: 5, unconfiguredBatch: "not-handled" } };
 await writeFile(join(out, "artifact.json"), JSON.stringify(artifact, null, 2) + "\n");
 console.log(JSON.stringify(artifact, null, 2));
