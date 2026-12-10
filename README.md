@@ -204,8 +204,10 @@ layers on 2026-12-10. Existing sibling pins and clean-source guards are unchange
 Install with `npm ci --force --ignore-scripts --no-audit --no-fund` when building
 this arm64 artifact on an x86 host (`--force` permits the pinned ARM npm packages).
 Run `node scripts/build-paired-014.mjs` once both paired owners' tracked source
-is committed. The ZIP is checked below 50,000,000 compressed and 250,000,000
-extracted bytes. The API bundle shares the remaining compressed-size budget.
+is committed. The ZIP is checked against Lambda's 50 MiB (52,428,800 bytes)
+direct-upload and 250 MiB (262,144,000 bytes) extracted limits. See the AWS
+[Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html).
+The API bundle shares the remaining compressed-size budget.
 
 `node scripts/smoke-audio-codecs.mjs` extracts the real packaged executables,
 checks modes and module-relative PATH, runs both `-version`, and encodes/probes/

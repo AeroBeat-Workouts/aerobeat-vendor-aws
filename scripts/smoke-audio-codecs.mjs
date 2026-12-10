@@ -38,7 +38,7 @@ try {
   assert.ok(samples.some(x => Math.abs(x) > 0.05), "decoded signal missing");
   const extractedBytes = (await Promise.all(entries.map(async name => (await stat(join(extracted, name))).size))).reduce((a, b) => a + b, 0);
   const zipBytes = (await stat(zip)).size;
-  assert.ok(zipBytes < 50_000_000 && extractedBytes < 250_000_000);
+  assert.ok(zipBytes <= 52_428_800 && extractedBytes <= 262_144_000);
   const elf = await readFile(join(extracted, "bin/ffmpeg"));
   assert.equal(elf.readUInt16LE(18), 183, "expected AArch64 ELF");
   console.log(JSON.stringify({ versions, architecture: "arm64", executableMode: "0755", zipBytes, extractedBytes, oggBytes: (await stat(ogg)).size, decodedSamples: samples.length, onsetSeconds, pathFromModule: true }, null, 2));

@@ -57,8 +57,9 @@ const zipEntries = ["index.mjs", ...codecZipEntries];
 execFileSync("zip", ["-q", "-9", "-FS", zipPath, ...zipEntries], { cwd: out });
 const extractedBytes = (await Promise.all(zipEntries.map(async name => (await readFile(join(out, name))).length))).reduce((a, b) => a + b, 0);
 const bytes = await readFile(zipPath);
-assert.ok(bytes.length < 50_000_000, `direct Lambda ZIP too large: ${bytes.length}`);
-assert.ok(extractedBytes < 250_000_000, `extracted Lambda ZIP too large: ${extractedBytes}`);
+// Lambda quotas use binary MB: 50 MiB direct upload, 250 MiB extracted.
+assert.ok(bytes.length <= 52_428_800, `direct Lambda ZIP too large: ${bytes.length}`);
+assert.ok(extractedBytes <= 262_144_000, `extracted Lambda ZIP too large: ${extractedBytes}`);
 console.log(JSON.stringify({ architecture: "arm64", extractedBytes, codecZipEntries }));
 const artifact = { path: zipPath, architecture: "arm64", extractedBytes, bytes: bytes.length, sha256Hex: sha(bytes), sha256Base64: createHash("sha256").update(bytes).digest("base64"), inputs: inputs.length, sourceTuple, smoke: { options: 204, unauthenticatedRoutes: 5, unconfiguredBatch: "not-handled" } };
 await writeFile(join(out, "artifact.json"), JSON.stringify(artifact, null, 2) + "\n");
