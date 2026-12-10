@@ -123,8 +123,8 @@ async function init() {
     // the declared one; the API caps the declared size, so the cap is enforced.
     /** @param {string} key @param {number} bytes */
     presignPut: (key, bytes) => getSignedUrl(s3c, new PutObjectCommand({ Bucket: String(env.BUCKET), Key: key, ContentType: "application/octet-stream", ContentLength: bytes }), { expiresIn: 3600, signableHeaders: new Set(["content-length", "content-type"]) }),
-    /** @param {string} key */
-    presignGet: (key) => getSignedUrl(s3c, new GetObjectCommand({ Bucket: String(env.BUCKET), Key: key }), { expiresIn: 3600 }),
+    /** @param {string} key @param {{expiresIn?: number, responseContentType?: string}} [options] */
+    presignGet: (key, { expiresIn = 3600, responseContentType } = {}) => getSignedUrl(s3c, new GetObjectCommand({ Bucket: String(env.BUCKET), Key: key, ...(responseContentType ? { ResponseContentType: responseContentType } : {}) }), { expiresIn }),
   };
   // Under-13 at the age step: delete the Cognito user(s) and the athlete record; keep nothing.
   /** @param {string} athleteId */

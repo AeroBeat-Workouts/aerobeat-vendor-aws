@@ -201,6 +201,13 @@ PATH only; no Lambda environment, architecture or layer change is needed.
 Read-only AWS configuration confirmed `aerobeat-api` is arm64 / Node 22 with no
 layers on 2026-12-10. Existing sibling pins and clean-source guards are unchanged.
 
+Final BeatSaver `/audio` uses the existing signed-file download after normal
+admission checks. Real b769 renders to5,694,698 bytes, which would exceed Lambda's
+6 MiB response limit after base64 encoding. The redirect instead downloads final
+Ogg directly from the same private bucket. Its URL expires within five minutes
+and never exceeds the rendition's remaining24h lease. Existing private-file
+callers keep their default one-hour URL. No bucket, role or public-access change.
+
 Install with `npm ci --force --ignore-scripts --no-audit --no-fund` when building
 this arm64 artifact on an x86 host (`--force` permits the pinned ARM npm packages).
 Run `node scripts/build-paired-014.mjs` once both paired owners' tracked source
