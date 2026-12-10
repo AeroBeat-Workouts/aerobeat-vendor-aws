@@ -192,7 +192,7 @@ AWS-emulator cases. The actual bundle contains 41 pinned service inputs, includi
 built Lambda OPTIONS preflight (204), and `bash -n ops/deploy.sh` passed. These are
 source/local-build checks only, not an authenticated ghost flow or deployment.
 
-## Paired Lambda audio codecs (source/local)
+## Paired Lambda audio codecs (installed 2026-12-10)
 
 `scripts/build-paired-014.mjs` includes static Linux arm64 `bin/ffmpeg` and
 `bin/ffprobe`, mode 0755, and GPL notices under `licenses/` in the normal ZIP.
@@ -202,11 +202,22 @@ Read-only AWS configuration confirmed `aerobeat-api` is arm64 / Node 22 with no
 layers on 2026-12-10. Existing sibling pins and clean-source guards are unchanged.
 
 Final BeatSaver `/audio` uses the existing signed-file download after normal
-admission checks. Real b769 renders to5,694,698 bytes, which would exceed Lambda's
-6 MiB response limit after base64 encoding. The redirect instead downloads final
-Ogg directly from the same private bucket. Its URL expires within five minutes
-and never exceeds the rendition's remaining24h lease. Existing private-file
-callers keep their default one-hour URL. No bucket, role or public-access change.
+admission checks. Installed b769 renders to5,694,704 bytes, which exceeds Lambda's
+6 MiB response limit after base64 encoding. Browsers request `/audio?as=url`, then
+fetch the JSON's `url` separately without a bearer token. This preserves their
+allowed site Origin; following the cross-origin302 would turn it into `null` and
+fail the existing bucket CORS. Plain `/audio` still redirects for normal HTTP
+clients. URLs expire within five minutes and never exceed the rendition's
+remaining24h lease. Existing private-file callers keep their default one-hour URL.
+No bucket, CORS, role or public-access change.
+
+The 2026-12-10 code-only deployed artifact is50,134,478 bytes,104,691,360 extracted,
+from service5eba6da/AWSf3fa935. Its code SHA is
+`khW+fuWeolWExNmcrUhlZuQgjXjiqsckv6YkskIlL18=`. Actual installed b769 digest,
+150ms decoded lead, selected native bindings and public-browser download passed.
+Nightly dry readiness inspected128 with no failures or submissions. Worker, launch
+template64 and protected Lambda configuration remained unchanged. The service's
+active audio plan and Backend2 native acceptance rows own the detailed evidence.
 
 Install with `npm ci --force --ignore-scripts --no-audit --no-fund` when building
 this arm64 artifact on an x86 host (`--force` permits the pinned ARM npm packages).
