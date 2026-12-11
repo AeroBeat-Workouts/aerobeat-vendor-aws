@@ -1,6 +1,33 @@
 # aerobeat-vendor-aws
 
-## Phase2B BeatSaver source delivery (local candidate, not deployed)
+## BeatSaver source delivery (installed December11)
+
+C4 assigned the pre-authorized backend deployment at06:10ET. The source backend
+was installed at06:28:29ET: approved service0410278/AWS707531d product bytes,
+service doc-only checkpoint873209f, clean-source Node22 build7/7.
+Lambda ZIP41a8089cdd00e665846dcef8a3f5be9150f476741ae20f69c0fa39efe9c6c199
+is Active/Successful, revision0163e2f3-bc32-4a9f-8366-72e147fe70a7.
+Worker source3ced4533f3a3a27058c25662801e57b1dc4170d6f9249d70b1d1ba4393952268
+was published first and its full bytes read back. Existing generator/analyzer and
+frozen converter stayed unchanged. The existing AMI intake subprocess script is
+included explicitly. All live configuration/environment/IAM/template64 stayed
+unchanged. Zero old workers or queued/leased jobs existed at publication and after;
+no termination or model run was needed.
+
+Actual live ordinary b769/5E and paid selected6b55 source packets pass original
+raw edits/analysis, real provider proof, genuine new delivery SHA, unchanged raw
+and accepted native/chart identities,15 native validations and stable repeat.
+Both audio forms422/no URL; guest selected403, malformed400 and private401 pass.
+Both5E spellings and its original completed request return the same ready tuple.
+467 received installed-ready for separately assigned paired playback/cold E2E;
+that execution is not this backend proof. No stored media was deleted.
+
+Exact current results/rollback are in the matching service plan
+`.plans/2026-12-11-source-audio-backend-rollout.md`; local evidence is
+`.tmp/phase2b-rollout-0610/`. The historical Spark wrapper remains held until its
+separate selected-source/analyzer/window integration; do not run it as-is.
+
+## Phase2B local candidate (historical checkpoint before deployment)
 
 C4 authorized local backend source-audio code/unit/adapter/build on December11
 00:23ET. Matching service runtime48e468e recovers original raw manifests and serves
