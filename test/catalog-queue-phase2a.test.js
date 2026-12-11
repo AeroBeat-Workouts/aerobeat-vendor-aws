@@ -84,6 +84,28 @@ test("source digest race/deletion returns null; provider failure propagates", as
 });
 
 suite("Phase2A fenced queue promotion");
+for (const state of ["done", "failed"]) {
+  test(`restarting ${state} uses requested priority0 instead of an earlier athlete's priority1`, async () => {
+    const original = job({ state, priority: 1, lastError: "old failure" });
+    let update;
+    const queue = makeQueue(async command => {
+      if (command.constructor.name === "QueryCommand") return { Items: [original] };
+      if (command.constructor.name === "GetCommand") return { Item: original };
+      assert.equal(command.constructor.name, "UpdateCommand");
+      update = command.input;
+      return { Attributes: { ...original, state: update.ExpressionAttributeValues[":q"],
+        priority: update.ExpressionAttributeValues[":p"], payload: update.ExpressionAttributeValues[":pl"],
+        leaseId: update.ExpressionAttributeValues[":n"], leaseExpiresAt: update.ExpressionAttributeValues[":z"] } };
+    });
+    const backfill = { ...spec(0), payload: { purpose: "backfill", recipe: { seed: 99 } } };
+    const out = await queue.enqueue(backfill);
+    assert.equal(out.priority, 0, "restarted Spark work must remain below the EC2 floor1");
+    assert.equal(out.state, "queued"); assert.deepEqual(out.payload, backfill.payload);
+    assert.equal(out.leaseId, null); assert.equal(out.leaseExpiresAt, 0);
+    assert.equal(update.ConditionExpression, "#s IN (:done, :failed)");
+    assert.equal(update.ExpressionAttributeValues[":p"], backfill.priority);
+  });
+}
 function enqueueHarness(initial, update) {
   let current = structuredClone(initial); const commands = [];
   const queue = makeQueue(async c => {

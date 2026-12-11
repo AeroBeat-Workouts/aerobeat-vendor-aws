@@ -7,8 +7,8 @@ Owner: Backend2 session-e5a42381-4b4d-4ec5-acb8-1ba73ec55cdb. Coordinator: pico/
 Read the actual natural nightly report and cached availability, then compare with fresh public provider and installed package reads. Do not treat HTTP200 as playback.467 owns one genuine rc1 Daily playback/video on its existing Spark-A browser slot. No new intake/model/GPU jobs, no nightly non-dry invocation, no playlist replacement or takedown weakening. Preserve the new prebake Lead's live source/ops edits.
 
 ## Milestones
-1. IN PROGRESS — reproduce false-unavailable vs actual-unavailable using the natural report, activity cache and current provider data. Parent owns Dynamo/report and source diagnosis; bounded child owns independent read-only provider observations.
-2. PENDING — fix only the demonstrated cause, add a focused regression and run affected existing checks/actual build if product changes. Make an actual rollback before any approved normal code-only deployment; preserve configuration, worker/template and gates.
+1. COMPLETE — actual natural report, missing cached fields and historical CloudWatch timing explain exactly the last5 rejected songs; all8 currently public/available in actual source/provider probes. Read-only provider child dabbcaa8 independently confirmed it, without full archive/audio download.
+2. IN PROGRESS — smallest source fix performs existing readiness checks in batches of4, same60seconds/all guards. Focused35/35 including actual-helper elapsed-time regression passes; full actual paired AWS suite passes. Actual clean build awaits prebake owner's sole tracked ops/start-worker.sh edit settlement; do not touch its work. Next actual rollback/code-only deployment preserves config/worker/template. Terminal-priority follow-up m1vj8 is separately approved and can share this one narrow deployment.
 3. IN PROGRESS —467 owns CURRENT published rc1 Daily actual playback and short video, GET-only; parent supplies exact calendar owner and ready package/source paths. If a song fails, report it plainly to C4 with reason, not a metadata-only playability claim.
 4. PENDING — one fresh review, native relevant results, concise docs, Bead/Git push, reusable memory and C4 handoff. No visual product change or mockup; backend screenshot N/A. Playback owner supplies actual capture.
 
@@ -25,4 +25,3 @@ Debugging record: Problem=nightly falsely labels ready public Daily songs unavai
 
 ## Approved next slice
 At09:22ET C4 additionally assigned the small queue terminal-priority fix AFTER the Daily check: revive done/failed with requested spec.priority, retain Math.max only for live queued promotion. File a separate Bead, focused adapter regression, normal guarded code-only deployment/actual rollback and fresh review. Prebake Lead owns no edits to this adapter; its risky prior-priority1 terminal revival must be avoided until fixed. Do not conflate this with closed1x5rp.
-

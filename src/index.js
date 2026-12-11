@@ -312,7 +312,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
           UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl",
           ConditionExpression: "#s IN (:done, :failed)",
           ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": Math.max(existing.priority, spec.priority), ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed" },
+          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": spec.priority, ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed" },
           ReturnValues: "ALL_NEW",
         })).catch(async (e) => { if (conditionFailed(e)) return { Attributes: await get(existing.id) }; throw e; });
         return /** @type {any} */ (out.Attributes);

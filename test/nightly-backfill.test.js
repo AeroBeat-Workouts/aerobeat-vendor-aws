@@ -315,6 +315,46 @@ test('eight ready legacy current/NEXT songs pass actual-helper nightly dry with 
   });
 });
 
+test('slow ready tomorrow/current GET pairs preserve all eight uncached provider checks within the 60-second readiness budget', async () => {
+  await withProvider({}, async calls => {
+    const started = Date.parse('2026-12-08T07:30:00Z');
+    let clock = started, reads = 0, inFlight = 0, maxInFlight = 0;
+    const f = fixture({ count: 8, ready: true, clock: () => clock });
+    const activity = { getSongInfo: async () => { reads++; return null; }, putSongInfo: async () => assert.fail('cache write') };
+    f.deps.eligible = createNightlySongEligibility({ activity, now: f.deps.now });
+    f.deps.playlists.store.get = async id => ({ id, status: 'scheduled', date: id.slice(7),
+      songs: f.rows.slice(id === 'custom-2026-12-09' ? 0 : 4, id === 'custom-2026-12-09' ? 4 : 8).map(({ provider, mapId }) => ({ provider, mapId })) });
+    f.deps.getJson = async path => {
+      f.gets.push(path);
+      const requestStarted = clock, isPackage = path.endsWith('/package');
+      maxInFlight = Math.max(maxInFlight, ++inFlight);
+      try {
+        // Concurrent requests share wall time, not a sum of per-request durations.
+        await new Promise(resolve => setImmediate(resolve));
+        clock = Math.max(clock, requestStarted + (isPackage ? 500 : 17500));
+        if (isPackage) return { schema: 'aerobeat/generated-converted-charts', version: 1, packages: [{ package: {} }] };
+        const r = ref(path.split('/').at(-1));
+        return { cache: 'hit', ...r, chartKey: r.mapId.padEnd(64, 'c'), packageSha256: 'd'.repeat(64) };
+      } finally { inFlight--; }
+    };
+    f.deps.reserveAdmission = async () => assert.fail('reservation write');
+    const notify = { deliver: async () => assert.fail('delivery'), opsNightly: async () => assert.fail('notification') };
+    const result = await runNightly({ reconcile: createNightlyBackfill(f.deps), notify,
+      accountRemoval: { resume: async () => assert.fail('account removal write') },
+      referrals: { run: async () => assert.fail('referral write') }, dmca: { run: async () => assert.fail('DMCA write') } }, { dryRun: true, budgetMs: 60000 });
+    assert.equal(result.backfill.failureCount, 0, JSON.stringify(result.backfill.failures));
+    assert.equal(result.backfill.excluded, 0); assert.equal(result.backfill.ready, 8);
+    assert.equal(result.backfill.reconciled, true); assert.equal(result.backfill.bounded, false);
+    assert.equal(result.backfill.pending + result.backfill.submitted + result.backfill.queued + result.backfill.joined, 0);
+    assert.equal(reads, 8, 'all eight null activity entries receive the actual eligibility helper');
+    assert.equal(calls.length, 16, 'metadata and archive provider probes for every distinct song');
+    assert.equal(f.gets.length, 16, 'default metadata and package read for every calendar song');
+    assert.equal(maxInFlight, 4, 'readiness overlaps exactly four GETs, never an unbounded batch');
+    assert.equal(inFlight, 0); assert(clock - started <= 60000, 'all eight finish before the readiness deadline');
+    assert.equal(f.calls.length + f.writes.length + f.alerts.length + f.launched, 0);
+  });
+});
+
 test('tombstone/private gates stop before actual nightly helper/provider and budget bounds slow unknown probes', async () => {
   await withProvider({}, async calls => {
     const f = fixture({ count: 2, ready: true, blocked: ['000', '001'] });
