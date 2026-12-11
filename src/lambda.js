@@ -16,7 +16,7 @@ import { gzipSync } from "node:zlib";
 import { fetchSongInfo } from "./song-info.js";
 import { createNightlySongEligibility } from "./nightly-song-eligibility.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
-import { createWorkerLauncher } from "./launcher.js";
+import { createWorkerLauncher, countEc2EligibleQueued } from "./launcher.js";
 import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, createNightlyAlert, runNightly } from "./nightly-backfill.js";
 import { normalizeRecipe, generatorFingerprint, converterFingerprint, bsIntermediateKey, chartKey } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
@@ -109,7 +109,7 @@ async function init() {
     launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
     minQueued: Number(env.WORKER_MIN_QUEUED ?? 1),
     // Backfill (priority 0) never starts a paid GPU; only athletes' requests count.
-    countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued" && (i.priority ?? 0) >= 1).length,
+    countQueued: async () => countEc2EligibleQueued(await stores.queue.list()),
   }) : null;
   const meta = /** @type {any} */ (stores);
   // Provider song metadata (including selected Standard Expert/Hard NPS) is
@@ -210,7 +210,7 @@ async function init() {
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
     stableVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, converterVersion: env.CONVERTER_VERSION };
   const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
-    countQueued: async () => (await stores.queue.list()).filter(i => i.state === "queued").length }) : null;
+    countQueued: async () => countEc2EligibleQueued(await stores.queue.list()) }) : null;
   const alert = createNightlyAlert({ notify });
   let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,

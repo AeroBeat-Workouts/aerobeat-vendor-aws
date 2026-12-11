@@ -1,5 +1,60 @@
 # aerobeat-vendor-aws
 
+## Phase2A catalog and worker isolation (local source only)
+
+C4 approved this bounded source/unit-adapter slice on December10 at22:15ET.
+It does not authorize deployment, a live catalog backfill, Spark/model work,
+source-audio migration or deletion. Use it with the matching service identity,
+`processNext` filter forwarding and local queue changes; do not ship the AWS side alone.
+
+- Catalog writes canonicalize only the `mapRef` index attribute (valid BeatSaver
+  hexadecimal IDs lowercase). Stored `mapId`, chart/intermediate keys and bytes stay
+  unchanged. Both existing catalog index reads drain all pages. `listByMap` queries
+  the exact supplied index spelling so the service can probe original/upper/lower
+  transition aliases; tombstone keys are unchanged. Historical mixed-case
+  rows need the separately authorized metadata backfill before canonical index
+  coverage can be claimed; source tests do not establish live GSI readiness.
+- `catalog.associateSourceVersion(chartKey, {inputDigest, sourceVersionHash,
+  sourceDownloadUrl, sourceVersionVerifiedAt})` updates only the three source-version
+  association fields if the record still exists with the same archive digest.
+  It returns the updated record or null on a conditional conflict, never recreates
+  deleted records, and propagates other store errors. Published version hashes are
+  not archive SHA256 digests. Caller owns actual verification and freshness policy.
+- `ops/backfill-canonical-mapref.mjs` exports `backfillCanonicalMapRef` with an
+  injected document client. Importing/executing the module alone makes no SDK call.
+  Defaults are `dryRun:true`, `maxPages:1`, `pageSize:100`, `cursor:null`; callers
+  receive counts and `nextCursor`. A separately authorized operator must persist
+  the returned cursor only after a successful call. Updates conditionally SET only
+  `mapRef` against the scanned identity/digest/index snapshot. Replaying a failed
+  page is safe; conflicts require a later fresh scan. No global snapshot or artifact
+  migration is provided. This function has NOT been run against AWS.
+- `queue.claim` applies optional `provider`, `purpose` (`payload.purpose`),
+  `minPriority` and `maxPriority` in both scans and atomic lease conditions.
+  Higher-priority joins promote only queued, unleased work, preserving its original
+  payload/digest. A racing claim or promotion returns the winning row; valid leased
+  work keeps its fence and is joined without mutation.
+- `WORKER_POOL=spark` claims only BeatSaver/backfill at priority0. Default/explicit
+  `ec2` has a minimum priority1 even if old configuration supplies `MIN_PRIORITY=0`.
+  Both normal and nightly EC2 launcher counts exclude priority0; unattended
+  background work cannot start EC2. Unrelated nightly maintenance is unchanged.
+  The old Spark wrapper now selects its pool explicitly, but its other historical
+  setup/window limitations remain: do not run it as part of this local slice.
+  Older runbook instructions relying on EC2 `MIN_PRIORITY=0` do not describe this
+  candidate's behavior; a separately approved Spark execution plan must replace them.
+
+Offline checks (fake SDK transports only; dependencies already present):
+
+```sh
+export NODE_OPTIONS=--import="$PWD/scripts/paired-014-loader.mjs"
+node scripts/run-tests.js all catalog-queue-phase2a.test.js
+node scripts/run-tests.js all catalog-mapref-backfill.test.js
+node scripts/run-tests.js all worker-pool.test.js
+node scripts/run-tests.js all nightly-backfill.test.js
+```
+
+These are source/unit-adapter results, not installed provider, lease-routing,
+catalog coverage, GPU throughput or gameplay acceptance.
+
 ## Nightly availability correction (source only)
 
 Nightly alone resolves missing legacy cached availability through the existing

@@ -37,7 +37,7 @@ start)
       AWS_PROFILE=aerobeat-spark-worker AWS_REGION=us-east-1 BUCKET=aerobeat-charts-843645575621 TABLE_PREFIX=aerobeat- \
       BSGEN_ROOT=\$HOME/aerobeat-worker/bsgen PYTHON=\$HOME/aerobeat-worker/.venv/bin/python VENDOR_REPO=$W/src/aerobeat-web-vendor-beatsaver \
       STABLE_VERSION=1.5.3 STABLE_WEIGHTS=9616d0e03c4e370e68a45b9d247322a814e54dc9d121a448c67b0dc7198f235c CONVERTER_VERSION='$CONV' \
-      IDLE_MINUTES=10 NO_SHUTDOWN=1 PATH=\$HOME/aerobeat-worker/bin:\$HOME/aerobeat-worker/node/bin:\$HOME/aerobeat-worker/.venv/bin:/usr/bin:/bin \
+      WORKER_POOL=spark IDLE_MINUTES=10 NO_SHUTDOWN=1 PATH=\$HOME/aerobeat-worker/bin:\$HOME/aerobeat-worker/node/bin:\$HOME/aerobeat-worker/.venv/bin:/usr/bin:/bin \
       setsid nohup node src/worker.js > $W/backfill-\$i.log 2>&1 < /dev/null & disown; done
       # Hard stop at the end of the window, whatever happens.
       setsid nohup bash -c 'sleep \$(( \$(date -d \"$UNTIL\" +%s) - \$(date +%s) + (\$(date -d \"$UNTIL\" +%s) < \$(date +%s) ? 86400 : 0) )); pkill -TERM -f "^node src/worker.js"' >/dev/null 2>&1 < /dev/null & disown

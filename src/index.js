@@ -12,6 +12,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { canonicalMapId } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import {
   S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand,
   ListObjectsV2Command, DeleteObjectCommand, CreateBucketCommand, HeadBucketCommand, PutBucketTaggingCommand,
@@ -208,17 +209,43 @@ export function createDynamoCatalogStore({ table, doc }) {
     },
     /** @param {Record<string, any>} record */
     async putChart(record) {
-      await doc.send(new PutCommand({ TableName: table, Item: { ...record, mapRef: mapRef(record.provider, record.mapId) } }));
+      await doc.send(new PutCommand({ TableName: table, Item: { ...record, mapRef: mapRef(record.provider, canonicalMapId(record.provider, record.mapId)) } }));
+    },
+    /** @param {string} chartKey @param {{inputDigest: string, sourceVersionHash: string, sourceDownloadUrl: string, sourceVersionVerifiedAt: string}} association */
+    async associateSourceVersion(chartKey, { inputDigest, sourceVersionHash, sourceDownloadUrl, sourceVersionVerifiedAt }) {
+      try {
+        const out = await doc.send(new UpdateCommand({
+          TableName: table, Key: { chartKey },
+          UpdateExpression: "SET sourceVersionHash = :hash, sourceDownloadUrl = :url, sourceVersionVerifiedAt = :at",
+          ConditionExpression: "attribute_exists(chartKey) AND inputDigest = :digest",
+          ExpressionAttributeValues: { ":digest": inputDigest, ":hash": sourceVersionHash, ":url": sourceDownloadUrl, ":at": sourceVersionVerifiedAt },
+          ReturnValues: "ALL_NEW",
+        }));
+        return strip(out.Attributes);
+      } catch (error) {
+        if (/** @type {{name?: string}} */ (error)?.name === "ConditionalCheckFailedException") return null;
+        throw error;
+      }
     },
     /** @param {string} intermediateKey */
     async listByIntermediate(intermediateKey) {
-      const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byIntermediate", KeyConditionExpression: "intermediateKey = :k", ExpressionAttributeValues: { ":k": intermediateKey } }));
-      return (out.Items ?? []).map(strip);
+      const records = []; let start;
+      do {
+        const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byIntermediate", KeyConditionExpression: "intermediateKey = :k", ExpressionAttributeValues: { ":k": intermediateKey }, ExclusiveStartKey: start }));
+        records.push(...(out.Items ?? []).map(strip)); start = out.LastEvaluatedKey;
+      } while (start);
+      return records;
     },
+    // Exact index-key read permits caller-owned original/upper/lower legacy probes.
+    // Only writes canonicalize; arbitrary mixed-case legacy coverage needs backfill.
     /** @param {string} provider @param {string} mapId */
     async listByMap(provider, mapId) {
-      const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byMap", KeyConditionExpression: "mapRef = :m", ExpressionAttributeValues: { ":m": mapRef(provider, mapId) } }));
-      return (out.Items ?? []).map(strip);
+      const records = []; let start;
+      do {
+        const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byMap", KeyConditionExpression: "mapRef = :m", ExpressionAttributeValues: { ":m": mapRef(provider, mapId) }, ExclusiveStartKey: start }));
+        records.push(...(out.Items ?? []).map(strip)); start = out.LastEvaluatedKey;
+      } while (start);
+      return records;
     },
     /** @param {string} chartKey */
     async deleteChart(chartKey) {
@@ -254,11 +281,31 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
   /** @param {string} id */
   const stale = (id) => Object.assign(new Error(`stale lease for work item ${id}; ownership was reassigned`), { code: "stale_lease" });
 
+  // An athlete may promote waiting background work, never overwrite its recipe or
+  // steal a worker's lease. Re-read the winner after a conditional race.
+  async function joinLive(existing, priority) {
+    if (existing.state !== "queued" || priority <= existing.priority || existing.leaseId != null) return existing;
+    try {
+      const out = await doc.send(new UpdateCommand({
+        TableName: table, Key: { id: existing.id },
+        UpdateExpression: "SET priority = :p",
+        ConditionExpression: "#s = :q AND priority < :p AND (attribute_not_exists(leaseId) OR leaseId = :nil)",
+        ExpressionAttributeNames: { "#s": "state" },
+        ExpressionAttributeValues: { ":q": "queued", ":p": priority, ":nil": null },
+        ReturnValues: "ALL_NEW",
+      }));
+      return out.Attributes;
+    } catch (error) {
+      if (conditionFailed(error)) return get(existing.id);
+      throw error;
+    }
+  }
+
   return {
     /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>}} spec */
     async enqueue(spec) {
       const existing = await findByKey(spec.intermediateKey);
-      if (existing && (existing.state === "queued" || existing.state === "leased")) return existing;
+      if (existing && (existing.state === "queued" || existing.state === "leased")) return joinLive(existing, spec.priority);
       if (existing) {
         const out = await doc.send(new UpdateCommand({
           TableName: table, Key: { id: existing.id },
@@ -281,27 +328,36 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       const winner = await findByKey(spec.intermediateKey);
       if (winner && winner.id !== item.id) {
         await doc.send(new DeleteCommand({ TableName: table, Key: { id: item.id } }));
-        return winner;
+        return joinLive(winner, spec.priority);
       }
       return item;
     },
 
-    /** @param {{leaseMs?: number, now?: number}} [o] */
-    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity } = {}) {
-      // Page through the whole table: one Scan page is at most 1 MB, and with a large
-      // backfill queued the athlete jobs can sit on later pages (found 2026-12-01).
+    /** @param {{leaseMs?: number, now?: number, minPriority?: number, maxPriority?: number, provider?: string, purpose?: string}} [o] */
+    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity, maxPriority = Infinity, provider, purpose } = {}) {
+      // Repeat ALL eligibility filters in the atomic write: a Spark scan racing an
+      // athlete's priority promotion must not claim the now-EC2 work.
+      const predicates = ["((#s = :q) OR (#s = :l AND leaseExpiresAt <= :now))"];
+      const names = { "#s": "state" };
+      const values = { ":q": "queued", ":l": "leased", ":now": now };
+      if (Number.isFinite(minPriority)) { predicates.push("priority >= :minp"); values[":minp"] = minPriority; }
+      if (Number.isFinite(maxPriority)) { predicates.push("priority <= :maxp"); values[":maxp"] = maxPriority; }
+      if (provider !== undefined) { predicates.push("#provider = :provider"); names["#provider"] = "provider"; values[":provider"] = provider; }
+      if (purpose !== undefined) { predicates.push("#payload.#purpose = :purpose"); names["#payload"] = "payload"; names["#purpose"] = "purpose"; values[":purpose"] = purpose; }
+      const eligible = predicates.join(" AND ");
+      // One Scan page is at most 1 MB; eligible work can sit on a later page.
       /** @type {any[]} */ const items = []; let start;
       do {
         const out = await doc.send(new ScanCommand({
           TableName: table, ConsistentRead: true, ExclusiveStartKey: start,
-          FilterExpression: "((#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)) AND priority >= :minp",
-          ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":now": now, ":minp": Number.isFinite(minPriority) ? minPriority : -1e9 },
+          FilterExpression: eligible, ExpressionAttributeNames: names, ExpressionAttributeValues: values,
         }));
         items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
       } while (start);
       const candidates = items
-        .filter((c) => (c.priority ?? 0) >= minPriority)
+        .filter((c) => (c.state === "queued" || (c.state === "leased" && c.leaseExpiresAt <= now)) &&
+          (c.priority ?? 0) >= minPriority && (c.priority ?? 0) <= maxPriority &&
+          (provider === undefined || c.provider === provider) && (purpose === undefined || c.payload?.purpose === purpose))
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
       for (const c of candidates) {
         const leaseId = randomUUID();
@@ -309,9 +365,9 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
           const res = await doc.send(new UpdateCommand({
             TableName: table, Key: { id: c.id },
             UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp ADD attempts :one",
-            ConditionExpression: "(#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)",
-            ExpressionAttributeNames: { "#s": "state" },
-            ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":lid": leaseId, ":exp": now + leaseMs, ":now": now, ":one": 1 },
+            ConditionExpression: eligible,
+            ExpressionAttributeNames: names,
+            ExpressionAttributeValues: { ...values, ":lid": leaseId, ":exp": now + leaseMs, ":one": 1 },
             ReturnValues: "ALL_NEW",
           }));
           return /** @type {any} */ (res.Attributes);

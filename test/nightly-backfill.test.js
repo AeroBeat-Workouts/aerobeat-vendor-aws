@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalQueueStore } from '../../aerobeat-bsgen-service/src/local/queue-store.js';
 import { createNightlySongEligibility } from '../src/nightly-song-eligibility.js';
+import { workerProcessOptions } from '../src/worker-options.js';
 
 suite('nightly default reconciliation (offline source fixtures only)');
 const g = 'a'.repeat(64), c = 'b'.repeat(64);
@@ -205,18 +206,22 @@ test('shared alert handles an exception without calendar fields', async () => {
   assert.equal(messages.length, 1); assert.match(messages[0].text, /unexpected store failure/);
 });
 
-test('source worker template drains priority zero while athlete priority one is still claimed first', async () => {
+test('legacy EC2 template priority zero cannot bypass the pool floor; Spark drains background separately', async () => {
   const template = await readFile(new URL('../ops/worker-template.sh', import.meta.url), 'utf8');
-  const minPriority = Number(template.match(/^MIN_PRIORITY=(\d+)$/m)?.[1]);
-  assert.equal(minPriority, 0);
+  const legacyMinimum = template.match(/^MIN_PRIORITY=(\d+)$/m)?.[1];
+  assert.ok(legacyMinimum);
+  const ec2 = workerProcessOptions({ MIN_PRIORITY: legacyMinimum });
+  assert.ok(ec2.minPriority >= 1);
   const root = await mkdtemp(join(tmpdir(), 'nightly-priority-'));
   try {
     const queue = createLocalQueueStore({ root });
-    const backfill = await queue.enqueue({ intermediateKey: 'backfill', provider: 'beatsaver', mapId: 'backfill', inputDigest: 'x', priority: 0 });
+    await queue.enqueue({ intermediateKey: 'private', provider: 'upload', mapId: 'private', inputDigest: 'x', priority: 0, payload: { purpose: 'backfill' } });
+    const backfill = await queue.enqueue({ intermediateKey: 'backfill', provider: 'beatsaver', mapId: 'backfill', inputDigest: 'x', priority: 0, payload: { purpose: 'backfill' } });
     const athlete = await queue.enqueue({ intermediateKey: 'athlete', provider: 'beatsaver', mapId: 'athlete', inputDigest: 'x', priority: 1 });
-    const first = await queue.claim({ minPriority }); assert.equal(first.id, athlete.id);
+    const first = await queue.claim(ec2); assert.equal(first.id, athlete.id);
     await queue.complete(first.id, first.leaseId);
-    const second = await queue.claim({ minPriority }); assert.equal(second.id, backfill.id);
+    assert.equal(await queue.claim(ec2), null, 'priority0 must not be claimed by EC2');
+    const second = await queue.claim(workerProcessOptions({ WORKER_POOL: 'spark' })); assert.equal(second.id, backfill.id);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

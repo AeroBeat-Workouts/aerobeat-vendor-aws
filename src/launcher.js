@@ -9,6 +9,13 @@
 
 import { EC2Client, RunInstancesCommand, DescribeInstancesCommand, DescribeSubnetsCommand } from "@aws-sdk/client-ec2";
 
+/** Count only work the EC2 pool can claim; priority-zero backfill belongs to Spark.
+ * @param {Array<{state: string, priority?: number}>} items
+ */
+export function countEc2EligibleQueued(items) {
+  return items.filter((item) => item.state === "queued" && (item.priority ?? 0) >= 1).length;
+}
+
 /**
  * @param {{launchTemplate: string, countQueued: () => Promise<number>, minQueued?: number, maxWorkers?: number, instanceTypes?: string[], ec2?: EC2Client, log?: (m: string) => void}} o
  * instanceTypes: tried in order (cheapest first), each across every zone; GPU capacity in

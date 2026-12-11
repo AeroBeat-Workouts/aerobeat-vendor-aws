@@ -6,12 +6,14 @@
 // so `shutdown` ends billing. Exits after IDLE_MINUTES with an empty queue.
 //
 // Environment: BUCKET, TABLE_PREFIX, BSGEN_ROOT, PYTHON, VENDOR_REPO, IDLE_MINUTES,
-// STABLE_VERSION, STABLE_WEIGHTS, CONVERTER_VERSION, MIN_PRIORITY (AWS: 1, skips backfill). Region and credentials come from
+// STABLE_VERSION, STABLE_WEIGHTS, CONVERTER_VERSION, WORKER_POOL (ec2 default, spark backfill only),
+// MIN_PRIORITY (EC2 floor: 1, skips priority-zero backfill). Region and credentials come from
 // the instance role.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createAwsStores } from "./index.js";
+import { workerProcessOptions } from "./worker-options.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
 import { createLocalComputeRunner } from "../../aerobeat-bsgen-service/src/local/compute-runner.js";
@@ -22,6 +24,8 @@ import { converterSourceHash } from "../../aerobeat-bsgen-service/src/pipeline/c
 
 const run = promisify(execFile);
 const env = process.env;
+// Validate pool configuration before AWS/model setup or any queue claims.
+const processOptions = workerProcessOptions(env);
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 const idleMs = Number(env.IDLE_MINUTES ?? 10) * 60_000;
 const log = (/** @type {string} */ m) => console.log(`${new Date().toISOString()} ${m}`);
@@ -62,7 +66,7 @@ const pipeline = createPipeline({
 log(`worker up; weights ${weights.slice(0, 12)}; idle limit ${idleMs / 60000} min`);
 let idleSince = Date.now();
 for (;;) {
-  const out = await pipeline.processNext({ leaseMs: 15 * 60_000, ...(env.MIN_PRIORITY ? { minPriority: Number(env.MIN_PRIORITY) } : {}) }).catch((e) => ({ jobId: "?", ok: false, code: String(e?.message ?? e) }));
+  const out = await pipeline.processNext(processOptions).catch((e) => ({ jobId: "?", ok: false, code: String(e?.message ?? e) }));
   if (out) {
     log(out.ok ? `done ${out.jobId}` : `failed ${out.jobId} ${out.code}`);
     idleSince = Date.now();
