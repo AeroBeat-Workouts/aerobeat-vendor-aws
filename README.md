@@ -1,6 +1,28 @@
 # aerobeat-vendor-aws
 
-## Phase2A catalog and worker isolation (local source only)
+## Phase2B BeatSaver source delivery (local candidate, not deployed)
+
+C4 authorized local backend source-audio code/unit/adapter/build on December11
+00:23ET. Matching service runtime48e468e recovers original raw manifests and serves
+verified source instructions, not BeatSaver audio. Normal/Spark/CPU/lazy publishers
+share that pipeline. `/audio` returns `audio_unavailable` without an old S3 URL or
+rendition. New BeatSaver raw outputs omit audio/covers and reconvert without covers;
+private upload/YouTube audio, ownership and DMCA paths are unchanged.
+
+AWS runtime1d800a5 needs no additional publisher/adapter code change: relevant
+adapter/worker/nightly tests pass71/71. Actual Node22 local paired Lambda import
+passes7existing offline checks with0transports; ZIP8b6d1adb8ad3c7f791033a15b129084a3362c27af7d478ae791a8935a9876155,
+50,130,456bytes. Scratch `.tmp/phase2b-source-audio/` records the exact runtime
+pair/source dirt and results; this is not installed or release-clean proof.
+
+No deployment, live backfill, S3 audio/cover deletion, IAM/credential change or
+model/Spark/bulk run occurred. C4 owns paired SDK/Root release, old-worker drain,
+real playback acceptance and later provider-scoped cleanup. Historical Spark
+wrapper still copies canonical siblings; do not run it until the separately
+approved source/analyzer/window integration. Full contract/results are in the
+matching service `.plans/2026-12-10-beatsaver-source-audio-contract.md`.
+
+## Phase2A catalog and worker isolation (historical local slice)
 
 C4 approved this bounded source/unit-adapter slice on December10 at22:15ET.
 It does not authorize deployment, a live catalog backfill, Spark/model work,
@@ -256,8 +278,11 @@ PATH only; no Lambda environment, architecture or layer change is needed.
 Read-only AWS configuration confirmed `aerobeat-api` is arm64 / Node 22 with no
 layers on 2026-12-10. Existing sibling pins and clean-source guards are unchanged.
 
-Final BeatSaver `/audio` uses the existing signed-file download after normal
-admission checks. Installed b769 renders to5,694,704 bytes, which exceeds Lambda's
+The historical installed server-final BeatSaver `/audio` uses signed-file
+download after normal admission checks; Phase2B's local source candidate disables
+that BeatSaver route (existing `audio_unavailable`), while retaining private-file
+behavior. The following describes the historical installation, not Phase2B:
+ Installed b769 renders to5,694,704 bytes, which exceeds Lambda's
 6 MiB response limit after base64 encoding. Browsers request `/audio?as=url`, then
 fetch the JSON's `url` separately without a bearer token. This preserves their
 allowed site Origin; following the cross-origin302 would turn it into `null` and
