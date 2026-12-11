@@ -98,9 +98,10 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
     }
     // Reserve admission time: a slow deployed GET must not starve every later night's repair.
     const readinessDeadline = Math.min(deadline, started + 60000);
-    // Read actual deployed metadata AND package bodies for both calendar days.
-    for (const ref of priorityRefs.values()) {
-      if (now() >= readinessDeadline) { fail("readiness deadline exhausted; unchecked daily songs are NOT ready"); break; }
+    // Slow deployed metadata reads must not consume every later song's probe budget.
+    // Check at most four songs together, keeping the same shared 60-second limit.
+    const checkReadiness = async ref => {
+      if (now() >= readinessDeadline) { fail("readiness deadline exhausted; unchecked daily songs are NOT ready"); return; }
       const path = `/v1/maps/${encodeURIComponent(ref.provider)}/${encodeURIComponent(ref.mapId)}`;
       try {
         if (ref.provider !== "beatsaver" || await takenDown(ref) || !await isEligible(ref, readinessDeadline)) throw new Error("not an available public song");
@@ -112,6 +113,10 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
         const pkg = await getJson(`${path}/package`, readinessDeadline);
         if (pkg.schema !== "aerobeat/generated-converted-charts" || pkg.version !== 1 || !pkg.packages?.length || pkg.packages.some(p => !p?.package || typeof p.package !== "object")) throw new Error("invalid converted package");
       } catch (e) { fail(`${dailyDates.get(key(ref))?.includes(day) ? "current release missed; " : ""}readiness ${key(ref)} [${dailyDates.get(key(ref))?.join(",")}]: ${e.message}`); }
+    };
+    const readinessRefs = [...priorityRefs.values()];
+    for (let i = 0; i < readinessRefs.length; i += 4) {
+      await Promise.all(readinessRefs.slice(i, i + 4).map(checkReadiness));
     }
     const previous = await kv.get(STATE_KEY);
     const same = previous?.target === target;
