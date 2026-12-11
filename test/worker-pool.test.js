@@ -51,6 +51,7 @@ function fakeLauncher(items) {
     }
   } };
   return { commands, launcher: createWorkerLauncher({ launchTemplate: "fixture", ec2,
+    launchLease: { async acquire() { return true; }, async release() { return true; } },
     countQueued: async () => countEc2EligibleQueued(items), log() {} }) };
 }
 
