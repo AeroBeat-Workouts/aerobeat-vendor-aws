@@ -1,6 +1,37 @@
 # aerobeat-vendor-aws
 
-## BeatSaver source delivery (installed December11)
+## GPU launch race fix (installed December11 at08:25ET)
+
+Repeated intake calls and nightly now share one atomic DynamoDB launch slot
+before checking the queue and live workers. Only its owner can attempt a launch;
+the existing instance-type/zone capacity fallback stays inside that one attempt.
+No new table, service, IAM permission or runtime configuration was needed.
+
+The slot remains held for five minutes after any EC2 launch attempt, including
+an uncertain response. This exceeds the installed Lambda's240-second lifetime
+and covers delayed EC2 visibility. No-work/already-running paths release their
+own slot immediately. A failed attempt can delay another launch for five minutes;
+later calls recover by checking expiry, without waiting for DynamoDB TTL deletion.
+Keep the Lambda timeout below this lease lifetime if changing it in future.
+
+Product4332a64 built from the clean paired source passes268 AWS checks (local
+emulator half explicitly skipped) and7 actual Node22 handler smoke checks.
+In this paired worktree, use `node --import ./scripts/paired-014-loader.mjs ./scripts/run-tests.js`
+so checks select the matching service rather than an unrelated canonical sibling.
+Current Lambda ZIP65c83e52a9c8ae66e97463d62234a3e00c8145865a66e88604089b649b3133d2,
+revision3034ce4b-8275-4c16-9296-128512ddb6ed, is Active/Successful. Environment,
+IAM role, launch template64 and worker source3ced4533 are unchanged. The actual
+previous ZIP41a8089c is saved and hash-verified for rollback.
+
+The controlled installed check sent exactly six concurrent POSTs for uncached
+map1: six202 responses joined one job and one GPU. The job finished DONE/attempt1
+at08:34:39ET. CloudWatch and all-state EC2 inventory confirm exactly one launch;
+only that test GPU was terminated, confirmed at08:43:24ET after the full queue was
+idle. Seven installed source/audio/auth guard checks also pass. No resubmission
+of93 or changes to467's client lanes.
+See `.plans/2026-12-11-worker-launch-race.md` and `.tmp/launcher-race/`.
+
+## Previous BeatSaver source rollout (December11; Lambda superseded above)
 
 C4 assigned the pre-authorized backend deployment at06:10ET. The source backend
 was installed at06:28:29ET: approved service0410278/AWS707531d product bytes,
