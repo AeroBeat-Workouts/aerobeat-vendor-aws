@@ -1,8 +1,41 @@
 # aerobeat-vendor-aws
 
-## Daily readiness and background priority (installed December11 at09:40ET)
+## Mixed generation and cold delivery (current December11 at14:03ET)
 
-The current Lambda ZIP is1370c90b9adeb23bab945d155daedfd0abfc9dd2fb43e5d18d7a620352a61de7,
+The current API uses ZIP7411737d2b71a2f4ab2ab959526cb14da4938d8ee941baae28f7bba53bd1d224,
+revision f3ef3f6f-167f-4601-a1e7-f794cbde47e8, Active/Successful. Build inputs are
+service535475f/AWSd0f7d9e. The normal code rollout retained the actual downloaded
+ee6b950e rollback. C4 separately approved memory1024→2048MB and a precise test-row
+reset; memory rollback is1024MB with the same code. IAM, environment, timeout240,
+worker3ced4533 and template64 stay unchanged.
+
+Mixed now needs one genuine section switch, as Derrick approved. The shared
+selected collector uses the original audio endpoint, not the shortest difficulty's
+note tail. This restores a83b's real294.565second section; it actually keeps two
+switches. Knee priority,30second dwell, complete cue/recovery and original source
+material remain unchanged. Selected conversion preset1.2.2 changes cache identity,
+not the generator. No new model or GPU job was needed.
+
+At1GB the first a83b conversion completed but outlasted the gateway: HTTP503,
+31.593seconds execution/32.455GB-seconds billed. At2GB the same real cold request
+returned200 in17.901seconds,35.802GB-seconds billed (+10.3% for that POST).
+The exact test-created selected row was confirmed absent immediately beforehand;
+all raw objects, blobs and the analyzed base were kept. PackageGET200, five native
+packages, both real switches, hashes and unchanged source manifest all validate.
+The initial503s remain recorded; this is one successful cold conversion, not a
+universal latency guarantee or browser-playback claim.
+
+Fresh review is GO for this backend scope. Retained affected tests79/79, API25/25,
+AWS271/0 (emulator half skipped), and actual Node22 build7smoke/708inputs pass.
+Full source551pass/5known referral failures is worker-reported; its consumed stdout
+has no retained full log. Existing referral follow-up4kyqg stays separate.
+Root467 has the exact installed tuple for natural DailyMix4+5E/IWER/Quest; keep
+that tuple stable during its run. Source plan: paired service
+`.plans/2026-12-11-a83b-mixed.md`; actual safe receipts: `.tmp/a83b-one-switch/`.
+
+## Earlier Daily readiness and background priority (December11 at09:40ET)
+
+The then-installed Lambda ZIP was1370c90b9adeb23bab945d155daedfd0abfc9dd2fb43e5d18d7a620352a61de7,
 revision c9103ec7-77fc-45f4-b918-37d0df297e87, Active/Successful. The actual
 previous ZIP65c83e52 was downloaded and hash-verified for rollback. Only code
 changed; environment, IAM, worker source3ced4533 and template64 are unchanged.
@@ -16,10 +49,10 @@ passes both real calendar days:128 inspected/ready, zero excluded/failures/pendi
 zero submissions/launches and unchanged persisted state/admission budget. The
 remaining3,746 general-catalog songs are still a bounded sweep, not a Daily failure.
 
-Today's currently published rc1 is NOT confirmed playable: Root's real Daily Flow
-stops on first song63ea during client PCM validation, despite package GET200.
-The other three were not attempted. The new original-Ogg client path is separately
-owned by the Root/SDK release lanes; this backend fix does not fix that client.
+The old rc1 client PCM failure on63ea is superseded. The newer Root client really
+finished63ea in252.373seconds, then exposed a83b's server-side Mixed anchor error.
+The current backend correction above has API/native acceptance; Root owns the new
+complete natural Daily playback run. Do not report the old rc1 failure as current.
 
 Restarting a done/failed job now uses the new request's priority. Spark backfill
 at priority0 cannot inherit a previous athlete request's priority1. Existing live
