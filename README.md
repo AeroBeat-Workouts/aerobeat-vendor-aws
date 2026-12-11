@@ -1,6 +1,38 @@
 # aerobeat-vendor-aws
 
-## GPU launch race fix (installed December11 at08:25ET)
+## Daily readiness and background priority (installed December11 at09:40ET)
+
+The current Lambda ZIP is1370c90b9adeb23bab945d155daedfd0abfc9dd2fb43e5d18d7a620352a61de7,
+revision c9103ec7-77fc-45f4-b918-37d0df297e87, Active/Successful. The actual
+previous ZIP65c83e52 was downloaded and hash-verified for rollback. Only code
+changed; environment, IAM, worker source3ced4533 and template64 are unchanged.
+
+Nightly checks up to four Daily songs together instead of reading all eight
+serially. This keeps slow metadata reads from using the whole60-second window
+before later songs can verify their public source. The same provider, takedown,
+identity and package guards remain. Today's and tomorrow's real provider/archive
+probes all pass. The actual installed read-only nightly check at09:47–09:48ET
+passes both real calendar days:128 inspected/ready, zero excluded/failures/pending,
+zero submissions/launches and unchanged persisted state/admission budget. The
+remaining3,746 general-catalog songs are still a bounded sweep, not a Daily failure.
+
+Today's currently published rc1 is NOT confirmed playable: Root's real Daily Flow
+stops on first song63ea during client PCM validation, despite package GET200.
+The other three were not attempted. The new original-Ogg client path is separately
+owned by the Root/SDK release lanes; this backend fix does not fix that client.
+
+Restarting a done/failed job now uses the new request's priority. Spark backfill
+at priority0 cannot inherit a previous athlete request's priority1. Existing live
+queued promotion and lease protections stay unchanged. Spark's owner must take
+the exact one-line adapter update into its source bundle; publishing Lambda alone
+does not update that separate producer. No worker archive was republished.
+
+The actual paired AWS suite passes271 checks (emulator half explicitly skipped).
+The clean Node22 build passes7 actual bundled handler checks with708 inputs.
+See `.plans/2026-12-11-daily-readiness.md`,
+`.plans/2026-12-11-terminal-priority.md` and `.tmp/daily-readiness/` for results.
+
+## GPU launch race fix (December11 at08:25ET; ZIP superseded above)
 
 Repeated intake calls and nightly now share one atomic DynamoDB launch slot
 before checking the queue and live workers. Only its owner can attempt a launch;
@@ -18,8 +50,8 @@ Product4332a64 built from the clean paired source passes268 AWS checks (local
 emulator half explicitly skipped) and7 actual Node22 handler smoke checks.
 In this paired worktree, use `node --import ./scripts/paired-014-loader.mjs ./scripts/run-tests.js`
 so checks select the matching service rather than an unrelated canonical sibling.
-Current Lambda ZIP65c83e52a9c8ae66e97463d62234a3e00c8145865a66e88604089b649b3133d2,
-revision3034ce4b-8275-4c16-9296-128512ddb6ed, is Active/Successful. Environment,
+Previous Lambda ZIP65c83e52a9c8ae66e97463d62234a3e00c8145865a66e88604089b649b3133d2,
+revision3034ce4b-8275-4c16-9296-128512ddb6ed, was Active/Successful then. Environment,
 IAM role, launch template64 and worker source3ced4533 are unchanged. The actual
 previous ZIP41a8089c is saved and hash-verified for rollback.
 
