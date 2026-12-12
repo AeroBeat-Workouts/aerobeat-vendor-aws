@@ -31,7 +31,8 @@ result. Restore only `rollback-741.zip` if rollback is directed, preserving
 2048MB. The old optional-guard build is not this rollback.
 
 Root467 still owns exact-build faux-VR90/360 video and separate SDK Webcam/Auto
-acceptance. Only a83b is proved warm for both lane-ON modes.
+acceptance. All four saved December11 Metal songs are now proved warm for Flow90
+(kneesOFF); only a83b is proved warm for360.
 
 C4 separately approved four CPU-only OFF preparations at19:30ET. The four saved
 December11 Metal songs63ea/a83b/b7aa/18cc are now warm for
@@ -41,6 +42,24 @@ analyzed raw, source versions, audio, analysis and generator identity stayed
 unchanged. No eviction, raw/model generation, GPU, backend or config change was
 performed. Root received every warm key and Easy package ID. Exact results and
 all20native hashes are in `.tmp/w4hsi-lane-rollout/off-warm.log`.
+
+C4 separately approved missing Flow90/kneesOFF preparations at23:00ET. The
+actual normal run reused a83b without POST and submitted exactly one missing-only
+POST each for63ea/b7aa/18cc. All three returned200/done/nojob in13.884/9.931/8.555s.
+All four normal packageGETs returned200 and all20native packages, hashes, bindings,
+intermediate bearings and end-front routes validated. Existing source/raw/audio/
+analysis and generator identity stayed unchanged; the live tuple above was checked
+before and after each packet. No eviction, raw/model/GPU, code or config action.
+
+Exact90keys are recorded with all20native IDs/hashes and bundle/audio identities
+in `.tmp/w4hsi-lane-rollout/flow90-warm/summary.json`, actual packets beside it and
+`flow90-warm.log` one level above. Flow90 and OFF use DISTINCT selected keys even
+when native package family IDs match. Every ready bundle includes all five
+Standard difficulties. Root received the four keys in handoff460e6d25. The existing
+OFF packets and source-only knee1.2.4 contract were not altered. Independent
+review1e6d59e8 returned GO on the actual four bundles:20native packages,80chart
+bindings,35turns including19intermediate headings and4complete unchanged manifests.
+Its local-only review is saved beside the packets as `REVIEW.md`.
 
 This is cache readiness, not1.25× playback or historical5E replay acceptance.
 The saved December11 set is not a claim about the later UTC calendar. Do not
