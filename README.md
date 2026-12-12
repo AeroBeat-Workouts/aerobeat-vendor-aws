@@ -1,8 +1,44 @@
 # aerobeat-vendor-aws
 
-## Mixed generation and cold delivery (current December11 at14:03ET)
+## Lane correction (current December11 at18:55ET)
 
-The current API uses ZIP7411737d2b71a2f4ab2ab959526cb14da4938d8ee941baae28f7bba53bd1d224,
+The current API runs selected preset1.2.3, ZIP
+`d8cca8a4616a9bf415bbfa3ebf2ed928ccf13f983734fcb2cda027c152322ee7`,
+revision `4dd64f7b-1579-4c4d-a1c4-4607d8032e85`, Active/Successful.
+C4 explicitly approved this lane-only code rollout at18:37ET. Memory2048MB,
+timeout240 and all other checked runtime settings stayed unchanged. No client,
+SDK, worker, IAM or environment update was performed.
+
+The clean service integrationdc0ef66 is held535 plus only the reviewed e9af853
+lane leaf. Its early buildup samples local song energy, and the final Flow cue
+is one four-note swing on one beat, two notes per hand. The optional raw Flow
+guard is NOT in this release. Existing raw/model/converter identity stays frozen.
+The normal paired builder passed seven bundled-handler checks/706 inputs;
+fresh independent artifact review verified every input and the actual ZIP.
+
+Actual cold normal Daily a83b Flow90 and360 POSTs returned200/done in18.382s
+and15.807s, with both packageGETs200. Each new preset key was strongly read
+absent immediately before its POST; no eviction was used. All five native
+packages per mode, hashes, bindings, intermediate bearings, end12 and45 final
+four-note cues validate. Original raw/audio/analysis/generator identity remain
+unchanged; both requests reused existing analyzed source without a new job.
+These are API/native results, not browser playback or billed CPU measurements.
+
+The actual prior741 ZIP was downloaded and hash-verified before the guarded
+code update. Exact rollback and safe receipts are in
+`.tmp/w4hsi-lane-rollout/`; `installed-proof.log` is the successful real HTTP
+result. Restore only `rollback-741.zip` if rollback is directed, preserving
+2048MB. The old optional-guard build is not this rollback.
+
+Root467 still owns exact-build faux-VR90/360 video and separate SDK Webcam/Auto
+acceptance. Only a83b90/360 new-preset cache readiness is proved here, not all
+four live selections or1.25× playback. Do not describe f3/preset1.2.2 as the
+current installed API. See the service plan
+`.plans/2026-12-11-energy-lane-correction.md` for the precise continuation.
+
+## Earlier Mixed generation and cold delivery (December11 at14:03ET)
+
+The then-current API used ZIP7411737d2b71a2f4ab2ab959526cb14da4938d8ee941baae28f7bba53bd1d224,
 revision f3ef3f6f-167f-4601-a1e7-f794cbde47e8, Active/Successful. Build inputs are
 service535475f/AWSd0f7d9e. The normal code rollout retained the actual downloaded
 ee6b950e rollback. C4 separately approved memory1024→2048MB and a precise test-row
