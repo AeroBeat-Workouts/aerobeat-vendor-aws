@@ -31,9 +31,20 @@ result. Restore only `rollback-741.zip` if rollback is directed, preserving
 2048MB. The old optional-guard build is not this rollback.
 
 Root467 still owns exact-build faux-VR90/360 video and separate SDK Webcam/Auto
-acceptance. Only a83b90/360 new-preset cache readiness is proved here, not all
-four live selections or1.25× playback. Do not describe f3/preset1.2.2 as the
-current installed API. See the service plan
+acceptance. Only a83b is proved warm for both lane-ON modes.
+
+C4 separately approved four CPU-only OFF preparations at19:30ET. The four saved
+December11 Metal songs63ea/a83b/b7aa/18cc are now warm for
+selected-v1/flow/off/knees=false. Exactly one normal POST per song returned
+200/done/nojob, followed by packageGET200 and20valid native packages. Existing
+analyzed raw, source versions, audio, analysis and generator identity stayed
+unchanged. No eviction, raw/model generation, GPU, backend or config change was
+performed. Root received every warm key and Easy package ID. Exact results and
+all20native hashes are in `.tmp/w4hsi-lane-rollout/off-warm.log`.
+
+This is cache readiness, not1.25× playback or historical5E replay acceptance.
+The saved December11 set is not a claim about the later UTC calendar. Do not
+describe f3/preset1.2.2 as the current installed API. See the service plan
 `.plans/2026-12-11-energy-lane-correction.md` for the precise continuation.
 
 ## Earlier Mixed generation and cold delivery (December11 at14:03ET)
