@@ -11,7 +11,7 @@ Backend2 • December 13 • public activation approved at 2:48 PM ET. Zero-wait
 
 6. In progress (w2mbw). Create architecture only. Match Queued, Converting, Ready and Failed; notify in-app on Ready/Failed and email on Ready or exhausted retries. Design worker storage, deletion, playlist access and takedown. Writer d813a7c4-ad6c-4728-8d2f-725b3bc6e8b9 registered ready but failed without edits. Backend2 owns draft and review handoff.
 
-7. Pending: dkhh6 waits for original 32b4b metadata, compare dc0ef66 and test before 360 rollout with 467, check teii8 and b7aa packageSha256. Acoustic matching is deferred in the service plan; exact-file reuse stays unchanged. Update docs, verify, close finished Beads and push.
+7. Pending: dkhh6 waits for original 32b4b metadata, compare dc0ef66 and test before 360 rollout with 467, check b7aa packageSha256. Focused runner teii8 closed: service a1dd9d3, QA GO, all 567 CLI results unchanged including five existing referral failures. Acoustic matching is deferred in the service plan; exact-file reuse stays unchanged. Update docs, verify, close finished Beads and push.
 
 Independent reviewer 7941 reran all five suites against paired service 5740c78: 79/79, GO for offline source, no changes requested. Review confirmed both Spark claims restrict providers, private jobs stay on AWS, conditional claims repeat scan filters and stale leases remain fenced. Expired foreground leases count for launch even with the delay off. Tests call the launcher directly; they do not prove a scheduled Lambda invocation.
 
