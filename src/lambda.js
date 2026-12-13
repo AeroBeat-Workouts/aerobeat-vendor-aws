@@ -17,6 +17,7 @@ import { fetchSongInfo } from "./song-info.js";
 import { createNightlySongEligibility } from "./nightly-song-eligibility.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import { createWorkerLauncher, countEc2EligibleQueued } from "./launcher.js";
+import { sparkWaitMs } from "./worker-options.js";
 import { createDynamoLaunchLease } from "./launch-lease.js";
 import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, createNightlyAlert, runNightly } from "./nightly-backfill.js";
 import { normalizeRecipe, generatorFingerprint, converterFingerprint, bsIntermediateKey, chartKey } from "../../aerobeat-bsgen-service/src/domain/identity.js";
@@ -49,7 +50,7 @@ import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/provid
 const env = process.env;
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 
-/** @type {Promise<{api: ReturnType<typeof createApi>, nightly: (options?: {dryRun?: boolean, budgetMs?: number}) => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
+/** @type {Promise<{launcher: ReturnType<typeof createWorkerLauncher> | null, api: ReturnType<typeof createApi>, nightly: (options?: {dryRun?: boolean, budgetMs?: number}) => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
 let ready = null;
 
 async function init() {
@@ -108,11 +109,13 @@ async function init() {
   });
   // One pool-wide claim, shared by intake and nightly across Lambda containers.
   const launchLease = createDynamoLaunchLease({ table: `${prefix}meta` });
+  const waitMs = sparkWaitMs(env);
+  const countQueued = async () => countEc2EligibleQueued(await stores.queue.list(), { waitMs });
   const launcher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({
     launchTemplate: env.WORKER_LAUNCH_TEMPLATE, launchLease,
     minQueued: Number(env.WORKER_MIN_QUEUED ?? 1),
     // Backfill (priority 0) never starts a paid GPU; only athletes' requests count.
-    countQueued: async () => countEc2EligibleQueued(await stores.queue.list()),
+    countQueued,
   }) : null;
   const meta = /** @type {any} */ (stores);
   // Provider song metadata (including selected Standard Expert/Hard NPS) is
@@ -213,7 +216,7 @@ async function init() {
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
     stableVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, converterVersion: env.CONVERTER_VERSION };
   const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE, launchLease,
-    countQueued: async () => countEc2EligibleQueued(await stores.queue.list()) }) : null;
+    countQueued }) : null;
   const alert = createNightlyAlert({ notify });
   let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,
@@ -243,7 +246,7 @@ async function init() {
   });
   // Same existing nightly controller; no additional timer or service.
   const nightly = options => runNightly({ reconcile, alert, accountRemoval, referrals, dmca, notify }, options);
-  return { api, nightly, recordingRuntime };
+  return { api, nightly, recordingRuntime, launcher };
 }
 
 /** @param {any} event */
@@ -251,7 +254,10 @@ export async function handler(event, context) {
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
   if (event.source !== "aws.batch" && event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
-  const { api, nightly, recordingRuntime } = await ready;
+  const { api, nightly, recordingRuntime, launcher } = await ready;
+  if (!event.requestContext && event.job === "queue-recheck" && event.source !== "aws.batch") {
+    return launcher ? launcher.ensureWorker() : { launched: false, disabled: true };
+  }
   // Private EventBridge events are verified/reconciled by the runtime, never
   // interpreted as athlete HTTP requests or exposed as a billing route.
   if (event.source === "aws.batch") return recordingRuntime ? recordingRuntime.handleEvent(event) : { handled: false };

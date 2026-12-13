@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { suite, test } from "../scripts/run-tests.js";
-import { workerProcessOptions } from "../src/worker-options.js";
+import { workerProcessOptions, sparkWaitMs, workerQueue } from "../src/worker-options.js";
+import { createDynamoQueueStore } from "../src/index.js";
 import { countEc2EligibleQueued, createWorkerLauncher } from "../src/launcher.js";
 
 suite("worker pool isolation (offline)");
@@ -39,7 +40,57 @@ test("EC2 eligible count excludes zero, missing priorities and nonqueued states"
   ]), 2);
 });
 
-function fakeLauncher(items) {
+const now = Date.parse("2026-12-13T17:00:00Z");
+const fresh = { id: "public", provider: "beatsaver", priority: 1, state: "queued", enqueuedAt: new Date(now).toISOString() };
+const background = { ...fresh, id: "low", priority: 0, payload: { purpose: "backfill" } };
+const privateJobs = ["upload", "youtube"].map(provider => ({ ...fresh, provider, id: provider, priority: 3 }));
+
+async function claim(pool, items, time = now, waitMs = 30000) {
+  const scans = [], writes = [];
+  const queue = createDynamoQueueStore({ table: "offline", doc: { async send(command) {
+    const input = command.input;
+    if (command.constructor.name === "ScanCommand") { scans.push(input); return { Items: items }; }
+    assert.equal(command.constructor.name, "UpdateCommand");
+    assert.equal(input.ConditionExpression, scans.at(-1).FilterExpression);
+    writes.push(input);
+    return { Attributes: items.find(item => item.id === input.Key.id) };
+  } } });
+  const result = await workerQueue(queue, pool, waitMs).claim({ ...workerProcessOptions({ WORKER_POOL: pool }), now: time });
+  return { result, scans, writes };
+}
+
+test("opt-in Spark claims public foreground first; never uploads or relay, even on fallback", async () => {
+  assert.equal(sparkWaitMs({}), 0);
+  assert.equal(sparkWaitMs({ SPARK_FIRST_WAIT_MS: "30000" }), 30000);
+  for (const value of ["-1", "60001", "1.5", "bad"]) assert.throws(() => sparkWaitMs({ SPARK_FIRST_WAIT_MS: value }));
+  const all = [...privateJobs, background, fresh];
+  assert.equal((await claim("spark", all, now, 0)).result, background);
+  const { result, writes } = await claim("spark", all);
+  assert.equal(result, fresh);
+  assert.match(writes[0].ConditionExpression, /#provider = :provider/);
+  assert.equal(writes[0].ExpressionAttributeValues[":provider"], "beatsaver");
+  assert.equal(writes[0].ExpressionAttributeValues[":minp"], 1);
+  assert.equal((await claim("spark", [...privateJobs, background])).result, background);
+  assert.equal((await claim("spark", privateJobs)).writes.length, 0);
+});
+
+test("running EC2 and launch count agree before/at cutoff, private intake and lease expiry", async () => {
+  const leased = { ...fresh, state: "leased", leaseExpiresAt: now + 1 };
+  for (const [item, time, expected] of [[fresh, now + 29999, false], [fresh, now + 30000, true],
+    [leased, now, false], [leased, now + 1, true], [background, now + 60000, false],
+    ...privateJobs.map(item => [item, now, true])]) {
+    const { result, writes } = await claim("ec2", [item], time);
+    assert.equal(result, expected ? item : null);
+    assert.equal(countEc2EligibleQueued([item], { now: time, waitMs: 30000 }), Number(expected));
+    if (expected) {
+      assert.match(writes[0].ConditionExpression, /enqueuedAt <= :cutoff/);
+      assert.equal(writes[0].ExpressionAttributeValues[":cutoff"], new Date(time - 30000).toISOString());
+    }
+  }
+  assert.equal((await claim("ec2", [fresh], now, 0)).result, fresh);
+});
+
+function fakeLauncher(items, options) {
   const commands = [];
   const ec2 = { async send(command) {
     commands.push(command.constructor.name);
@@ -52,8 +103,21 @@ function fakeLauncher(items) {
   } };
   return { commands, launcher: createWorkerLauncher({ launchTemplate: "fixture", ec2,
     launchLease: { async acquire() { return true; }, async release() { return true; } },
-    countQueued: async () => countEc2EligibleQueued(items), log() {} }) };
+    countQueued: async () => countEc2EligibleQueued(items, options), log() {} }) };
 }
+
+test("a lone delayed job wakes without another enqueue unless Spark claimed it", async () => {
+  const clock = { now, waitMs: 30000 };
+  const { launcher } = fakeLauncher([fresh], clock);
+  assert.equal((await launcher.ensureWorker()).launched, false);
+  clock.now += 60000;
+  const active = { ...fresh, state: "leased", leaseExpiresAt: clock.now + 1000 };
+  const busy = fakeLauncher([active], clock);
+  assert.equal((await busy.launcher.ensureWorker()).launched, false);
+  assert.equal((await launcher.ensureWorker()).launched, true);
+  clock.now += 1000;
+  assert.equal((await busy.launcher.ensureWorker()).launched, true);
+});
 
 test("priority-zero-only backlog cannot launch an EC2 worker", async () => {
   const { launcher, commands } = fakeLauncher([{ state: "queued", priority: 0 }]);
@@ -75,7 +139,9 @@ test("worker passes pure pool options and validates before AWS startup (source w
 
 test("both normal and nightly EC2 launchers use the eligible count (source wiring)", async () => {
   const source = await readFile(new URL("../src/lambda.js", import.meta.url), "utf8");
-  assert.equal((source.match(/countQueued: async \(\) => countEc2EligibleQueued\(await stores\.queue\.list\(\)\)/g) ?? []).length, 2);
+  assert.match(source, /const countQueued = async \(\) => countEc2EligibleQueued\(await stores\.queue\.list\(\), \{ waitMs \}\)/);
+  assert.equal((source.match(/^    countQueued[, ]/gm) ?? []).length, 2);
+  assert.match(source, /!event.requestContext && event.job === "queue-recheck"/);
   assert.match(source, /runNightly\(\{ reconcile, alert, accountRemoval, referrals, dmca, notify \}, options\)/);
 });
 

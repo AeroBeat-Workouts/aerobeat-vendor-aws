@@ -11,6 +11,7 @@
 // write on the exact leaseId. A worker whose lease was reissued gets `stale_lease`.
 
 import { createHash, randomUUID } from "node:crypto";
+import { readyForEc2 } from "./worker-options.js";
 import { isDeepStrictEqual } from "node:util";
 import { canonicalMapId } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import {
@@ -333,8 +334,8 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       return item;
     },
 
-    /** @param {{leaseMs?: number, now?: number, minPriority?: number, maxPriority?: number, provider?: string, purpose?: string}} [o] */
-    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity, maxPriority = Infinity, provider, purpose } = {}) {
+    /** @param {{leaseMs?: number, now?: number, minPriority?: number, maxPriority?: number, provider?: string, purpose?: string, waitMs?: number}} [o] */
+    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity, maxPriority = Infinity, provider, purpose, waitMs = 0 } = {}) {
       // Repeat ALL eligibility filters in the atomic write: a Spark scan racing an
       // athlete's priority promotion must not claim the now-EC2 work.
       const predicates = ["((#s = :q) OR (#s = :l AND leaseExpiresAt <= :now))"];
@@ -344,6 +345,12 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       if (Number.isFinite(maxPriority)) { predicates.push("priority <= :maxp"); values[":maxp"] = maxPriority; }
       if (provider !== undefined) { predicates.push("#provider = :provider"); names["#provider"] = "provider"; values[":provider"] = provider; }
       if (purpose !== undefined) { predicates.push("#payload.#purpose = :purpose"); names["#payload"] = "payload"; names["#purpose"] = "purpose"; values[":purpose"] = purpose; }
+      if (waitMs) {
+        names["#provider"] = "provider";
+        values[":publicProvider"] = "beatsaver";
+        values[":cutoff"] = new Date(now - waitMs).toISOString();
+        predicates.push("(#s = :l OR attribute_not_exists(#provider) OR #provider <> :publicProvider OR attribute_not_exists(enqueuedAt) OR enqueuedAt <= :cutoff)");
+      }
       const eligible = predicates.join(" AND ");
       // One Scan page is at most 1 MB; eligible work can sit on a later page.
       /** @type {any[]} */ const items = []; let start;
@@ -355,7 +362,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
       } while (start);
       const candidates = items
-        .filter((c) => (c.state === "queued" || (c.state === "leased" && c.leaseExpiresAt <= now)) &&
+        .filter((c) => readyForEc2(c, now, waitMs) &&
           (c.priority ?? 0) >= minPriority && (c.priority ?? 0) <= maxPriority &&
           (provider === undefined || c.provider === provider) && (purpose === undefined || c.payload?.purpose === purpose))
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));

@@ -244,7 +244,7 @@ source-audio migration or deletion. Use it with the matching service identity,
   Higher-priority joins promote only queued, unleased work, preserving its original
   payload/digest. A racing claim or promotion returns the winning row; valid leased
   work keeps its fence and is joined without mutation.
-- `WORKER_POOL=spark` claims only BeatSaver/backfill at priority0. Default/explicit
+- By default `WORKER_POOL=spark` claims only BeatSaver/backfill at priority0. Default/explicit
   `ec2` has a minimum priority1 even if old configuration supplies `MIN_PRIORITY=0`.
   Both normal and nightly EC2 launcher counts exclude priority0; unattended
   background work cannot start EC2. Unrelated nightly maintenance is unchanged.
@@ -961,7 +961,9 @@ Song generation runs on an EC2 GPU instance that exists only while there is work
   Code updates ship without a new image: `ops/publish-worker-code.sh` uploads source the
   worker pulls at boot; `ops/worker-template.sh <ami>` updates the template.
 - Cost: roughly $0.80/h (g6) or $1.01/h (g5) only while running. Running a g6 all month would be ~$590.
-- `WORKER_MIN_QUEUED` is the load threshold for when Spark workers become first choice.
+- **Spark-first candidate (not deployed):** `SPARK_FIRST_WAIT_MS` defaults to 0 (off); allowed range 0–60000 integer milliseconds. With a positive value Spark tries foreground BeatSaver first, then its usual backfill. EC2 workers and both launchers defer only queued BeatSaver requests, measured from original enqueue (promotion does not reset it). Upload and relay work stays AWS-only. Expired foreground leases are immediately eligible, even with the wait off.
+- Before enabling: obtain rollout approval, verify compatible pins and worker environment propagation, keep `WORKER_MIN_QUEUED=1` and EC2 `MIN_PRIORITY=1`. Verify a private recurring Lambda invocation with payload `{"job":"queue-recheck"}` (proposed every minute). This patch creates no schedule or permissions. Without the trigger a lone job may stall. Rechecks scan the queue and check EC2, so budget for those calls. Set the same wait (proposed 30000) on Spark, EC2 and Lambda, Lambda last. The wait is not a launch deadline: polling, the launch lease, capacity and startup add latency.
+- Rollback: set the wait to 0 on Lambda and both pools, let active leases drain, verify pending work can wake EC2, then remove the new schedule if reverting to the prior wake policy. No job or cache rewrite.
 
 Verified live 2026-11-30: an admin request for BeatSaver 562b2 started a g5.xlarge,
 which generated all five difficulties; the API served the converted bundle; the worker
@@ -974,4 +976,4 @@ terminated itself after ~10 idle minutes.
 - **Bucket:** lifecycle (transient audio 1 day, captures 90 days, abort uploads) and CORS for capture uploads are set by `deploy.sh`.
 - **Live E2E scripts:** `ops/e2e-playlists.sh`, `e2e-curation.sh`, `e2e-roles.sh`, `e2e-rating-capture.sh` (dev accounts from Secrets Manager `aerobeat-dev-accounts`).
 - **My Music:** `ops/e2e-music.sh [youtubeVideoId]` is the live E2E (34 checks). It makes a throwaway paid athlete and free friend, uploads a synthesized track, adds a YouTube link through the relay, shares a playlist, checks the limits, and cleans up (`KEEP=1` keeps the data). Library audio is stored per athlete at `library-audio/<athlete>/<sha256>.<ext>`: private (served only by short-lived presigned URL) and deliberately outside every lifecycle rule, so it never expires. `upload-meta/<sha256>.json` tells the generator where one copy of the file is.
-- **Manual Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs` retain the older manual priority-zero path. The approved nightly source admits at most eight default-only submissions per release-calendar night through the existing EC2 launcher after compatible worker pins and MIN_PRIORITY=0 are verified. No new timer or worker service is added. See `ops/NIGHTLY-BACKFILL-RUNBOOK.md`; this is source integration, not a deployment claim. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.
+- **Manual Spark backfill:** `ops/spark-backfill.sh start|stop|status`, `ops/enqueue-backfill.mjs` retain the older manual priority-zero path. Priority-zero jobs remain Spark-only even if EC2 has MIN_PRIORITY=0. The proposed foreground recheck is separate from nightly maintenance. See `ops/NIGHTLY-BACKFILL-RUNBOOK.md`; this is source integration, not a deployment claim. Chart sweep: `ops/sweep-charts.mjs`, `ops/fix-chart-sweep.mjs`.

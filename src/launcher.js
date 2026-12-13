@@ -3,18 +3,18 @@
 //
 // Policy (Derrick, 2026-11-30): GPUs cost money only while working. A worker starts
 // when new work is queued and none is running, and turns itself off after 10 idle
-// minutes. `minQueued` is the load threshold: today 1 (AWS is the only worker). When
-// Spark workers come online, raise it so AWS only starts once the queue backs up, making
-// AWS the overflow for the home GPUs.
+// minutes. Keep minQueued at one so a single eligible request can wake EC2.
 
 import { EC2Client, RunInstancesCommand, DescribeInstancesCommand, DescribeSubnetsCommand } from "@aws-sdk/client-ec2";
 import { randomUUID } from "node:crypto";
+import { readyForEc2 } from "./worker-options.js";
 
 /** Count only work the EC2 pool can claim; priority-zero backfill belongs to Spark.
- * @param {Array<{state: string, priority?: number}>} items
+ * @param {Array<{state: string, priority?: number, provider?: string, enqueuedAt?: string, leaseExpiresAt?: number}>} items
+ * @param {{now?: number, waitMs?: number}} [options]
  */
-export function countEc2EligibleQueued(items) {
-  return items.filter((item) => item.state === "queued" && (item.priority ?? 0) >= 1).length;
+export function countEc2EligibleQueued(items, { now = Date.now(), waitMs = 0 } = {}) {
+  return items.filter((item) => (item.priority ?? 0) >= 1 && readyForEc2(item, now, waitMs)).length;
 }
 
 /**

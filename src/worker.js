@@ -6,14 +6,14 @@
 // so `shutdown` ends billing. Exits after IDLE_MINUTES with an empty queue.
 //
 // Environment: BUCKET, TABLE_PREFIX, BSGEN_ROOT, PYTHON, VENDOR_REPO, IDLE_MINUTES,
-// STABLE_VERSION, STABLE_WEIGHTS, CONVERTER_VERSION, WORKER_POOL (ec2 default, spark backfill only),
+// STABLE_VERSION, STABLE_WEIGHTS, CONVERTER_VERSION, WORKER_POOL (ec2 default, spark backfill unless SPARK_FIRST_WAIT_MS > 0),
 // MIN_PRIORITY (EC2 floor: 1, skips priority-zero backfill). Region and credentials come from
 // the instance role.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createAwsStores } from "./index.js";
-import { workerProcessOptions } from "./worker-options.js";
+import { workerProcessOptions, workerQueue, sparkWaitMs } from "./worker-options.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
 import { createLocalComputeRunner } from "../../aerobeat-bsgen-service/src/local/compute-runner.js";
@@ -26,6 +26,7 @@ const run = promisify(execFile);
 const env = process.env;
 // Validate pool configuration before AWS/model setup or any queue claims.
 const processOptions = workerProcessOptions(env);
+const waitMs = sparkWaitMs(env);
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 const idleMs = Number(env.IDLE_MINUTES ?? 10) * 60_000;
 const log = (/** @type {string} */ m) => console.log(`${new Date().toISOString()} ${m}`);
@@ -55,6 +56,7 @@ if (env.CONVERTER_VERSION && converterVersion !== env.CONVERTER_VERSION) log(`co
 
 const pipeline = createPipeline({
   ...stores,
+  queue: workerQueue(stores.queue, env.WORKER_POOL, waitMs),
   compute,
   providers: { beatsaver: createBeatSaverProvider(), youtube: createRelayYouTubeProvider({ blobs: stores.blobs }), upload: createLibraryUploadProvider({ blobs: stores.blobs }) },
   gate: createAeroBeatGate({ vendorRepoPath: String(env.VENDOR_REPO) }),
