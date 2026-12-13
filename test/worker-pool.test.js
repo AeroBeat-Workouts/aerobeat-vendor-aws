@@ -162,6 +162,22 @@ test("both normal and nightly EC2 launchers use the eligible count (source wirin
   assert.match(source, /runNightly\(\{ reconcile, alert, accountRemoval, referrals, dmca, notify \}, options\)/);
 });
 
+test("deployment keeps EC2 foreground-only and grants only the private minute rule", async () => {
+  const template = await readFile(new URL("../ops/worker-template.sh", import.meta.url), "utf8");
+  assert.match(template, /^WORKER_POOL=ec2\nMIN_PRIORITY=1\nSPARK_FIRST_WAIT_MS=\$\{SPARK_FIRST_WAIT_MS:-0\}$/m);
+  const { Resources } = JSON.parse(await readFile(new URL("../ops/queue-recheck.json", import.meta.url), "utf8"));
+  const rule = Resources.QueueRecheck.Properties;
+  assert.equal(rule.ScheduleExpression, "rate(1 minute)");
+  assert.equal(rule.State, "ENABLED");
+  assert.equal(rule.Targets.length, 1);
+  assert.match(rule.Targets[0].Arn["Fn::Sub"], /:function:aerobeat-api$/);
+  assert.deepEqual(JSON.parse(rule.Targets[0].Input), { job: "queue-recheck" });
+  assert.deepEqual(Resources.QueueRecheckPermission.Properties, {
+    FunctionName: "aerobeat-api", Action: "lambda:InvokeFunction", Principal: "events.amazonaws.com",
+    SourceArn: { "Fn::GetAtt": ["QueueRecheck", "Arn"] },
+  });
+});
+
 test("manual Spark wrapper explicitly selects its narrow pool (source wiring)", async () => {
   const source = await readFile(new URL("../ops/spark-backfill.sh", import.meta.url), "utf8");
   assert.match(source, /WORKER_POOL=spark IDLE_MINUTES=10 NO_SHUTDOWN=1/);

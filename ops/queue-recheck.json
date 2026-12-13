@@ -1,0 +1,28 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Private wake for eligible AeroBeat conversions without another request",
+  "Resources": {
+    "QueueRecheck": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": "aerobeat-queue-recheck",
+        "ScheduleExpression": "rate(1 minute)",
+        "State": "ENABLED",
+        "Targets": [{
+          "Id": "api",
+          "Arn": { "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:aerobeat-api" },
+          "Input": "{\"job\":\"queue-recheck\"}"
+        }]
+      }
+    },
+    "QueueRecheckPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": "aerobeat-api",
+        "Action": "lambda:InvokeFunction",
+        "Principal": "events.amazonaws.com",
+        "SourceArn": { "Fn::GetAtt": ["QueueRecheck", "Arn"] }
+      }
+    }
+  }
+}

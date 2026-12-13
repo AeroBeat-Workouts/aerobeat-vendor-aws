@@ -12,6 +12,14 @@ Backend2 • December 13 • public activation approved at 2:48 PM ET; not live.
 
 Independent reviewer 7941 reran all five suites against paired service 5740c78: 79/79, GO for offline source, no changes requested. Review confirmed both Spark claims restrict providers, private jobs stay on AWS, conditional claims repeat scan filters and stale leases remain fenced. Expired foreground leases count for launch even with the delay off. Tests call the launcher directly; they do not prove a scheduled Lambda invocation.
 
+## Review checkpoint — no live changes
+
+At 5:30 PM ET, Coordinator requested a hold through Pico R4 restart. No deployment in flight. After restart, obtain the independent release review before any live action.
+
+xuupc: 14/14 worker tests and shell syntax passed. CloudFormation accepted `ops/queue-recheck.json` for validation only. Template source sets EC2 priority one and defaults to zero wait. Local build `/tmp/xuupc-build-XlrFQK` pins 666c9df, dc0ef66 and frozen authoring 91bedbc (not the shared 8adffd3). Seven bundled smoke checks passed. ZIP c13181a10966ee098900afb5ea43d104230826a21a7b7d3bc37aaed2dd212e07 has 707 inputs; compared with the matching installed d8cca8a4 ZIP manifest, only index, lambda, launcher and worker-options changed. Review before deployment. Keep the old ZIP and v64 available. Do not run the broad deploy script.
+
+w2mbw proposal 6d51b6f sent to Coordinator. Fresh QA a46385cf-e7e6-4246-b03d-c682fed3068d registered ready, failed without report. Coordinator assigned 06f3 and 3dcb for independent review.
+
 ## Activation checklist (approved; live checks pending)
 
 1. Confirm cost and placement approval, including recurring Lambda, table scans and EC2 fallback. Confirm Spark availability with 4a82 and do not interrupt the existing variant drain. Pin compatible converter, analysis, weights and service versions. Retain the prior worker, Lambda and configuration for rollback.
