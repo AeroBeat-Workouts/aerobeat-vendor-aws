@@ -2,7 +2,9 @@
 
 Backend2 • 64mqi • December 13 • source and offline tests only. No deployment, schedule creation, cloud reads, worker restart or spend. Coordinator bb753827 receives the diff and results before rollout. Related: 1hdax (lease recovery), service plan `2026-12-12-audio-reuse-and-overflow.md`.
 
-Source and rollback notes pushed at 9fbc28e against checkpoint 869b609. Next: reconcile independent review from 7941 and send the reviewed diff with the checklist to Coordinator bb753827. Foreground reviewer failed without a result. Coordinator received the plan, diff and review request (85153e6f) and assigned 7941. Leave 1hdax open. Do not deploy.
+Complete for source only. Coordinator bb753827 owns integration of 869b609..9fbc28e with checklist 5cfbda4. No activation without Derrick’s approval. Next live check, if approved: verify private scheduler delivery and a lone job waking without another POST. Leave 1hdax open until recovery is proven.
+
+Independent reviewer 7941 reran all five suites against paired service 5740c78: 79/79, GO for offline source, no changes requested. Review confirmed both Spark claims restrict providers, private jobs stay on AWS, conditional claims repeat scan filters and stale leases remain fenced. Expired foreground leases count for launch even with the delay off. Tests call the launcher directly; they do not prove a scheduled Lambda invocation.
 
 ## Activation checklist (requires Derrick’s approval; not executed)
 
