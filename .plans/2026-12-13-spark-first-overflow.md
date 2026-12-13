@@ -1,12 +1,18 @@
 # Spark-first public conversion overflow
 
-Backend2 • 64mqi • December 13 • source and offline tests only. No deployment, schedule creation, cloud reads, worker restart or spend. Coordinator bb753827 receives the diff and results before rollout. Related: 1hdax (lease recovery), service plan `2026-12-12-audio-reuse-and-overflow.md`.
+Backend2 • December 13 • public activation approved at 2:48 PM ET; not live. Connection recovered. Report milestones to bb753827.
 
-Complete for source only. Coordinator bb753827 owns integration of 869b609..9fbc28e with checklist 5cfbda4. No activation without Derrick’s approval. Next live check, if approved: verify private scheduler delivery and a lone job waking without another POST. Leave 1hdax open until recovery is proven.
+1–4 Complete: w4hsi handoff, azxvz diagnostics for natural restart, 64mqi offline source 869b609..9fbc28e and checklist 5cfbda4. Preserve six holds and existing cache keys. No cold generation or bsgen rerun.
+
+5. In progress (xuupc). Coordinator assigned one public-only slot on Spark A. No B/C changes. First prove foreground BeatSaver selection, expired leases and idle without backfill at zero and positive wait. Generic Spark mode falls back to backfill and must not run on A. Live API revision 4dd64f7b-1579-4c4d-a1c4-4607d8032e85 has threshold one and no wait. Converter, weights and bsgen match 4a82. EC2 template v64 matches those pins but sets MIN_PRIORITY=0. Set it explicitly to one for rollout. No AeroBeat minute rule, schedule or matching Lambda permission found. Verify narrow build against installed ZIP, then private delivery and a natural lone-job wake before any delay. Leave 1hdax open.
+
+6. In progress (w2mbw). Create architecture only. Match Queued, Converting, Ready and Failed; notify in-app on Ready/Failed and email on Ready or exhausted retries. Design worker storage, deletion, playlist access and takedown. Writer d813a7c4-ad6c-4728-8d2f-725b3bc6e8b9 registered ready but failed without edits. Backend2 owns draft and review handoff.
+
+7. Pending: dkhh6 waits for original 32b4b metadata, compare dc0ef66 and test before 360 rollout with 467, check teii8 and b7aa packageSha256, defer older audio reuse plan. Update docs, verify, close finished Beads and push.
 
 Independent reviewer 7941 reran all five suites against paired service 5740c78: 79/79, GO for offline source, no changes requested. Review confirmed both Spark claims restrict providers, private jobs stay on AWS, conditional claims repeat scan filters and stale leases remain fenced. Expired foreground leases count for launch even with the delay off. Tests call the launcher directly; they do not prove a scheduled Lambda invocation.
 
-## Activation checklist (requires Derrick’s approval; not executed)
+## Activation checklist (approved; live checks pending)
 
 1. Confirm cost and placement approval, including recurring Lambda, table scans and EC2 fallback. Confirm Spark availability with 4a82 and do not interrupt the existing variant drain. Pin compatible converter, analysis, weights and service versions. Retain the prior worker, Lambda and configuration for rollback.
 2. Prepare a separate rollout change. The current deploy script, worker template and Spark wrapper do not propagate `SPARK_FIRST_WAIT_MS`. Verify actual worker startup environments, not just shell settings. Keep the launcher threshold and EC2 minimum at one (the template’s legacy zero is floored to one). Keep the one-worker ceiling and shared launch lease.
