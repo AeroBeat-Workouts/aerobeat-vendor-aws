@@ -60,7 +60,7 @@ const pipeline = createPipeline({
   compute,
   providers: { beatsaver: createBeatSaverProvider(), youtube: createRelayYouTubeProvider({ blobs: stores.blobs }), upload: createLibraryUploadProvider({ blobs: stores.blobs }) },
   gate: createAeroBeatGate({ vendorRepoPath: String(env.VENDOR_REPO) }),
-  workDir: "/tmp/aerobeat-work",
+  workDir: env.WORKER_WORK_DIR || "/tmp/aerobeat-work",
   converter: { converterVersion: String(env.CONVERTER_VERSION ?? converterVersion), profileHash: "default" },
   versions: { stable: { version: String(env.STABLE_VERSION), weightsHash: weights }, preview: null, legacy: null },
 });
