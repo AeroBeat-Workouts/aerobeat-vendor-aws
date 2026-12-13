@@ -59,6 +59,23 @@ async function claim(pool, items, time = now, waitMs = 30000) {
   return { result, scans, writes };
 }
 
+test("dedicated Spark accepts only foreground BeatSaver and never falls back", async () => {
+  const expired = { ...fresh, state: "leased", leaseExpiresAt: now };
+  const excluded = [...privateJobs, background].flatMap(item => [item, { ...item, state: "leased", leaseExpiresAt: now }]);
+  for (const wait of [0, 30000]) {
+    for (const item of [fresh, expired]) {
+      const { result, writes } = await claim("spark-public", [...excluded, item], now, wait);
+      assert.equal(result, item);
+      assert.equal(writes[0].ExpressionAttributeValues[":provider"], "beatsaver");
+      assert.equal(writes[0].ExpressionAttributeValues[":minp"], 1);
+    }
+    const idle = await claim("spark-public", [...excluded, { ...expired, leaseExpiresAt: now + 1 }], now, wait);
+    assert.equal(idle.result, null);
+    assert.equal(idle.scans.length, 1);
+    assert.equal(idle.writes.length, 0);
+  }
+});
+
 test("opt-in Spark claims public foreground first; never uploads or relay, even on fallback", async () => {
   assert.equal(sparkWaitMs({}), 0);
   assert.equal(sparkWaitMs({ SPARK_FIRST_WAIT_MS: "30000" }), 30000);

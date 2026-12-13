@@ -21,7 +21,8 @@ export function readyForEc2(item, now, waitMs) {
 /** @param {ReturnType<typeof import('./index.js').createDynamoQueueStore>} queue
  * @param {string | undefined} pool @param {number} waitMs */
 export function workerQueue(queue, pool, waitMs) {
-  if (!waitMs) return queue;
+  // Dedicated foreground workers use the service filters below, never EC2 grace or a second claim.
+  if (!waitMs || pool === "spark-public") return queue;
   return { ...queue, async claim(/** @type {Parameters<typeof queue.claim>[0]} */ options) {
     if (pool !== "spark") return queue.claim({ ...options, waitMs });
     const foreground = await queue.claim({ leaseMs: options?.leaseMs, now: options?.now, provider: "beatsaver", minPriority: 1 });
@@ -32,6 +33,9 @@ export function workerQueue(queue, pool, waitMs) {
 /** @param {{WORKER_POOL?: string, MIN_PRIORITY?: string}} [env] */
 export function workerProcessOptions(env = {}) {
   const pool = env.WORKER_POOL ?? "ec2";
+  if (pool === "spark-public") {
+    return { leaseMs: 15 * 60_000, provider: "beatsaver", minPriority: 1 };
+  }
   if (pool === "spark") {
     return { leaseMs: 15 * 60_000, provider: "beatsaver", purpose: "backfill", minPriority: 0, maxPriority: 0 };
   }
