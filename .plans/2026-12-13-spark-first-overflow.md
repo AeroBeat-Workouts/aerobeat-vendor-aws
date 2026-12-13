@@ -1,0 +1,9 @@
+# Spark-first public conversion overflow
+
+Backend2 • 64mqi • December 13 • source and offline tests only. No deployment, schedule creation, cloud reads, worker restart or spend. Coordinator bb753827 receives the diff and results before rollout. Related: 1hdax (lease recovery), service plan `2026-12-12-audio-reuse-and-overflow.md`.
+
+Give a ready Spark the first chance at new interactive BeatSaver work. Reuse the same queued item and conditional claim. Do not send uploads, relay jobs or other providers to Spark. Do not put priority-zero work on EC2. Keep existing backfill-only Spark startup unchanged until explicitly enabled.
+
+1. Opt in through a shared wait setting, off by default. An enabled Spark tries public foreground before its existing narrow backfill claim. An enabled EC2 worker skips fresh public jobs for the same bounded interval as its launcher. Private jobs remain immediately eligible on AWS. No new routing table or heartbeat service: a missed claim within the interval is the signal for busy or absent Sparks. This trades an immediate capacity estimate for a bounded wait. Propose 30 seconds, not a live setting.
+2. Recover expired leases immediately. Reuse the existing launch lease and worker limit. Add a scheduled Lambda entry for rechecking eligible items without another request. Before enabling the delay, verify a recurring trigger (proposed once per minute), one-job threshold and matching configuration on all workers. Without a trigger a lone delayed job can stall. No schedule change in this patch.
+3. Test free, busy and offline Sparks, private isolation, priority-zero exclusion, fresh and expired leases, launch races and atomic claim conditions with offline clients. Verify the actual worker and launcher use the same policy. Document settings and rollback. Report remaining installed checks separately.
