@@ -1,6 +1,6 @@
 # Spark-first public conversion overflow
 
-Backend2 • December 13 • public activation approved at 2:48 PM ET; not live. At 6:00 PM ET the connection was working again and bb753827 confirmed the R4 hold lifted. The local ZIP still matches c13181a1. Await 7941’s release verdict on 666c9df + 89fa7ef before live changes. Check the installed worker bundle against the candidate now. Report activation milestones to bb753827.
+Backend2 • December 13 • public activation approved at 2:48 PM ET; not live. At 6:00 PM ET the connection was working again and bb753827 confirmed the R4 hold lifted. The local ZIP still matches c13181a1. Await 7941’s release verdict on 666c9df + 89fa7ef before live changes. EC2 v64 fetches archive 3ced4533 (read at 6:02 PM ET). Six AWS source files differ from 666c9df, launch-lease.js is absent, and nine service files differ from dc0ef66. Matching model pins alone do not establish worker compatibility. Isolate the routing changes against the downloaded bundle and check the real worker entry before changing the template. Preserve the current bundle for rollback. Report activation milestones to bb753827.
 
 1–4 Complete: w4hsi handoff, azxvz diagnostics for natural restart, 64mqi offline source 869b609..9fbc28e and checklist 5cfbda4. Preserve six holds and existing cache keys. No cold generation or bsgen rerun.
 
