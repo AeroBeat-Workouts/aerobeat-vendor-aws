@@ -1,0 +1,34 @@
+--- v11
++++ v12
+@@ -157,5 +157,9 @@
+         "rds:AddTagsToResource",
+-        "rds:RemoveTagsFromResource"
+-      ],
+-      "Resource": "*",
++        "rds:RemoveTagsFromResource",
++        "cloudfront:Update*"
++      ],
++      "NotResource": [
++        "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
++        "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6"
++      ],
+       "Condition": {
+@@ -317,15 +321,5 @@
+       ],
+-      "NotResource": "arn:aws:events:us-east-1:843645575621:rule/aerobeat-recording-analysis-*",
+-      "Condition": {
+-        "StringNotEquals": {
+-          "aws:ResourceTag/project": "aerobeat"
+-        }
+-      }
+-    },
+-    {
+-      "Effect": "Deny",
+-      "Action": "cloudfront:Update*",
+-      "NotResource": [
+-        "arn:aws:cloudfront::843645575621:response-headers-policy/425690f8-3c0b-44cb-bd46-23736faaa4b5",
+-        "arn:aws:cloudfront::843645575621:response-headers-policy/601311d6-bcbf-4408-ae39-0a8db51e54b6"
++      "NotResource": [
++        "arn:aws:events:us-east-1:843645575621:rule/aerobeat-recording-analysis-*",
++        "arn:aws:events:us-east-1:843645575621:rule/aerobeat-queue-recheck"
+       ],
