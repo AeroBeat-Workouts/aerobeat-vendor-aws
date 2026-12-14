@@ -1,6 +1,6 @@
 # Spark-first public conversion overflow
 
-**December 14, 12:09 PM ET — Backend2 resumed after a connection failure.**
+**December 14 — Backend2 resumed after a second connection failure.** The 1:25 PM ET read-only check succeeded. No product change was needed.
 
 - **xuupc — observing only.** CloudTrail returned no RunInstances events since December 13 at 7:44 PM ET. Spark B was active with zero restarts and no new journal entries since 10:05 PM ET. Lambda wait was zero. Watch for real EC2 startup and a lone public BeatSaver wake without a second POST. Report proof to bb753827 before any grace decision. Check for the worker’s possible idle exit around 6:48 PM ET; report an exit, do not restart. No forced jobs or redeployment.
 - **w4hsi — local Flow complete, Mixed pending.** Root467 reported four songs each at Easy 90° and 360°, all eight bindings checked, recorded gaps 4.50–5.72 seconds (0ruxr). Not installed proof.
