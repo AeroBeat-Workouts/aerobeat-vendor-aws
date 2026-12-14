@@ -1,6 +1,6 @@
 # Create: private uploads on Sparks
 
-Backend2 • w2mbw • Proposal for Derrick, December 13. Design only. No upload, storage, sharing or notification change is live. The public Spark A worker must never claim uploads.
+Backend2 • w2mbw • Proposal for Derrick, December 13. Design only. No upload, storage, sharing or notification change is live. The public Spark worker must never claim uploads.
 
 **Decision proposed:** Keep My Music as the owner of access and the existing queue as the owner of work. Store private originals in the current private library. Give an authorized Spark a temporary working copy, not a permanent second library. This uses cloud storage but lets an athlete play a finished song while the Spark is offline.
 
@@ -12,14 +12,14 @@ Backend2 • w2mbw • Proposal for Derrick, December 13. Design only. No upload
 
 ## Where audio goes
 
-- Add a separate private-upload worker role, never a fallback of the public pool. It claims only approved upload jobs through the current conditional claim. Keep relay jobs separate. Give Spark first chance; only an authorized private AWS worker may take still-unclaimed work after the agreed grace period. Reuse the launcher recheck and lease expiry. Do not expand access for the catalog workers.
+- Add a separate private-upload worker role, never a fallback of the public pool. It claims only approved upload jobs through the current conditional claim. Keep relay jobs separate. Today generic EC2 workers can take uploads immediately. When private routing starts, exclude uploads from both the generic launch count and conditional claim. Give the private Spark first chance; only an authorized private AWS worker may take still-unclaimed work after the agreed grace period. Reuse the launcher recheck and lease expiry. Do not expand access for the catalog workers.
 - Resolve an active owner copy at claim time. Supply time-limited access to that object, not library-list access. Keep private URLs out of queue records, logs and notices. Download into a restricted per-lease scratch directory, verify size and hash, then rename the completed file into the working location. Keep derivatives private. Never place raw audio in a public chart package.
 - To move work between Sparks, let the old lease end and have the new claimant read the authorized original again. No direct machine-to-machine copy. Recheck current lease, owner rights and tombstone before publishing. A stale worker cannot publish or notify. Delete scratch on success, failure, cancellation and expiry; remove abandoned directories before accepting work on restart.
 - Owner deletion revokes that copy immediately. Cancel its pending access and erase scratch; retire its library object subject to existing legal retention. If another owner has a verified copy, resolve that copy separately. If none remains, stop the job. Never treat a retained object as available audio.
 
 ## Completion and recovery
 
-Record the terminal transition with the accepted job result. Deliver from that durable result even when the app is closed; do not depend on opening the library to refresh it. Resolve still-authorized followers and deduplicate by account, conversion attempt, terminal state and channel. Retry failed delivery separately from conversion. A repeated completion cannot create another notice.
+Record the terminal transition with the accepted job result. Deliver from that durable result even when the app is closed; do not depend on opening the library to refresh it. Use the same delivery path when an owner's entry becomes Ready through a cache hit, late follow or re-add after deletion, even without a new job event. Resolve still-authorized followers and deduplicate by account, library entry lifetime, conversion attempt, terminal state and channel. Retry failed delivery separately from conversion. A repeated completion cannot create another notice.
 
 - Ready: in-app and email, linking to the authenticated playable track.
 - Failed: in-app with the recovery action. Email only when retries are exhausted. Link to the account queue, not the file. Suppress intermediate retry alerts and notices for deleted entries. Keep copyright notices in the existing DMCA process.
