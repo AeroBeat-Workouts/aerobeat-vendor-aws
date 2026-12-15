@@ -52,6 +52,8 @@ function offline() {
       const store = createDynamoAthleteStore({ doc, table: athletes });
       return Response.json(await store.findOrCreateByIdentity('cognito:sub-0'));
     }
+    if (path === '/v1/playlists/popular') return Response.json({ window: '30d',
+      playlists: ['b', 'c', 'a', 'd'].map(id => ({ id, songs: [{ mapId: id }] })) });
     assert.equal(path, '/v1/workouts/for-you');
     return Response.json({ state: 'ready', basis: 'taste', workout: { songs: [{}], totalSeconds: 902 } });
   }
@@ -60,12 +62,15 @@ function offline() {
 
 test('24 suppressed Free identities, signed verification, stable replay and scoped delete plans', async () => {
   const io = offline();
-  assert.equal((await seed(io)).inserted, 24);
+  const first = await seed(io);
+  assert.equal(first.inserted, 24);
+  assert.deepEqual(first.signed.popular, ['b', 'c', 'a', 'd']);
   const snapshot = structuredClone(io.rows);
   assert.equal((await seed(io)).inserted, 0);
   assert.deepEqual(io.rows, snapshot);
   assert.equal(io.users.size, 24);
-  assert.deepEqual(io.signed, ['/v1/me', '/v1/workouts/for-you', '/v1/me', '/v1/workouts/for-you']);
+  const reads = ['/v1/me', '/v1/workouts/for-you', '/v1/playlists/popular'];
+  assert.deepEqual(io.signed, [...reads, ...reads]);
   const store = createDynamoActivityStore({ doc: io.doc, table: activity, meta });
   const { picks } = createDynamoMetaStores({ doc: io.doc, table: meta });
   const counts = {};

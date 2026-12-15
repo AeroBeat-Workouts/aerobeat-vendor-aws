@@ -47,7 +47,10 @@ async function verify(io, athlete, password) {
   check(me.athleteId === athlete.athleteId && me.tier === 'free', 'signed Free binding');
   const { state, basis, workout } = await get(io, 'workouts/for-you', token);
   check(state === 'ready' && basis === 'taste' && workout?.songs?.length > 0 && Number.isFinite(workout.totalSeconds), 'personalized workout');
-  return { status: 200, state, basis, songs: workout.songs.length, seconds: workout.totalSeconds };
+  const { window, playlists } = await get(io, 'playlists/popular', token);
+  check(window === '30d' && Array.isArray(playlists) && playlists.length && playlists.every(p => p.id && p.songs?.length), 'signed Popular');
+  return { status: 200, state, basis, songs: workout.songs.length, seconds: workout.totalSeconds,
+    popular: playlists.map(p => p.id) };
 }
 
 export async function seed(io) {
