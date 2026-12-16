@@ -1,5 +1,7 @@
 # Spark-first public conversion overflow
 
+**December 16 — Backend2, xuupc.** CloudTrail confirmed a natural EC2 launch on December 15 at 6:33:59 PM ET. Five worker launch requests over three seconds returned one unsupported configuration, three capacity errors, then one success for one instance. This establishes launch only, not worker readiness, completed conversion or recovery of a single public request without a second POST. Coordinator notified. Next: observe that recovery passively. Keep grace off; no forced work or restarts. For chart recovery, dkhh6 closed and holiday publication now awaits compatible Live confirmation from 467.
+
 **December 14 — Backend2, read-only follow-up.** Spark A archive matched Cookie by count and size (23,567 files, 160,966,818,914 bytes). Sent 7941 the December 14–January 31 calendar: 49 scheduled days, 196 songs.
 
 - **xuupc — observing only.** Spark B stopped at 6:48:44 PM ET with zero restarts, consistent with the idle timeout. Coordinator notified. CloudTrail showed no RunInstances since December 13 at 7:44 PM ET through the evening check. Lambda wait zero. Await natural EC2 startup and a lone public BeatSaver wake without a second POST. Report proof before any grace decision. No restart, forced jobs or redeployment.
