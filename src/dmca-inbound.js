@@ -2,6 +2,7 @@
 // Private SES metadata receiver and narrowly approved, transient Google setup relay.
 // Never log an event, headers, body, attachment, SDK request or verification code.
 import { createHash, randomUUID } from "node:crypto";
+import { renderForwardingEmail } from "../../aerobeat-bsgen-service/src/domain/notify-email.js";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { SESv2Client, GetSuppressedDestinationCommand, SendEmailCommand } from "@aws-sdk/client-sesv2";
@@ -49,12 +50,17 @@ export function createGoogleSetupRelay({ client = new SESv2Client({}) } = {}) {
     catch (error) { if (error?.name !== "NotFoundException") throw new Error("Setup relay unavailable"); }
     if (["BOUNCE", "COMPLAINT"].includes(suppression?.SuppressedDestination?.Reason)) throw new Error("Setup relay unavailable");
     const boundary = `aerobeat-setup-${randomUUID()}`;
+    const alternative = `aerobeat-body-${randomUUID()}`;
+    const html = Buffer.from(renderForwardingEmail(), "utf8").toString("base64");
     const message = [
       `From: ${FROM}`, `To: ${SETUP_RECIPIENT}`, "Subject: AeroBeat Google forwarding setup", "MIME-Version: 1.0",
       `Content-Type: multipart/mixed; boundary="${boundary}"`, "", `--${boundary}`,
+      `Content-Type: multipart/alternative; boundary="${alternative}"`, "", `--${alternative}`,
       'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: 7bit", "",
       "Derrick: open the attached original Google message to review the forwarding request. Confirm it manually only if you requested this setup.",
-      "", `--${boundary}`, 'Content-Type: application/octet-stream; name="original.eml"',
+      "", `--${alternative}`, 'Content-Type: text/html; charset="UTF-8"', "Content-Transfer-Encoding: base64", "",
+      html.match(/.{1,76}/g).join("\r\n"), `--${alternative}--`,
+      `--${boundary}`, 'Content-Type: application/octet-stream; name="original.eml"',
       'Content-Disposition: attachment; filename="original.eml"', "Content-Transfer-Encoding: base64", "",
       base64.match(/.{1,76}/g).join("\r\n"), `--${boundary}--`, "",
     ].join("\r\n");

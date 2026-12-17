@@ -56,10 +56,12 @@ try {
       // Assert booleans only: failure output must never contain rendered private postal details.
       assert.ok(typeof body.Text?.Data === "string" && typeof body.Html?.Data === "string", "both alternative parts required");
       assert.ok(body.Html.Data.includes(">Open AeroBeat</a>") && body.Html.Data.includes(">Unsubscribe</a>"), "labelled email links required");
-      assert.ok(!/https?:\/\//.test(body.Html.Data.replace(/<[^>]*>/g, "")), "no visible raw URLs in HTML");
-      assert.ok(!/<img|<script|<iframe|@import/i.test(body.Html.Data), "lightweight email without remote assets");
-      assert.ok(body.Html.Data.includes("font-size:11px;color:#737B84"), "small grey mailing footer required");
-      assert.ok(/font-size:30px[^>]*color:#1E5BD6">AeroBeat<\/div>/.test(body.Html.Data), "single light-blue wordmark required");
+      const html = body.Html.Data;
+      assert.ok(!/https?:\/\//.test(html.split('<body')[1].replace(/<[^>]*>/g, "")), "no visible raw URLs in HTML");
+      const assets = [...html.matchAll(/(?:src="|url\(')([^'"]+)/g)].map(m => m[1]);
+      assert.ok(!/<script|<iframe|@import/i.test(html) && assets.length === 4 && ['michroma.ttf','exo2.ttf','barlow.ttf','trace.png'].every(name => assets.includes(`https://www.aerobeat-workouts.com/email/v1/${name}`)), "only fixed brand assets");
+      assert.ok(html.includes("font-size:14px;color:#41657B"), "readable mailing footer required");
+      assert.ok((html.match(/>AEROBEAT<\/span>/g) ?? []).length === 1, "single live wordmark required");
       const footer = body.Html.Data.split('<div style="max-width:520px')[1]?.split("</body>")[0] ?? "";
       const lines = [...footer.matchAll(/<div(?: style="[^"]*")?>([^<]*)<\/div>/g)].map((m) => m[1]);
       assert.ok(lines.length === 2 && lines[0] === "AeroBeat by Gambit Games LLC" && !!lines[1]?.trim(), "two nonempty address-content lines required");

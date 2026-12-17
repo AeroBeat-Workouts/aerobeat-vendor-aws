@@ -1,5 +1,11 @@
 # aerobeat-vendor-aws
 
+## Email branding
+
+Build the Google forwarding relay alongside `aerobeat-bsgen-service` for its shared HTML card. The plain-text instructions and original message attachment remain available.
+
+`node ops/render-verification-email.mjs` prints a staged Cognito code template for sign-up and recovery. It does not contact AWS. The hosted pool still uses `COGNITO_DEFAULT`; do not switch to SES delivery or apply this template without separate approval.
+
 ## Lane correction (current December11 at18:55ET)
 
 The current API runs selected preset1.2.3, ZIP
