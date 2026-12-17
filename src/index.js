@@ -675,6 +675,16 @@ export function createDynamoSocialStore({ table, doc }) {
       const check = cur == null ? { ConditionExpression: "attribute_not_exists(pk)" }
         : { ConditionExpression: "p = :cur", ExpressionAttributeValues: { ":cur": cur } };
       const oldKeys = handleKeys(cur), newKeys = handleKeys(next);
+      // Shared bases are permanent. A guarded same-value Update checks the sentinel
+      // with existing UpdateItem permission (the API role lacks ConditionCheckItem).
+      const base = { pk: oldKeys[0], sk: "key" };
+      const reserved = base.pk && (await doc.send(new GetCommand({
+        TableName: table, Key: base, ConsistentRead: true,
+      }))).Item?.legacyReserved === true;
+      if (reserved) {
+        oldKeys.shift();
+        if (newKeys[0] === base.pk) newKeys.shift();
+      }
       const ownedOrAbsent = {
         ConditionExpression: "attribute_not_exists(pk) OR athleteId = :owner",
         ExpressionAttributeValues: { ":owner": a },
@@ -688,6 +698,11 @@ export function createDynamoSocialStore({ table, doc }) {
         ...oldKeys.filter(pk => !newKeys.includes(pk)).map(pk => ({ Delete: {
           TableName: table, Key: { pk, sk: "key" }, ...ownedOrAbsent,
         } })),
+        ...(reserved ? [{ Update: {
+          TableName: table, Key: base, UpdateExpression: "SET legacyReserved = :yes",
+          ConditionExpression: "legacyReserved = :yes AND attribute_not_exists(athleteId)",
+          ExpressionAttributeValues: { ":yes": true },
+        } }] : []),
       ];
       try {
         await doc.send(new TransactWriteCommand({ TransactItems: items }));

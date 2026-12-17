@@ -1,6 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { PutCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { suite, test } from "../scripts/run-tests.js";
 import { createDynamoSocialStore } from "../src/index.js";
 
@@ -37,9 +37,19 @@ test("stale settings writes return false without retrying; other errors propagat
   await assert.rejects(store.putProfile("a", age, null), failure);
 });
 
-async function capture(cur, next) {
+const baseKey = { pk: "name#nova", sk: "key" };
+const sentinel = { ...baseKey, legacyReserved: true };
+async function capture(cur, next, baseItem = undefined) {
   const calls = [];
-  const doc = { async send(cmd) { assert.ok(cmd instanceof TransactWriteCommand); calls.push(cmd.input.TransactItems); } };
+  const doc = { async send(cmd) {
+    if (cmd instanceof GetCommand) {
+      assert.ok(cur?.handle);
+      assert.deepEqual(cmd.input, { TableName: table, Key: baseKey, ConsistentRead: true });
+      return { Item: baseItem };
+    }
+    assert.ok(cmd instanceof TransactWriteCommand);
+    calls.push(cmd.input.TransactItems);
+  } };
   const store = createDynamoSocialStore({ table, doc: /** @type {any} */ (doc) });
   assert.equal(await store.saveHandle("a", cur, next), "saved");
   assert.equal(calls.length, 1);
@@ -90,9 +100,41 @@ test("clear retains age while null deletes the profile, both releasing owned key
   checkRelease(deleted);
 });
 
+test("shared legacy base stays reserved on unchanged, case-only, rename, clear and delete", async () => {
+  for (const next of [first, { ...first, handle: "NOVA" }, renamed, age, null]) {
+    const ordinary = await capture(first, next);
+    const shared = await capture(first, next, sentinel);
+    assert.deepEqual(shared.pop(), { Update: {
+      TableName: table, Key: baseKey, UpdateExpression: "SET legacyReserved = :yes",
+      ConditionExpression: "legacyReserved = :yes AND attribute_not_exists(athleteId)",
+      ExpressionAttributeValues: { ":yes": true },
+    } });
+    assert.deepEqual(shared, ordinary.filter(i => (i.Put?.Item ?? i.Delete.Key).pk !== baseKey.pk));
+  }
+});
+
+test("reserved base rejects new claims; changed sentinel invalidates a case-only save", async () => {
+  const doc = { async send(cmd) {
+    if (cmd instanceof GetCommand) return { Item: sentinel };
+    const items = cmd.input.TransactItems;
+    const index = items.findIndex(i => (i.Put?.Item ?? i.Update?.Key)?.pk === sentinel.pk);
+    assert.ok(index > 0);
+    if (items[index].Put) assert.equal(items[index].Put.ConditionExpression, "attribute_not_exists(pk)");
+    throw Object.assign(new Error("cancelled"), {
+      name: "TransactionCanceledException",
+      CancellationReasons: items.map((_, i) => ({ Code: i === index ? "ConditionalCheckFailed" : "None" })),
+    });
+  } };
+  const store = createDynamoSocialStore({ table, doc: /** @type {any} */ (doc) });
+  assert.equal(await store.saveHandle("b", null, first), "taken");
+  assert.equal(await store.saveHandle("a", first, { ...first, handle: "NOVA" }), "stale");
+});
+
 test("only failed reservations mean taken; stale writes and provider failures are distinct", async () => {
   async function cancel(index, code = "ConditionalCheckFailed") {
-    const doc = { async send() { throw Object.assign(new Error("cancelled"), {
+    const doc = { async send(cmd) {
+      if (cmd instanceof GetCommand) return {};
+      throw Object.assign(new Error("cancelled"), {
       name: "TransactionCanceledException", CancellationReasons: Array.from({ length: 5 }, (_, i) => ({ Code: i === index ? code : "None" })),
     }); } };
     return createDynamoSocialStore({ table, doc: /** @type {any} */ (doc) }).saveHandle("a", first, renamed);
