@@ -638,6 +638,13 @@ export function createDynamoMetaStores({ table, doc, now = Date.now }) {
   return { settings, picks, playlistStore, ratings, kv };
 }
 
+/** @param {any} profile */
+function handleKeys(profile) {
+  if (!profile?.handle) return [];
+  const base = profile.handle.toLowerCase();
+  return [`name#${base}`, `handle#${base}#${profile.number}`];
+}
+
 /**
  * Friends social store. Table `aerobeat-social` (pk, sk). Profiles are `ath#<id>`/`profile`;
  * unique keys (friend codes, handles) are `<key>`/`key`, claimed with a condition.
@@ -651,6 +658,40 @@ export function createDynamoSocialStore({ table, doc }) {
     async putProfile(a, p) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `ath#${a}`, sk: "profile", p } })); },
     /** @param {string} a */
     async deleteProfile(a) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `ath#${a}`, sk: "profile" } })); },
+    /** @param {string} a @param {any} cur @param {any} next @returns {Promise<'saved'|'taken'|'stale'>} */
+    async saveHandle(a, cur, next) {
+      const profile = { pk: `ath#${a}`, sk: "profile" };
+      const check = cur == null ? { ConditionExpression: "attribute_not_exists(pk)" }
+        : { ConditionExpression: "p = :cur", ExpressionAttributeValues: { ":cur": cur } };
+      const oldKeys = handleKeys(cur), newKeys = handleKeys(next);
+      const ownedOrAbsent = {
+        ConditionExpression: "attribute_not_exists(pk) OR athleteId = :owner",
+        ExpressionAttributeValues: { ":owner": a },
+      };
+      // DynamoDB permits only one operation per item, including case-only renames.
+      const items = [
+        next === null ? { Delete: { TableName: table, Key: profile, ...check } }
+          : { Put: { TableName: table, Item: { ...profile, p: next }, ...check } },
+        ...newKeys.map(pk => ({ Put: { TableName: table, Item: { pk, sk: "key", athleteId: a },
+          ...(oldKeys.includes(pk) ? ownedOrAbsent : { ConditionExpression: "attribute_not_exists(pk)" }) } })),
+        ...oldKeys.filter(pk => !newKeys.includes(pk)).map(pk => ({ Delete: {
+          TableName: table, Key: { pk, sk: "key" }, ...ownedOrAbsent,
+        } })),
+      ];
+      try {
+        await doc.send(new TransactWriteCommand({ TransactItems: items }));
+        return "saved";
+      } catch (e) {
+        const error = /** @type {any} */ (e);
+        if (error.name !== "TransactionCanceledException") throw e;
+        const reasons = error.CancellationReasons ?? [];
+        for (const [i, reason] of reasons.entries()) {
+          if (reason.Code === "ConditionalCheckFailed") return i > 0 && i <= newKeys.length ? "taken" : "stale";
+        }
+        if (reasons.some(r => r.Code === "TransactionConflict")) return "stale";
+        throw e;
+      }
+    },
     /** @param {string} k @param {string} a */
     async claim(k, a) {
       try { await doc.send(new PutCommand({ TableName: table, Item: { pk: k, sk: "key", athleteId: a }, ConditionExpression: "attribute_not_exists(pk)" })); return true; }
