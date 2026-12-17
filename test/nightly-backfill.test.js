@@ -199,6 +199,40 @@ for (const failureAt of ['store', 'fetch setup', 'fetch']) {
   });
 }
 
+async function alertText(f, options) {
+  let text;
+  const alert = createNightlyAlert({ notify: { opsNightly: async m => { text = m.text; } }, log: () => {} });
+  await createNightlyBackfill({ ...f.deps, alert })(options);
+  return text;
+}
+
+test('queue findings are counted beyond the diagnostic sample, not reported as daily failures', async () => {
+  const jobs = Array.from({ length: 15125 }, (_, i) => ({ id: `raw-${i}`, state: 'queued', enqueuedAt: 'invalid' }));
+  jobs.push({ id: 'expired', state: 'leased', leaseExpiresAt: 0 });
+  const text = await alertText(fixture({ ready: true, jobs }));
+  const [summary, details] = text.split('\n\nTechnical details:\n');
+  assert.match(summary, /^AT RISK/);
+  assert.match(summary, /Affected dates: none identified \(checked: 2026-12-08, 2026-12-09\)/);
+  assert.match(summary, /Default daily song checks passed/);
+  assert.match(summary, /backend team: Check queue/);
+  assert.match(summary, /15,126.*\n.*15,125.*\nExpired worker leases: 1/);
+  assert.doesNotMatch(summary, /raw-/);
+  assert.match(details, /^First 16 findings:/);
+  assert.equal(details.match(/raw-/g).length, 16);
+  assert.match(details, /raw-15$/);
+});
+
+test('distinguish missing schedule, unverified songs, and a silent clean run', async () => {
+  const f = fixture({ ready: true });
+  f.deps.playlists.store.getDay = async date => date.endsWith('09') ? null : `custom-${date}`;
+  assert.match(await alertText(f), /^BROKEN.*\nAffected dates: 2026-12-09 \(checked:/);
+  for (const text of [await alertText(fixture({ ready: true, badPackage: true })), await alertText(fixture({ ready: true }), { budgetMs: 0 })]) {
+    assert.match(text, /^AT RISK.*\nAffected dates: 2026-12-08, 2026-12-09/);
+    assert.match(text, /Some daily songs may not load/);
+  }
+  assert.equal(await alertText(fixture({ ready: true })), undefined);
+});
+
 test('shared alert handles an exception without calendar fields', async () => {
   const messages = [];
   const alert = createNightlyAlert({ notify: { opsNightly: async m => messages.push(m) }, log: () => {} });

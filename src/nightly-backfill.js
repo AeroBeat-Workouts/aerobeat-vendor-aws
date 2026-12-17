@@ -13,6 +13,37 @@ export async function reserveNightlyAdmission(doc, table, day, cap) {
   } catch (e) { if (e.name === "ConditionalCheckFailedException") return false; throw e; }
 }
 
+function nightlyEmail({ calendar, dailyIssues, staleQueued, expiredLeases, failureCount = 1, failures, error }) {
+  const dates = calendar && [calendar.current, calendar.next];
+  const affected = dates?.filter(date => dailyIssues?.[date]);
+  const unknown = !dates || !dailyIssues || error;
+  const missing = affected?.some(date => dailyIssues[date] === "missing");
+  const queue = staleQueued || expiredLeases;
+  const verdict = unknown ? "AT RISK — The nightly check did not finish."
+    : missing ? "BROKEN — A daily playlist is missing or invalid."
+    : affected.length ? "AT RISK — Daily song readiness could not be confirmed."
+    : queue ? "AT RISK — Song preparation may be delayed."
+    : "AT RISK — Background song preparation needs attention.";
+  const impact = unknown ? "Daily availability is unknown. This is not a confirmed outage."
+    : missing ? "A daily workout may be unavailable."
+    : affected.length ? "Some daily songs may not load."
+    : "Default daily song checks passed. Other songs may take longer to become available. This check does not cover workout variants.";
+  const actions = [];
+  if (unknown) actions.push("Investigate the interrupted check and verify both daily playlists.");
+  else if (affected.length) actions.push("Verify the schedule and song files for the affected dates now.");
+  if (queue) actions.push("Check queue timestamps and whether workers are processing songs.");
+  if (!unknown && failureCount > staleQueued + expiredLeases) actions.push("Check the nightly report for song or worker errors.");
+  const count = n => n.toLocaleString("en-US");
+  const lines = [verdict, `Affected dates: ${unknown ? "unknown" : affected.join(", ") || "none identified"}${dates ? ` (checked: ${dates.join(", ")})` : ""}.`,
+    `Athletes: ${impact}`, `AeroBeat backend team: ${actions.join(" ")}`,
+    `Findings this run: ${count(failureCount)}. These are not failed workouts.`];
+  if (staleQueued) lines.push(`Queued over 30 minutes or missing a valid timestamp: ${count(staleQueued)}.`);
+  if (expiredLeases) lines.push(`Expired worker leases: ${count(expiredLeases)}.`);
+  const details = failures ?? [error ?? "Unexpected reconciliation failure"];
+  const sample = details.length < failureCount ? `First ${details.length} findings:\n` : "";
+  return `${lines.join("\n")}\n\nTechnical details:\n${sample}${details.join("\n")}`;
+}
+
 // Shared by ordinary readiness failures and unexpected controller exceptions.
 export function createNightlyAlert({ notify, log = console.error }) {
   return async reportOrError => {
@@ -20,9 +51,7 @@ export function createNightlyAlert({ notify, log = console.error }) {
       ? { reconciled: false, failureCount: 1, failures: [reportOrError.message], error: reportOrError.message }
       : reportOrError;
     log(JSON.stringify({ level: "alert", nightlyBackfill: report }));
-    const dates = report.calendar ? `${report.calendar.current} / ${report.calendar.next}: ` : "";
-    if (notify) await notify.opsNightly({
-      text: `${report.failureCount ?? 1} failures; ${dates}${(report.failures ?? [report.error ?? "unexpected reconciliation failure"]).join("; ")}` });
+    if (notify) await notify.opsNightly({ text: nightlyEmail(report) });
     return report;
   };
 }
@@ -63,6 +92,12 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
     const report = { identity, dryRun, checkedAt: new Date(started).toISOString(), deadline: new Date(deadline).toISOString(),
       queued: 0, submitted: 0, nightlyBudgetExhausted: false, joined: 0, ready: 0, excluded: 0, inspected: 0, pending: 0, failures: [], failureCount: 0, reconciled: false };
     const fail = (message) => { report.failureCount++; if (report.failures.length < 16) report.failures.push(message); };
+    report.dailyIssues = {};
+    report.staleQueued = report.expiredLeases = 0;
+    const dailyFailure = (dates, message, issue = "unverified") => {
+      for (const date of dates) report.dailyIssues[date] = issue;
+      fail(message);
+    };
     const within = () => now() < deadline;
     // Daily readiness and admission share one availability result per song/run.
     // Do not retain stale provider results across nightly invocations.
@@ -83,7 +118,7 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
       const id = await playlists.store.getDay(date);
       const p = id ? await playlists.store.get(id) : null;
       if (!p || p.status !== "scheduled" || p.date !== date || !p.songs?.length) {
-        fail(`${date === day ? "current release missed" : "next release not ready"}: ${date} missing scheduled calendar owner`); continue;
+        dailyFailure([date], `${date === day ? "current release missed" : "next release not ready"}: ${date} missing scheduled calendar owner`, "missing"); continue;
       }
       for (const ref of p.songs) {
         priorityRefs.set(key(ref), ref);
@@ -101,7 +136,8 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
     // Slow deployed metadata reads must not consume every later song's probe budget.
     // Check at most four songs together, keeping the same shared 60-second limit.
     const checkReadiness = async ref => {
-      if (now() >= readinessDeadline) { fail("readiness deadline exhausted; unchecked daily songs are NOT ready"); return; }
+      const dates = dailyDates.get(key(ref));
+      if (now() >= readinessDeadline) { dailyFailure(dates, "readiness deadline exhausted; unchecked daily songs are NOT ready"); return; }
       const path = `/v1/maps/${encodeURIComponent(ref.provider)}/${encodeURIComponent(ref.mapId)}`;
       try {
         if (ref.provider !== "beatsaver" || await takenDown(ref) || !await isEligible(ref, readinessDeadline)) throw new Error("not an available public song");
@@ -112,7 +148,7 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
         if (!record || record.generatorFingerprint !== identity.generatorFingerprint || record.converterFingerprint !== identity.converterFingerprint) throw new Error("metadata default identity mismatch");
         const pkg = await getJson(`${path}/package`, readinessDeadline);
         if (pkg.schema !== "aerobeat/generated-converted-charts" || pkg.version !== 1 || !pkg.packages?.length || pkg.packages.some(p => !p?.package || typeof p.package !== "object")) throw new Error("invalid converted package");
-      } catch (e) { fail(`${dailyDates.get(key(ref))?.includes(day) ? "current release missed; " : ""}readiness ${key(ref)} [${dailyDates.get(key(ref))?.join(",")}]: ${e.message}`); }
+      } catch (e) { dailyFailure(dates, `${dates.includes(day) ? "current release missed; " : ""}readiness ${key(ref)} [${dates.join(",")}]: ${e.message}`); }
     };
     const readinessRefs = [...priorityRefs.values()];
     for (let i = 0; i < readinessRefs.length; i += 4) {
@@ -132,8 +168,14 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
     let position = cursor, pending = same ? (previous.cyclePending ?? false) : false;
     const jobs = await queue.list();
     for (const item of jobs) {
-      if (item.state === "queued" && (!Number.isFinite(Date.parse(item.enqueuedAt)) || started - Date.parse(item.enqueuedAt) > 1800000)) fail(`stale queued ${item.id}`);
-      if (item.state === "leased" && item.leaseExpiresAt <= started) fail(`stale worker lease ${item.id}`);
+      if (item.state === "queued" && (!Number.isFinite(Date.parse(item.enqueuedAt)) || started - Date.parse(item.enqueuedAt) > 1800000)) {
+        report.staleQueued++;
+        fail(`stale queued ${item.id}`);
+      }
+      if (item.state === "leased" && item.leaseExpiresAt <= started) {
+        report.expiredLeases++;
+        fail(`stale worker lease ${item.id}`);
+      }
     }
     async function inspect(ref) {
       report.inspected++;
