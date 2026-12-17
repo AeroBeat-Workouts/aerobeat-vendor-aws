@@ -731,6 +731,34 @@ export function createDynamoSocialStore({ table, doc }) {
     // removes them eventually, and reads ignore expired ones meanwhile).
     /** @param {string} pk @param {string} sk @param {any} d @param {number} [exp] */
     async put(pk, sk, d, exp) { await doc.send(new PutCommand({ TableName: table, Item: { pk, sk, d, ...(exp ? { exp } : {}) } })); },
+    /** @param {string} board @param {string} athleteId @param {string} completionId @param {number} points @param {string} epoch */
+    async recordGlobal(board, athleteId, completionId, points, epoch) {
+      const finish = { Put: { TableName: table, Item: { pk: `global-finish#${athleteId}`, sk: completionId },
+        ConditionExpression: "attribute_not_exists(pk)" } };
+      const best = { Put: { TableName: table,
+        Item: { pk: board, sk: `best#${athleteId}#${epoch}`, d: { athleteId, points, epoch } },
+        ConditionExpression: "attribute_not_exists(pk) OR d.#points < :points",
+        ExpressionAttributeNames: { "#points": "points" }, ExpressionAttributeValues: { ":points": points },
+      } };
+      let improve = true;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await doc.send(new TransactWriteCommand({ TransactItems: improve ? [finish, best] : [finish] }));
+          return improve;
+        } catch (e) {
+          const error = /** @type {any} */ (e);
+          if (error.name !== "TransactionCanceledException") throw e;
+          const reasons = error.CancellationReasons ?? [];
+          if (reasons[0]?.Code === "ConditionalCheckFailed") return false;
+          if (attempt >= 5) throw e;
+          // Within an epoch the best only increases. A tie or loss still spends this finish.
+          if (reasons[1]?.Code === "ConditionalCheckFailed") improve = false;
+          else if (reasons.some(r => r.Code === "TransactionConflict")) {
+            await new Promise(resolve => setTimeout(resolve, 10 * 2 ** attempt));
+          } else throw e;
+        }
+      }
+    },
     /** Atomic first-write-wins insert for retry-stable account completions. */
     async putIfAbsent(pk, sk, d) {
       try { await doc.send(new PutCommand({ TableName: table, Item: { pk, sk, d }, ConditionExpression: "attribute_not_exists(pk)" })); return true; }
