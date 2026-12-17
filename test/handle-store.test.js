@@ -1,6 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { suite, test } from "../scripts/run-tests.js";
 import { createDynamoSocialStore } from "../src/index.js";
 
@@ -10,6 +10,32 @@ const profile = { pk: "ath#a", sk: "profile" };
 const age = { ageBand: "adult" };
 const first = { ...age, handle: "Nova", number: "0034", handleChangedAt: "2026-11-01T00:00:00.000Z" };
 const renamed = { ...age, handle: "Moon", number: "5678", handleChangedAt: "2026-12-17T00:00:00.000Z" };
+
+test("profile replacement checks the full snapshot, creation checks absence, fixtures are unconditional", async () => {
+  const calls = [];
+  const doc = { async send(cmd) { assert.ok(cmd instanceof PutCommand); calls.push(cmd.input); } };
+  const store = createDynamoSocialStore({ table, doc: /** @type {any} */ (doc) });
+  const disabled = { ...first, enabled: false };
+  assert.equal(await store.putProfile("a", disabled, first), true);
+  assert.equal(await store.putProfile("a", age, null), true);
+  assert.equal(await store.putProfile("a", first), true);
+  assert.deepEqual(calls, [
+    { TableName: table, Item: { ...profile, p: disabled }, ConditionExpression: "p = :expected", ExpressionAttributeValues: { ":expected": first } },
+    { TableName: table, Item: { ...profile, p: age }, ConditionExpression: "attribute_not_exists(pk)" },
+    { TableName: table, Item: { ...profile, p: first } },
+  ]);
+});
+
+test("stale settings writes return false without retrying; other errors propagate", async () => {
+  let calls = 0;
+  const conflict = Object.assign(new Error(), { name: "ConditionalCheckFailedException" });
+  const failure = new Error("unavailable");
+  const doc = { async send() { throw ++calls === 1 ? conflict : failure; } };
+  const store = createDynamoSocialStore({ table, doc: /** @type {any} */ (doc) });
+  assert.equal(await store.putProfile("a", { ...first, enabled: false }, first), false);
+  assert.equal(calls, 1);
+  await assert.rejects(store.putProfile("a", age, null), failure);
+});
 
 async function capture(cur, next) {
   const calls = [];

@@ -654,8 +654,19 @@ export function createDynamoSocialStore({ table, doc }) {
   return {
     /** @param {string} a */
     async getProfile(a) { return (await doc.send(new GetCommand({ TableName: table, Key: { pk: `ath#${a}`, sk: "profile" }, ConsistentRead: true }))).Item?.p ?? null; },
-    /** @param {string} a @param {any} p */
-    async putProfile(a, p) { await doc.send(new PutCommand({ TableName: table, Item: { pk: `ath#${a}`, sk: "profile", p } })); },
+    /** @param {string} a @param {any} p @param {any} [expected] Prior profile, null for creation, omitted for unconditional fixtures. */
+    async putProfile(a, p, expected) {
+      const check = expected === undefined ? {}
+        : expected === null ? { ConditionExpression: "attribute_not_exists(pk)" }
+        : { ConditionExpression: "p = :expected", ExpressionAttributeValues: { ":expected": expected } };
+      try {
+        await doc.send(new PutCommand({ TableName: table, Item: { pk: `ath#${a}`, sk: "profile", p }, ...check }));
+        return true;
+      } catch (e) {
+        if (/** @type {any} */ (e).name === "ConditionalCheckFailedException") return false;
+        throw e;
+      }
+    },
     /** @param {string} a */
     async deleteProfile(a) { await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `ath#${a}`, sk: "profile" } })); },
     /** @param {string} a @param {any} cur @param {any} next @returns {Promise<'saved'|'taken'|'stale'>} */
