@@ -59,10 +59,36 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
         throw e;
       }
     },
-    /** @param {string} key @param {Uint8Array} body */
-    async put(key, body) {
-      await c.send(new PutObjectCommand({ Bucket: bucket, Key: k(key), Body: body, Tagging: `${PROJECT_TAG.Key}=${PROJECT_TAG.Value}` }));
-      return { key, bytes: body.byteLength, sha256: sha256(body) };
+    /**
+     * @param {string} key
+     * @param {Uint8Array} body
+     * @param {{ifAbsent: true, contentType: 'image/png' | 'image/ktx2'}} [options]
+     */
+    async put(key, body, options) {
+      const target = { Bucket: bucket, Key: k(key) };
+      const input = { ...target, Body: body, Tagging: `${PROJECT_TAG.Key}=${PROJECT_TAG.Value}` };
+      const digest = sha256(body);
+      if (options?.ifAbsent === true) {
+        const { contentType } = options;
+        if (contentType !== "image/png" && contentType !== "image/ktx2") {
+          throw new TypeError("Conditional blob put requires image/png or image/ktx2");
+        }
+        const checksum = Buffer.from(digest, "hex").toString("base64");
+        try {
+          await c.send(new PutObjectCommand({
+            ...input, IfNoneMatch: "*", ContentType: contentType,
+            ChecksumAlgorithm: "SHA256", ChecksumSHA256: checksum,
+          }));
+        } catch (e) {
+          const err = /** @type {{$metadata?: {httpStatusCode?: number}}} */ (e);
+          if (err?.$metadata?.httpStatusCode !== 412) throw e;
+          const stored = await c.send(new HeadObjectCommand({ ...target, ChecksumMode: "ENABLED" }));
+          if (stored.ChecksumSHA256 !== checksum) throw new Error(`Existing blob SHA256 checksum mismatch: ${key}`);
+        }
+      } else {
+        await c.send(new PutObjectCommand(input));
+      }
+      return { key, bytes: body.byteLength, sha256: digest };
     },
     /** @param {string} key */
     async has(key) {
