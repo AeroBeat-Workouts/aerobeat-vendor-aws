@@ -12,6 +12,7 @@
 // CONVERTER_VERSION, CONVERTER_PROFILE.
 
 import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { fetchSongInfo } from "./song-info.js";
 import { createNightlySongEligibility } from "./nightly-song-eligibility.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
@@ -233,6 +234,11 @@ export async function handler(event, context) {
     headers: event.headers ?? {},
     body,
   });
+  return httpResponse(event, res);
+}
+
+/** @param {any} event @param {any} res */
+export function httpResponse(event, res) {
   const headers = { ...(res.headers ?? {}) };
   let bytes;
   if (res.body instanceof Uint8Array) bytes = Buffer.from(res.body);
@@ -242,5 +248,17 @@ export async function handler(event, context) {
   // Bodies over ~4 MB would exceed the 6 MB limit once base64-encoded, so they are always
   // gzipped (every browser and HTTP library decodes it; curl needs --compressed).
   if ((accepts || bytes.length > 4_000_000) && bytes.length > 1024) { bytes = gzipSync(bytes); headers["content-encoding"] = "gzip"; }
+  // Only after the service has checked availability and takedowns. Hash the
+  // actual representation, not the stored archive or a different encoding.
+  if (res.status === 200 && event.requestContext?.http?.method === 'GET' &&
+      /^\/v1\/maps\/beatsaver\/[0-9a-fA-F]+\/package$/.test(event.rawPath)) {
+    const etag = `"${createHash('sha256').update(bytes).digest('hex')}"`;
+    const cache = { etag, vary: 'Origin, Accept-Encoding', 'cache-control': 'public, no-cache' };
+    const condition = String(event.headers?.['if-none-match'] ?? '').trim();
+    if (condition === '*' || condition.split(',').some(tag => tag.trim().replace(/^W\//, '') === etag)) {
+      return { statusCode: 304, headers: cache, body: '' };
+    }
+    Object.assign(headers, cache);
+  }
   return { statusCode: res.status, headers, body: bytes.toString("base64"), isBase64Encoded: true };
 }

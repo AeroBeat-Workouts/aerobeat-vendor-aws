@@ -1,5 +1,9 @@
 # aerobeat-vendor-aws
 
+## BeatSaver chart revalidation (candidate, not installed)
+
+Successful public `GET /v1/maps/beatsaver/<hex-id>/package` responses use `Cache-Control: public, no-cache`. A browser can store the chart but must revalidate before reuse. The strong ETag covers the actual response bytes, including gzip when used. A matching If-None-Match returns an empty 304 only after current eligibility checks pass. Vary includes Origin and Accept-Encoding. This does not enable a CloudFront distribution.
+
 ## Nightly availability correction
 
 Installed December7: corrected read-only readiness, one real priority-zero
