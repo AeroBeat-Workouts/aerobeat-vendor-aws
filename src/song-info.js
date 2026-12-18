@@ -48,6 +48,7 @@ export async function fetchSongInfo(song, options) {
   return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
     seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available: Boolean(head?.ok),
     nps, npsDifficulty: selected?.difficulty ?? null,
+    ...(typeof version?.hash === "string" && /^[a-f0-9]{40}$/i.test(version.hash) ? { sourceVersionHash: version.hash.toLowerCase() } : {}),
     ...(count(d.stats?.plays) ? { beatSaverPlays: d.stats.plays } : {}),
     ...(count(d.stats?.downloads) ? { beatSaverDownloads: d.stats.downloads } : {}) };
 }

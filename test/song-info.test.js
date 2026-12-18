@@ -17,13 +17,13 @@ test("popularity is actual BeatSaver counts, with missing/invalid values omitted
 });
 const diff = (difficulty, nps, characteristic = "Standard") => ({ difficulty, nps, characteristic });
 
-async function probe(diffs, older = [], { missingVersion = false, audioOk = true, stats = undefined } = {}) {
+async function probe(diffs, older = [], { missingVersion = false, hash = "", audioOk = true, stats = undefined } = {}) {
   const original = globalThis.fetch, calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push([String(url), options]);
     if (String(url).startsWith("https://api.beatsaver.com/")) return new Response(JSON.stringify({
       metadata: { bpm: 170, songAuthorName: "Composer", songName: "Song", duration: 64 }, tags: ["electronic"], stats,
-      versions: missingVersion ? [] : [{ diffs, downloadURL: "https://cdn.example/archive.zip" }, { diffs: older }],
+      versions: missingVersion ? [] : [{ diffs, hash, downloadURL: "https://cdn.example/archive.zip" }, { diffs: older, hash: "b".repeat(40) }],
     }));
     return new Response("a", { status: audioOk ? 206 : 404 });
   };
@@ -40,6 +40,15 @@ test("actual song-info lookup selects latest Standard Expert ahead of Hard/Exper
   assert.equal(info.available, true);
   assert.equal(calls[0][0], "https://api.beatsaver.com/maps/id/4b4");
   assert.equal(calls[1][1].headers.range, "bytes=0-0");
+});
+
+test("only the current version supplies a valid cover hash without extra probes", async () => {
+  const { info, calls } = await probe([diff("Expert", 4)], [], { hash: "A".repeat(40) });
+  assert.equal(info.sourceVersionHash, "a".repeat(40));
+  assert.equal(calls.length, 2);
+  for (const hash of ["", "a".repeat(39), "g".repeat(40)]) {
+    assert.equal(Object.hasOwn((await probe([], [], { hash })).info, "sourceVersionHash"), false);
+  }
 });
 
 test("Hard fallback only when Standard Expert is absent", async () => {
