@@ -48,6 +48,23 @@ Transient YouTube audio lives under `transient-audio/`. In production, add an S3
 lifecycle rule that expires that prefix after 1 day, as a backstop to the service's
 own sweeper.
 
+## Song scores (local adapter)
+
+`createDynamoSocialStore().recordSong(key, athleteId, completionId, points, achievedAt, epoch)`
+uses `song#<songId>` and an ISO UTC achievement time. One transaction records the
+athlete's unique song completion and any changed scores. It returns `true` for a
+new completion (including losses) and `false` for a replay. Use a distinct
+completion ID for each song finish, not a shared playlist ID.
+
+`get` and `query` expose `{sk, athleteId, points, achievedAt, epoch}`. `best#<athleteId>`
+is the personal/Friends high score. `latest#<athleteId>` follows achievement time,
+not arrival order. Only a newer finish can switch `global#<athleteId>` to a different
+public epoch. Within that epoch even a delayed higher score counts. A null epoch
+never publishes. Readers must check current consent and match the profile's
+`globalEpoch` before displaying a stored public score. Conflicting writes retry
+up to five times. Run `node --test test/song-store.test.js` offline with the mocked
+DynamoDB client; this does not verify a deployment.
+
 ## Account achievements (source integration, not deployment)
 
 The social adapter supplies `putIfAbsent(pk, sk, data)`: a native conditional

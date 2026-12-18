@@ -785,6 +785,46 @@ export function createDynamoSocialStore({ table, doc }) {
         }
       }
     },
+    /** @param {string} key @param {string} athleteId @param {string} completionId
+     * @param {number} points @param {string} achievedAt @param {string|null} epoch */
+    async recordSong(key, athleteId, completionId, points, achievedAt, epoch) {
+      const finish = { Put: { TableName: table,
+        Item: { pk: `song-finish#${athleteId}`, sk: completionId },
+        ConditionExpression: "attribute_not_exists(pk)" } };
+      const score = { athleteId, points, achievedAt, epoch };
+      const best = `best#${athleteId}`, latest = `latest#${athleteId}`, global = `global#${athleteId}`;
+      for (let attempt = 0; ; attempt++) {
+        const [personal, recent, published] = await Promise.all([
+          this.get(key, best), this.get(key, latest), epoch == null ? null : this.get(key, global),
+        ]);
+        /** @type {NonNullable<import('@aws-sdk/lib-dynamodb').TransactWriteCommandInput['TransactItems']>} */
+        const items = [finish];
+        /** @param {string} sk @param {any} prior */
+        function replace(sk, prior) {
+          items.push({ Put: { TableName: table, Item: { pk: key, sk, d: { ...score, sk } },
+            ...(prior == null ? { ConditionExpression: "attribute_not_exists(pk)" }
+              : { ConditionExpression: "d = :prior", ExpressionAttributeValues: { ":prior": prior } }) } });
+        }
+        if (!personal || points > personal.points) replace(best, personal);
+        const newest = !recent || Date.parse(achievedAt) > Date.parse(recent.achievedAt);
+        if (newest) replace(latest, recent);
+        // The latest timestamp, unlike the winning score's, never moves backwards.
+        if (epoch != null && (published?.epoch === epoch ? points > published.points : newest)) {
+          replace(global, published);
+        }
+        try {
+          await doc.send(new TransactWriteCommand({ TransactItems: items }));
+          return true;
+        } catch (e) {
+          const error = /** @type {any} */ (e);
+          if (error.name !== "TransactionCanceledException") throw e;
+          const reasons = error.CancellationReasons ?? [];
+          if (reasons[0]?.Code === "ConditionalCheckFailed") return false;
+          if (attempt >= 5 || !reasons.some(r => ["ConditionalCheckFailed", "TransactionConflict"].includes(r.Code))) throw e;
+          await new Promise(resolve => setTimeout(resolve, 10 * 2 ** attempt));
+        }
+      }
+    },
     /** Atomic first-write-wins insert for retry-stable account completions. */
     async putIfAbsent(pk, sk, d) {
       try { await doc.send(new PutCommand({ TableName: table, Item: { pk, sk, d }, ConditionExpression: "attribute_not_exists(pk)" })); return true; }
