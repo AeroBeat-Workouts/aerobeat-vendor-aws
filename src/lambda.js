@@ -21,6 +21,7 @@ import { normalizeRecipe, generatorFingerprint, converterFingerprint, bsIntermed
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
 import { createDeviceAuth, createSessionTokens } from "../../aerobeat-bsgen-service/src/domain/device-auth.js";
 import { createPlaylists } from "../../aerobeat-bsgen-service/src/domain/playlists.js";
+import { createLeaderboard } from "../../aerobeat-bsgen-service/src/domain/leaderboard.js";
 import { createDmca, parseSongKey } from "../../aerobeat-bsgen-service/src/domain/dmca.js";
 import { createMusic } from "../../aerobeat-bsgen-service/src/domain/music.js";
 import { createAchievements } from "../../aerobeat-bsgen-service/src/domain/achievements.js";
@@ -168,7 +169,8 @@ async function init() {
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
-  const api = createApi({ ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const leaderboard = meta.social ? createLeaderboard({ social: meta.social, athletes: meta.athletes, playlists }) : undefined;
+  const api = createApi({ leaderboard, ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
