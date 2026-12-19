@@ -250,8 +250,11 @@ export function httpResponse(event, res) {
   if ((accepts || bytes.length > 4_000_000) && bytes.length > 1024) { bytes = gzipSync(bytes); headers["content-encoding"] = "gzip"; }
   // Only after the service has checked availability and takedowns. Hash the
   // actual representation, not the stored archive or a different encoding.
-  if (res.status === 200 && event.requestContext?.http?.method === 'GET' &&
-      /^\/v1\/maps\/beatsaver\/[0-9a-fA-F]+\/package$/.test(event.rawPath)) {
+  const publicPackage = event.requestContext?.http?.method === 'GET' &&
+      /^\/v1\/maps\/beatsaver\/[0-9a-fA-F]+\/package$/.test(event.rawPath);
+  // A miss can become a hit as soon as a pending chart job finishes.
+  if (publicPackage && res.status >= 400) headers['cache-control'] = 'no-store';
+  if (publicPackage && res.status === 200) {
     const etag = `"${createHash('sha256').update(bytes).digest('hex')}"`;
     const cache = { etag, vary: 'Origin, Accept-Encoding', 'cache-control': 'public, no-cache' };
     const condition = String(event.headers?.['if-none-match'] ?? '').trim();

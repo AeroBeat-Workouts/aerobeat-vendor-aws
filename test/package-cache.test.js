@@ -33,6 +33,7 @@ test('denials, errors and non-public paths never return a package validator or 3
     const response = get({ 'if-none-match': '*' }, path, status);
     assert.equal(response.statusCode, status);
     assert.equal(response.headers.etag, undefined);
+    assert.equal(response.headers['cache-control'], 'no-store');
   }
   for (const other of [path.replace('beatsaver', 'upload'), path.replace('860', 'private'), '/v1/me']) {
     assert.equal(get({}, other).headers['cache-control'], undefined);
