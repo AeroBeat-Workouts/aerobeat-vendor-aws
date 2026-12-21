@@ -324,7 +324,8 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         try {
           const res = await doc.send(new UpdateCommand({
             TableName: table, Key: { id: c.id },
-            UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp ADD attempts :one",
+            // leasedAt/doneAt feed the API's queue position and time estimate.
+            UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp, leasedAt = :now ADD attempts :one",
             ConditionExpression: "(#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)",
             ExpressionAttributeNames: { "#s": "state" },
             ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":lid": leaseId, ":exp": now + leaseMs, ":now": now, ":one": 1 },
@@ -344,10 +345,10 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       try {
         await doc.send(new UpdateCommand({
           TableName: table, Key: { id },
-          UpdateExpression: "SET #s = :done, leaseId = :n, leaseExpiresAt = :z",
+          UpdateExpression: "SET #s = :done, leaseId = :n, leaseExpiresAt = :z, doneAt = :at",
           ConditionExpression: "leaseId = :mine",
           ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":done": "done", ":n": null, ":z": 0, ":mine": leaseId },
+          ExpressionAttributeValues: { ":done": "done", ":n": null, ":z": 0, ":mine": leaseId, ":at": Date.now() },
         }));
       } catch (e) {
         if (conditionFailed(e)) throw stale(id);
@@ -396,6 +397,16 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
     async list() {
       /** @type {any[]} */ const items = []; let start;
       do { const out = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, ExclusiveStartKey: start })); items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey; } while (start);
+      return items;
+    },
+    /** Small rows for the API's cached queue estimate (no payloads). Eventually consistent. */
+    async listSummary() {
+      /** @type {any[]} */ const items = []; let start;
+      do {
+        const out = await doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: start,
+          ProjectionExpression: "id, #s, priority, enqueuedAt, leaseExpiresAt, leasedAt, doneAt", ExpressionAttributeNames: { "#s": "state" } }));
+        items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
+      } while (start);
       return items;
     },
   };
