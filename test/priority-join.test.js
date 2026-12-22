@@ -28,7 +28,7 @@ function table(row, before = () => {}) {
         updates.push(i.UpdateExpression);
         const [set, add] = i.UpdateExpression.replace("SET ", "").split(" ADD ");
         for (const part of set.split(", ")) { const [k, v] = part.split(" = "); row[i.ExpressionAttributeNames?.[k] ?? k] = i.ExpressionAttributeValues[v]; }
-        if (add) { const [k, v] = add.split(" "); row[k] += i.ExpressionAttributeValues[v]; }
+        for (const part of add ? add.split(", ") : []) { const [k, v] = part.split(" "); row[k] = (row[k] ?? 0) + i.ExpressionAttributeValues[v]; }
         return { Attributes: structuredClone(row) };
       }
       default: throw new Error(`unexpected ${c.constructor.name}`);
