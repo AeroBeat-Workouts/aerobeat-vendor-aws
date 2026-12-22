@@ -52,15 +52,24 @@ export function createFamilyPublisher({ doc, catalogTable, takedownTable }) {
         ExpressionAttributeValues: { ":sha": old.packageSha256, ":blob": old.packageBlobKey },
       }) } });
       reads.push({ Get: { TableName: catalogTable, Key: { chartKey } } });
-      expected.push({ chartKey, packageSha256, packageBlobKey });
+      expected.push({ chartKey, packageSha256, packageBlobKey,
+        ...(cpu && record.variantHeuristicVersion ? { variantHeuristicVersion: record.variantHeuristicVersion } : {}) });
     }
     if (cpu) {
       const { chartKey, packageSha256 } = basePin;
       const Get = { TableName: catalogTable, Key: { chartKey } };
-      writes.push({ ConditionCheck: { ...Get, ConditionExpression: "packageSha256 = :sha",
-        ExpressionAttributeValues: { ":sha": packageSha256 } } });
+      const fields = { packageSha256 };
+      const values = { ':sha': packageSha256 };
+      let condition = 'packageSha256 = :sha';
+      if (basePin.sourceVersionHash != null) {
+        if (!text(basePin.sourceVersionHash) || !pointer(basePin)) throw new Error('Invalid source pin');
+        fields.sourceVersionHash = values[':source'] = basePin.sourceVersionHash;
+        fields.packageBlobKey = values[':blob'] = basePin.packageBlobKey;
+        condition += ' AND sourceVersionHash = :source AND packageBlobKey = :blob';
+      }
+      writes.push({ ConditionCheck: { ...Get, ConditionExpression: condition, ExpressionAttributeValues: values } });
       reads.push({ Get });
-      expected.push({ chartKey, packageSha256 });
+      expected.push({ chartKey, ...fields });
     }
     for (const spelling of spellings) {
       const Get = { TableName: takedownTable, Key: { mapRef: `${provider}#${spelling}`, sk: "tombstone" } };
