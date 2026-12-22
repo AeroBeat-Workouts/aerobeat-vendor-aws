@@ -308,17 +308,21 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
   /** @param {string} id */
   const stale = (id) => Object.assign(new Error(`stale lease for work item ${id}; ownership was reassigned`), { code: "stale_lease" });
 
-  // An athlete may promote waiting background work, never overwrite its recipe or
-  // steal a worker's lease. Re-read the winner after a conditional race.
+  // An athlete may promote waiting or running background work, never overwrite its
+  // recipe or touch a worker's lease. A leased row is promoted so that, if its worker
+  // dies, the athlete pools can reclaim it once the lease expires. Never re-enqueues:
+  // after a lost race it returns the current row, which may be done, failed or null.
+  /** @param {any} existing @param {number} priority @returns {Promise<any>} */
   async function joinLive(existing, priority) {
-    if (existing.state !== "queued" || priority <= existing.priority || existing.leaseId != null) return existing;
+    const joinable = existing.state === "leased" || (existing.state === "queued" && existing.leaseId == null);
+    if (!joinable || priority <= existing.priority) return existing;
     try {
       const out = await doc.send(new UpdateCommand({
         TableName: table, Key: { id: existing.id },
         UpdateExpression: "SET priority = :p",
-        ConditionExpression: "#s = :q AND priority < :p AND (attribute_not_exists(leaseId) OR leaseId = :nil)",
+        ConditionExpression: "priority < :p AND (#s = :l OR (#s = :q AND (attribute_not_exists(leaseId) OR leaseId = :nil)))",
         ExpressionAttributeNames: { "#s": "state" },
-        ExpressionAttributeValues: { ":q": "queued", ":p": priority, ":nil": null },
+        ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":p": priority, ":nil": null },
         ReturnValues: "ALL_NEW",
       }));
       return out.Attributes;
@@ -464,6 +468,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
     },
 
     findByKey,
+    joinLive,
     /** @param {string} id */
     async get(id) { return /** @type {any} */ (await get(id)); },
     async list() {

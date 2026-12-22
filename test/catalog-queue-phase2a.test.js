@@ -134,8 +134,8 @@ test("athlete promotion changes priority only, retaining source, recipe, purpose
   const condition = updates[0].input.ConditionExpression;
   assert.match(condition, /#s = :q/); assert.match(condition, /priority < :p/); assert.match(condition, /leaseId = :nil/);
 });
-test("same/lower priority and valid leased work join without mutation", async () => {
-  for (const original of [job({ priority: 3 }), job({ state: "leased", leaseId: "worker-fence", leaseExpiresAt: Date.now() + 100000 }), job({ leaseId: "not-unleased" })]) {
+test("same/lower priority and inconsistent queued work join without mutation", async () => {
+  for (const original of [job({ priority: 3 }), job({ priority: 1, state: "leased", leaseId: "worker-fence", leaseExpiresAt: Date.now() + 100000 }), job({ leaseId: "not-unleased" })]) {
     const h = enqueueHarness(original);
     assert.deepEqual(await h.queue.enqueue(spec()), original);
     assert.equal(h.commands.filter(c => c.constructor.name === "UpdateCommand").length, 0);
