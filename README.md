@@ -9,6 +9,14 @@
 - Publish schema version 1 gzip JSON under `recs/snapshot-YYYY-MM-DD.json.gz` using the UTC date. The file includes `date`, `builtAt`, `schemaVersion`, and object indexes `songs`, `artists`, `genres`. Match cached details to an exact base chart version. Exhausted batch reads and empty matches fail before publication. Prune older snapshots only after a successful write, retaining yesterday for fallback. A missed job or failed prune can leave older objects until the next successful cleanup.
 - The API dependency `readRecsSnapshot(date)` returns parsed data or null. The ranker owns daily fallback, caching and live safety, package and version checks. The snapshot is not proof of current eligibility.
 
+### One-time missing-detail fill (4cfzk.4)
+
+This operator command is separate from the nightly job. Use Node 22.23 or compatible, the matching service checkout and one private working directory. `node scripts/recs-fill.js frozen.jsonl` checks the 9,636-pin input without network access. Only the approved run adds `--fill`. Keep the exact input and adjacent `.fill.sqlite` file together across restarts. The latter locks the lane and saves the proposed item before each conditional insert. Never start a second copy from another path. Reported request units are for successful calls in this process, not cumulative billing across restarts.
+
+Existing keys are untouched. A new row requires the same version, complete fields, an explicit `nsfw: false` and a successful ranged download check. An omitted field is unknown, not clearance. `declaredAi` describes AI use, not content safety. Older `excluded` counts combine explicit and unknown; newer counters separate `explicit`, `missingSafety` and `invalidSafety`. None are inserted. Throttling triggers backoff. Resolve other faults and rerun with the same inventory. The final coverage check measures the frozen keys, not the entire live catalog.
+
+For authorized undo only, stop the writer, open the original inventory with the logged run ID and use `undoCommand` on its `undoItems()` entries. The delete condition requires the same run marker and exact details. Preserve any condition failure; never replace it with an unconditional delete.
+
 ### Bounded cache sample
 
 `node scripts/recs-sample.js ranked.jsonl daily.jsonl` selects 400 distinct frozen chart pins without connecting to AWS. It orders IDs by SHA-256 for a reproducible sample independent of input order. The files contain `mapId` and `pin.sourceVersionHash`. Unpinned IDs are skipped; conflicting pins stop selection.

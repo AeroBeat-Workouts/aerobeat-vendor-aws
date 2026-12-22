@@ -30,6 +30,7 @@ for (const [i, patch] of [ ...[true, undefined, null, 0, 'false'].map(nsfw => ({
   let calls = 0;
   const result = await fetchPinned(song, hash, async () => { assert.equal(++calls, 1); return Response.json({ ...doc, ...patch }); });
   assert.ok(result.skip); assert.equal(calls, 1);
+  if (i < 5) assert.equal(result.skip, ['explicit', 'missingSafety', 'invalidSafety', 'invalidSafety', 'invalidSafety'][i]);
 });
 
 test('back off on throttle and resume CDN probe without reloading metadata', async () => {
