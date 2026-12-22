@@ -404,7 +404,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       /** @type {any[]} */ const items = []; let start;
       do {
         const out = await doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: start,
-          ProjectionExpression: "id, #s, priority, enqueuedAt, leaseExpiresAt, leasedAt, doneAt", ExpressionAttributeNames: { "#s": "state" } }));
+          ProjectionExpression: "id, #s, #p, priority, enqueuedAt, leaseExpiresAt, leasedAt, doneAt", ExpressionAttributeNames: { "#s": "state", "#p": "provider" } }));
         items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
       } while (start);
       return items;

@@ -44,7 +44,7 @@ test("listSummary projects small rows without payloads", async () => {
   const rows = await q.listSummary();
   assert.equal(rows.length, 1);
   const scan = doc.sent.find((s) => s.name === "ScanCommand");
-  assert.match(scan.input.ProjectionExpression, /^id, #s, priority, enqueuedAt, leaseExpiresAt, leasedAt, doneAt$/);
+  assert.match(scan.input.ProjectionExpression, /^id, #s, #p, priority, enqueuedAt, leaseExpiresAt, leasedAt, doneAt$/);
   assert.equal(scan.input.ConsistentRead, undefined, "estimate scans use cheaper eventual reads");
 });
 
