@@ -1,0 +1,61 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, BatchGetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
+import { S3Client } from '@aws-sdk/client-s3';
+import { createDynamoActivityStore } from './index.js';
+import { createRecsStorage } from './recs-storage.js';
+import { buildRecsSnapshot, catalogVersions, completedAthleteCounts, measureRecsCoverage } from '../../aerobeat-bsgen-service/src/domain/recs-snapshot.js';
+
+async function readCatalog(doc, table) {
+  const rows = [];
+  let start;
+  do {
+    const page = await doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: start,
+      ProjectionExpression: '#provider, mapId, sourceVersionHash, packageBlobKey, difficulties, recipe.musicalVariants',
+      ExpressionAttributeNames: { '#provider': 'provider' } }));
+    rows.push(...(page.Items ?? []));
+    start = page.LastEvaluatedKey;
+  } while (start);
+  return rows;
+}
+
+async function readSongInfo(doc, table, ids) {
+  const info = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    let keys = ids.slice(i, i + 100).map(id => ({ pk: `songinfo#${id}` }));
+    for (let attempt = 0; keys.length; attempt++) {
+      if (attempt === 5) throw new Error('Incomplete song details read');
+      if (attempt) await delay(50 * 2 ** (attempt - 1));
+      const result = await doc.send(new BatchGetCommand({ RequestItems: { [table]: { Keys: keys } } }));
+      for (const row of result.Responses?.[table] ?? []) info.set(row.pk.slice('songinfo#'.length), row.info);
+      keys = result.UnprocessedKeys?.[table]?.Keys ?? [];
+    }
+  }
+  return info;
+}
+
+// Separate Lambda entry point: the existing API nightly invocation stays untouched.
+export async function runRecsJob({ doc, storage, prefix, now = Date.now(), coverageOnly = false }) {
+  const builtAt = new Date(now).toISOString();
+  const date = builtAt.slice(0, 10);
+  const catalog = await readCatalog(doc, `${prefix}catalog`);
+  const versions = catalogVersions(catalog);
+  const meta = `${prefix}meta`;
+  const songInfo = await readSongInfo(doc, meta, [...versions.keys()]);
+  const { coverage } = measureRecsCoverage(versions, songInfo);
+  if (coverageOnly) return { date, coverage };
+  if (!coverage.matched) throw new Error('No matched songs; refusing to replace snapshot');
+  const activity = createDynamoActivityStore({ doc, table: `${prefix}activity`, meta });
+  const events = await activity.since(new Date(now - 30 * 86400000).toISOString());
+  const athleteCounts = completedAthleteCounts(events.filter(event => event.at <= builtAt));
+  const snapshot = buildRecsSnapshot({ date, builtAt, catalog, songInfo, athleteCounts });
+  await storage.writeRecsSnapshot(snapshot);
+  return { date, coverage };
+}
+
+export async function handler(event) {
+  if (event?.job !== 'recs') throw new Error('Expected recs job');
+  const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+  const storage = createRecsStorage({ s3: new S3Client({}), bucket: process.env.BUCKET });
+  return runRecsJob({ doc, storage, prefix: process.env.TABLE_PREFIX ?? 'aerobeat-', coverageOnly: event.coverageOnly === true });
+}
