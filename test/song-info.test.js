@@ -73,7 +73,7 @@ test("Hard fallback only when Standard Expert is absent", async () => {
 });
 
 test("missing latest metric stays missing, no BPM/older-version/provider fallback", async () => {
-  for (const diffs of [[], [diff("ExpertPlus", 4)], [diff("Expert", 4, "OneSaber")]]) {
+  for (const diffs of [[], [diff("ExpertPlus", 4, "OneSaber")], [diff("Expert", 4, "OneSaber")]]) {
     const { info } = await probe(diffs, [diff("Expert", 3)]);
     assert.equal(info.nps, null);
     assert.equal(info.npsDifficulty, null);

@@ -10,6 +10,19 @@ const version = { hash: hash.toUpperCase(), downloadURL: url, diffs: [hard, expe
 const doc = { id: 'AB', nsfw: false, tags: ['rock'], metadata: { songAuthorName: 'A', songName: 'S', duration: 180, bpm: 120 },
   stats: { plays: 0, downloads: -1 }, versions: [version] };
 
+test('absent tags and Standard ExpertPlus-only map survive the pinned coverage join', async () => {
+  const diffs = [{ ...expert, difficulty: 'ExpertPlus', nps: 5.75 }];
+  const { info } = await fetchPinned(song, hash, async u => u === url ? new Response(null, { status: 206 })
+    : Response.json({ ...doc, tags: undefined, versions: [{ ...version, diffs }] }));
+  assert.deepEqual(info.tags, []);
+  assert.equal(info.nps, 5.75);
+  assert.equal(info.npsDifficulty, 'ExpertPlus');
+  const result = await coverage(new Map([[song, hash]]), async () => ({
+    Responses: { 'aerobeat-meta': [{ pk: `songinfo#${song}`, info }] }
+  }));
+  assert.equal(result.matched, 1);
+});
+
 for (const status of [200, 206, 404]) test(`range ${status}`, async () => {
   let calls = 0, cancelled = false;
   const result = await fetchPinned(song, hash, async (u, o) => {

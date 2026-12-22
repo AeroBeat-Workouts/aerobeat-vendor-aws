@@ -1,4 +1,25 @@
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+
+test('revisit only legacy incomplete skips once, not on every restart', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'fill-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const path = join(dir, 'inventory');
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE pins (song TEXT PRIMARY KEY, outcome TEXT, payload TEXT);
+    INSERT INTO pins VALUES ('a','incomplete',NULL), ('b','mismatched',NULL), ('c','inserted','{}');`);
+  old.close();
+  let db = openInventory(path, 'run');
+  let calls = 0;
+  assert.equal(await db.fill('a', () => { calls++; return { skip: 'incomplete' }; }, async () => ({})), 'incomplete');
+  assert.equal(calls, 1);
+  assert.equal(await db.fill('b', assert.fail, assert.fail), 'mismatched');
+  assert.deepEqual(db.undoItems(), [{}]);
+  db.close();
+  db = openInventory(path, 'run');
+  assert.equal(await db.fill('a', assert.fail, assert.fail), 'incomplete');
+  db.close();
+});
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

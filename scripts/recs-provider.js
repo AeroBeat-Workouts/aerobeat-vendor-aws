@@ -20,7 +20,7 @@ export async function fetchPinned(song, hash, request) {
   if (Object.hasOwn(d, 'nsfw') && typeof d.nsfw !== 'boolean') return { skip: 'invalidSafety' };
   const v = d.versions?.[0];
   if (typeof v?.hash !== 'string' || v.hash.toLowerCase() !== hash) return { skip: 'mismatched' };
-  if (!Array.isArray(d.tags) || !Array.isArray(v.diffs) || v.diffs.some(x => !x)
+  if ((Object.hasOwn(d, 'tags') && !Array.isArray(d.tags)) || !Array.isArray(v.diffs) || v.diffs.some(x => !x)
     || !URL.canParse(v.downloadURL) || new URL(v.downloadURL).protocol !== 'https:') return { skip: 'incomplete' };
   // Validate all other fields before spending a CDN request. Never return this
   // candidate until the range probe has succeeded.

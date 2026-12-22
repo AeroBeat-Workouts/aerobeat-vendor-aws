@@ -17,6 +17,14 @@ export function openInventory(path, run) {
     const prior = db.prepare('SELECT run FROM identity').get();
     if (!prior) db.prepare('INSERT INTO identity VALUES (?)').run(run);
     else if (prior.run !== run) throw new Error('Inventory run mismatch');
+    // Version zero predates absent-tag and ExpertPlus support. Revisit only
+    // those incomplete skips once, even if the next pass is interrupted.
+    if (db.prepare('PRAGMA user_version').get().user_version === 0) {
+      db.exec(`BEGIN EXCLUSIVE;
+        DELETE FROM pins WHERE payload IS NULL AND outcome='incomplete';
+        PRAGMA user_version=1;
+        COMMIT`);
+    }
     // Only the old safety-only skips need a second provider lookup. Retain
     // existing keys, pending writes and every undo payload across restarts.
     db.exec(`DELETE FROM pins WHERE payload IS NULL AND outcome IN ('excluded','missingSafety','explicit')`);

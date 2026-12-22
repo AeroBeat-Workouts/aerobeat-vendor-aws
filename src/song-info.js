@@ -45,7 +45,8 @@ export function projectSongInfo(d, version, available) {
   const standard = (version?.diffs ?? []).filter((diff) => diff.characteristic === "Standard");
   // An existing Expert with missing NPS must not silently fall back to Hard.
   const selected = standard.find((diff) => diff.difficulty === "Expert")
-    ?? standard.find((diff) => diff.difficulty === "Hard");
+    ?? standard.find((diff) => diff.difficulty === "Hard")
+    ?? standard.find((diff) => diff.difficulty === "ExpertPlus");
   const nps = typeof selected?.nps === "number" && Number.isFinite(selected.nps) && selected.nps >= 0 ? selected.nps : null;
   // Keep genuine upstream counts distinct from AeroBeat's 30-day unique athletes.
   // Missing/invalid counts are omitted; a reported zero is still a real count.
