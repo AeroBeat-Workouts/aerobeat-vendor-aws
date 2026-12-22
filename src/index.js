@@ -901,15 +901,18 @@ export function createDynamoActivityStore({ table, meta, doc }) {
     async putSongInfo(song, info) { await doc.send(new PutCommand({ TableName: meta, Item: { pk: `songinfo#${song}`, info } })); },
     /** @param {string} athlete */
     async getMixes(athlete) {
-      const result = await doc.send(new GetCommand({ TableName: meta, Key: { pk: `for-you#${athlete}` }, ConsistentRead: true }));
-      return result.Item?.mixes ?? [];
+      // Keep mixes in account exports and deletion, before '0' and dated event queries.
+      const result = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true,
+        KeyConditionExpression: 'athleteId = :a AND sk = :mix',
+        ExpressionAttributeValues: { ':a': athlete, ':mix': '!for-you' } }));
+      return result.Items?.[0]?.mixes ?? [];
     },
     /** @param {string} athlete @param {any[]} mixes @param {string | undefined} previous */
     async saveMixes(athlete, mixes, previous) {
       try {
-        await doc.send(new PutCommand({ TableName: meta, Item: { pk: `for-you#${athlete}`, mixes, latestDay: mixes[0].date },
+        await doc.send(new PutCommand({ TableName: table, Item: { athleteId: athlete, sk: '!for-you', mixes, latestDay: mixes[0].date },
           ...(previous ? { ConditionExpression: 'latestDay = :previous', ExpressionAttributeValues: { ':previous': previous } }
-            : { ConditionExpression: 'attribute_not_exists(pk)' }) }));
+            : { ConditionExpression: 'attribute_not_exists(sk)' }) }));
         return true;
       } catch (error) {
         if (error instanceof Error && error.name === 'ConditionalCheckFailedException') return false;

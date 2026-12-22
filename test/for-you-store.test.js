@@ -6,18 +6,21 @@ suite('Private daily For You storage');
 test('first open and day rollover are conditional for each athlete', async () => {
   const rows = new Map();
   const doc = { async send({ input: i }) {
-    assert.equal(i.TableName, 'meta');
-    if (i.Key) {
+    assert.equal(i.TableName, 'activity');
+    if (i.KeyConditionExpression) {
       assert.equal(i.ConsistentRead, true);
-      return { Item: rows.get(i.Key.pk) };
+      assert.equal(i.KeyConditionExpression, 'athleteId = :a AND sk = :mix');
+      assert.equal(i.ExpressionAttributeValues[':mix'], '!for-you');
+      return { Items: [rows.get(i.ExpressionAttributeValues[':a'])].filter(Boolean) };
     }
-    const prior = rows.get(i.Item.pk);
+    assert.equal(i.Item.sk, '!for-you');
+    const prior = rows.get(i.Item.athleteId);
     assert.equal(i.Item.latestDay, i.Item.mixes[0].date);
-    assert.ok(['attribute_not_exists(pk)', 'latestDay = :previous'].includes(i.ConditionExpression));
-    if (i.ConditionExpression === 'attribute_not_exists(pk)' ? prior : prior?.latestDay !== i.ExpressionAttributeValues[':previous']) {
+    assert.ok(['attribute_not_exists(sk)', 'latestDay = :previous'].includes(i.ConditionExpression));
+    if (i.ConditionExpression === 'attribute_not_exists(sk)' ? prior : prior?.latestDay !== i.ExpressionAttributeValues[':previous']) {
       throw Object.assign(new Error('race'), { name: 'ConditionalCheckFailedException' });
     }
-    rows.set(i.Item.pk, i.Item);
+    rows.set(i.Item.athleteId, i.Item);
     return {};
   } };
   const store = createDynamoActivityStore({ table: 'activity', meta: 'meta', doc });
@@ -31,7 +34,7 @@ test('first open and day rollover are conditional for each athlete', async () =>
   assert.equal(await store.saveMixes('a', [next], first.date), false);
   assert.deepEqual(await store.getMixes('a'), [next, first]);
   assert.deepEqual(await store.getMixes('b'), []);
-  assert.deepEqual([...rows.keys()], ['for-you#a']);
+  assert.deepEqual([...rows.keys()], ['a']);
 });
 test('storage errors are not treated as concurrent opens', async () => {
   const doc = { async send() { throw new Error('offline'); } };
