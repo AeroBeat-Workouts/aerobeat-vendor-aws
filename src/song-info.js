@@ -52,7 +52,7 @@ export function projectSongInfo(d, version, available) {
   const count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
     seconds: d.metadata?.duration, available,
-    // Unknown is neither a provider denial nor clearance. Safe filters require explicit === false.
+    // Preserve unknown for recommendations; package timeout fallback still requires a known false.
     ...(typeof d.nsfw === "boolean" ? { explicit: d.nsfw, nsfw: d.nsfw }
       : { explicit: "unknown", ...(d.nsfw ? { nsfw: true } : {}) }),
     nps, npsDifficulty: selected?.difficulty ?? null,
