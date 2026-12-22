@@ -90,6 +90,30 @@ test("CPU checks the pinned base instead of replacing it and deduplicates numeri
   assert.deepEqual(ops[18].ConditionCheck, { TableName: "catalog", Key: { chartKey: "chart-0" },
     ConditionExpression: "packageSha256 = :sha", ExpressionAttributeValues: { ":sha": "digest-0" } });
 });
+test("staged CPU checks source and base location and rejects stale metadata after a lost response", async () => {
+  for (const drift of [null, "sourceVersionHash", "packageBlobKey", "variantHeuristicVersion"]) {
+    const input = family(true), calls = [];
+    Object.assign(input.basePin, { sourceVersionHash: "source", packageBlobKey: "base.gz" });
+    input.records.forEach(row => row.variantHeuristicVersion = "1.2.11");
+    const publish = publisher(async command => {
+      calls.push(command.constructor.name);
+      if (calls.length === 1) {
+        const ops = command.input.TransactItems;
+        assert.deepEqual(ops[0].Put.ExpressionAttributeValues, { ":sha": "old", ":blob": "before.gz" });
+        assert.deepEqual(ops[18].ConditionCheck, { TableName: "catalog", Key: { chartKey: "chart-0" },
+          ConditionExpression: "packageSha256 = :sha AND sourceVersionHash = :source AND packageBlobKey = :blob",
+          ExpressionAttributeValues: { ":sha": "digest-0", ":source": "source", ":blob": "base.gz" } });
+        throw new Error("lost response");
+      }
+      const Responses = [...input.records, input.basePin].map(row => ({ Item: { ...row } }));
+      if (drift) Responses[drift === "variantHeuristicVersion" ? 0 : 18].Item[drift] = "stale";
+      return { Responses: [...Responses, {}, {}] };
+    });
+    if (drift) await assert.rejects(publish(input), /lost response/);
+    else await publish(input);
+    assert.deepEqual(calls, ["TransactWriteCommand", "TransactGetCommand"]);
+  }
+});
 test("rejects malformed, oversized or conflicting input and retrying clients before sending", async () => {
   const calls = [], send = async c => calls.push(c);
   for (const change of [
