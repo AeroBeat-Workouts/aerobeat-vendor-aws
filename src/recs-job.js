@@ -2,7 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, BatchGetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
-import { createDynamoActivityStore } from './index.js';
+import { createDynamoActivityStore, createS3BlobStore } from './index.js';
+import { runRadioJob } from './radio-job.js';
 import { createRecsStorage } from './recs-storage.js';
 import { snapshotFromMatches, catalogVersions, completedAthleteCounts, measureRecsCoverage } from '../../aerobeat-bsgen-service/src/domain/recs-snapshot.js';
 
@@ -11,7 +12,7 @@ async function readCatalog(doc, table) {
   let start;
   do {
     const page = await doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: start,
-      ProjectionExpression: '#provider, mapId, sourceVersionHash, packageBlobKey, difficulties, recipe.musicalVariants',
+      ProjectionExpression: '#provider, mapId, sourceVersionHash, packageBlobKey, difficulties, recipe.musicalVariants, chartKey, inputDigest',
       ExpressionAttributeNames: { '#provider': 'provider' } }));
     rows.push(...(page.Items ?? []));
     start = page.LastEvaluatedKey;
@@ -35,7 +36,7 @@ async function readSongInfo(doc, table, ids) {
 }
 
 // Separate Lambda entry point: the existing API nightly invocation stays untouched.
-export async function runRecsJob({ doc, storage, prefix, now = Date.now(), coverageOnly = false }) {
+export async function runRecsJob({ doc, storage, prefix, now = Date.now(), coverageOnly = false, radio }) {
   const builtAt = new Date(now).toISOString();
   const date = builtAt.slice(0, 10);
   const catalog = await readCatalog(doc, `${prefix}catalog`);
@@ -51,12 +52,20 @@ export async function runRecsJob({ doc, storage, prefix, now = Date.now(), cover
   const athleteCounts = completedAthleteCounts(events.filter(event => event.at <= builtAt));
   const snapshot = snapshotFromMatches({ date, builtAt, matched, athleteCounts });
   await storage.writeRecsSnapshot(snapshot);
-  return { date, coverage };
+  const result = { date, coverage };
+  if (radio) result.radio = await runRadioJob({ ...radio, doc, prefix, now, catalog, snapshot });
+  return result;
 }
 
 export async function handler(event) {
   if (event?.job !== 'recs') throw new Error('Expected recs job');
   const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-  const storage = createRecsStorage({ s3: new S3Client({}), bucket: process.env.BUCKET });
-  return runRecsJob({ doc, storage, prefix: process.env.TABLE_PREFIX ?? 'aerobeat-', coverageOnly: event.coverageOnly === true });
+  const client = new S3Client({}), bucket = process.env.BUCKET;
+  const storage = createRecsStorage({ s3: client, bucket });
+  const radio = {
+    blobs: createS3BlobStore({ client, bucket }),
+    recipe: { bsgenVersion: process.env.STABLE_VERSION, weightsHash: process.env.STABLE_WEIGHTS },
+    converter: { converterVersion: process.env.CONVERTER_VERSION, profileHash: process.env.CONVERTER_PROFILE ?? 'default' },
+  };
+  return runRecsJob({ doc, storage, radio, prefix: process.env.TABLE_PREFIX ?? 'aerobeat-', coverageOnly: event.coverageOnly === true });
 }
