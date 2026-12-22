@@ -185,7 +185,7 @@ async function init() {
   };
   // My Music: library files go browser <-> S3 through the same presigned URLs as captures.
   const music = meta.social ? createMusic({ social: meta.social, blobs: stores.blobs, files: captures, pipeline, picks: meta.picks, settings: meta.settings,
-    takedowns: stores.takedowns, isKnownPublicSong, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
+    takedowns: stores.takedowns, isKnownPublicSong }) : undefined;
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
@@ -213,7 +213,7 @@ async function init() {
   }) : undefined;
   // Queue position/ETA: one cached projection scan per container every 30 s at most.
   const queueEstimate = createQueueEstimator({ list: () => stores.queue.listSummary(), get: (id) => stores.queue.get(id), log: (m) => console.log(m) });
-  const api = createApi({ queueEstimate, accountData, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ queueEstimate, accountData, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
@@ -258,6 +258,8 @@ export async function handler(event, context) {
   if (event.source !== "aws.batch" && event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
   const { api, nightly, recordingRuntime, launcher } = await ready;
+  // The only athlete-work launch path: requests queue and answer at once, and this
+  // one-minute rule (ops/queue-recheck.json) starts EC2. A launch takes 15-19 s.
   if (!event.requestContext && event.job === "queue-recheck" && event.source !== "aws.batch") {
     return launcher ? launcher.ensureWorker() : { launched: false, disabled: true };
   }
