@@ -19,7 +19,7 @@ const diff = (difficulty, nps, characteristic = "Standard") => ({ difficulty, np
 
 test("song refresh preserves provider safety and only clears a boolean false", async () => {
   for (const [nsfw, explicit, deny] of [
-    [undefined, "unknown", true], [null, "unknown", true], ["false", "unknown", true],
+    [undefined, "unknown", undefined], [null, "unknown", undefined], ["false", "unknown", true],
     [true, true, true], [false, false, false],
   ]) {
     const { info } = await probe([], [], { nsfw });

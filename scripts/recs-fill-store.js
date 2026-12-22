@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import { GetCommand, PutCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, DeleteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 const TableName = 'aerobeat-meta';
 
@@ -27,6 +27,28 @@ export function openInventory(path, run) {
       close: () => db.close(),
       counts: () => db.prepare('SELECT outcome, count(*) AS n FROM pins GROUP BY outcome').all(),
       undoItems: () => db.prepare("SELECT payload FROM pins WHERE outcome='inserted' OR outcome IS NULL").all().map(row => JSON.parse(row.payload)),
+      async repairUnknown(send) {
+        let repaired = 0, conflicts = 0;
+        for (const { song, payload } of db.prepare("SELECT song,payload FROM pins WHERE outcome='inserted'").all()) {
+          const item = JSON.parse(payload);
+          if (item.info.explicit !== 'unknown' || item.info.nsfw !== true) continue;
+          if (item.fillRun !== run || item.pk !== `songinfo#${song}`) throw new Error('Unexpected inventory item');
+          const guard = undoCommand(item).input;
+          const corrected = structuredClone(item);
+          delete corrected.info.nsfw;
+          try {
+            await send(new UpdateCommand({ ...guard, UpdateExpression: 'REMOVE #info.#deny',
+              ExpressionAttributeNames: { ...guard.ExpressionAttributeNames, '#deny': 'nsfw' } }));
+          } catch (error) {
+            if (error.name !== 'ConditionalCheckFailedException') throw error;
+            const current = await send(new GetCommand({ TableName, Key: guard.Key, ConsistentRead: true }));
+            if (!isDeepStrictEqual(current.Item, corrected)) { conflicts++; continue; }
+          }
+          db.prepare('UPDATE pins SET payload=? WHERE song=?').run(JSON.stringify(corrected), song);
+          repaired++;
+        }
+        return { repaired, conflicts };
+      },
       async fill(song, load, send) {
         const prior = lookup.get(song);
         if (prior?.outcome) return prior.outcome;

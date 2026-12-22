@@ -52,8 +52,9 @@ export function projectSongInfo(d, version, available) {
   const count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
     seconds: d.metadata?.duration, available,
-    // Preserve unknown provider status; legacy nsfw denies unless BeatSaver explicitly says false.
-    explicit: typeof d.nsfw === "boolean" ? d.nsfw : "unknown", nsfw: d.nsfw !== false,
+    // Unknown is neither a provider denial nor clearance. Safe filters require explicit === false.
+    ...(typeof d.nsfw === "boolean" ? { explicit: d.nsfw, nsfw: d.nsfw }
+      : { explicit: "unknown", ...(d.nsfw ? { nsfw: true } : {}) }),
     nps, npsDifficulty: selected?.difficulty ?? null,
     ...(typeof version?.hash === "string" && /^[a-f0-9]{40}$/i.test(version.hash) ? { sourceVersionHash: version.hash.toLowerCase() } : {}),
     ...(count(d.stats?.plays) ? { beatSaverPlays: d.stats.plays } : {}),

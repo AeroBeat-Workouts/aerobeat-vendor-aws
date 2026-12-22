@@ -27,7 +27,8 @@ for (const nsfw of [true, undefined]) test(`cache but deny nsfw=${nsfw}`, async 
   const { info } = await fetchPinned(song, hash, async u => u === url
     ? new Response(null, { status: 206 }) : Response.json({ ...doc, nsfw }));
   assert.equal(info.explicit, nsfw ?? 'unknown');
-  assert.equal(info.nsfw, true);
+  assert.equal(info.nsfw, nsfw);
+  assert.equal(Object.hasOwn(info, 'nsfw'), nsfw !== undefined);
   assert.equal(info.sourceVersionHash, hash);
   const result = await coverage(new Map([[song, hash]]), async () => ({
     Responses: { 'aerobeat-meta': [{ pk: `songinfo#${song}`, info }] }

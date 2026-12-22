@@ -21,6 +21,28 @@ test('leave incomplete cache rows, oversized details and concurrent inserts alon
   assert.deepEqual(db.undoItems(), []);
 });
 
+test('repair only our exact unknown inserts and refresh undo after a lost response', async t => {
+  const db = openInventory(':memory:', 'run');
+  t.after(() => db.close());
+  for (const explicit of ['unknown', true]) {
+    await db.fill(song + explicit, () => ({ info: { nsfw: true, explicit } }), async () => ({}));
+  }
+  let corrected;
+  const send = async ({ input }) => {
+    if (!input.UpdateExpression) return { Item: corrected };
+    assert.equal(input.ConditionExpression, 'fillRun = :run AND #info = :payload');
+    assert.equal(input.ExpressionAttributeValues[':run'], 'run');
+    assert.deepEqual(input.ExpressionAttributeValues[':payload'], { nsfw: true, explicit: 'unknown' });
+    assert.equal(input.UpdateExpression, 'REMOVE #info.#deny');
+    conflict();
+  };
+  assert.deepEqual(await db.repairUnknown(send), { repaired: 0, conflicts: 1 });
+  corrected = { pk: `songinfo#${song}unknown`, fillRun: 'run', info: { explicit: 'unknown' } };
+  assert.deepEqual(await db.repairUnknown(send), { repaired: 1, conflicts: 0 });
+  assert.deepEqual(db.undoItems().find(x => x.pk === corrected.pk), corrected);
+  assert.deepEqual(await db.repairUnknown(assert.fail), { repaired: 0, conflicts: 0 });
+});
+
 test('ambiguous Put survives restart with exact undo payload and no duplicate provider work', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'fill-'));
   const path = join(dir, 'inventory');

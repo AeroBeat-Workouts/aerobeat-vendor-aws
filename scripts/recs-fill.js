@@ -81,16 +81,19 @@ async function main() {
     command.input.ReturnConsumedCapacity = 'TOTAL';
     const result = await client.send(command);
     const used = result.ConsumedCapacity;
-    if (command.input.Item) writes += used?.CapacityUnits ?? 0;
+    if (command.input.Item || command.input.UpdateExpression) writes += used?.CapacityUnits ?? 0;
     else reads += (Array.isArray(used) ? used[0] : used)?.CapacityUnits ?? 0;
     return result;
   });
   try {
+    const repair = await db.repairUnknown(send);
+    report({ repair, reads, writes });
+    const initialWrites = writes;
     let n = 0;
     for (const [song, hash] of pins) {
       const before = writes;
       await db.fill(song, () => retry(() => fetchPinned(song, hash, request)), send);
-      if (++n === 1 || n % 100 === 0 || (!before && writes)) report({ n, counts: db.counts(), reads, writes });
+      if (++n === 1 || n % 100 === 0 || (before === initialWrites && writes > before)) report({ n, counts: db.counts(), reads, writes });
     }
     report({ n, counts: db.counts(), reads, writes });
     report({ coverage: await coverage(pins, send), reads, writes });
