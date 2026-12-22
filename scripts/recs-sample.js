@@ -7,7 +7,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { BatchGetCommand, DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { measureRecsCoverage } from '../../aerobeat-bsgen-service/src/domain/recs-snapshot.js';
 
-export function selectPins(rows) {
+export function frozenPins(rows) {
   const pins = new Map();
   for (const { mapId, pin } of rows) {
     if (!pin) continue;
@@ -17,6 +17,11 @@ export function selectPins(rows) {
     if (pins.has(id) && pins.get(id) !== hash) throw new Error('Conflicting frozen pins');
     pins.set(id, hash);
   }
+  return pins;
+}
+
+export function selectPins(rows) {
+  const pins = frozenPins(rows);
   if (pins.size < 400) throw new Error('Insufficient pins');
   // Stable pseudo-random order independent of file ordering, duplicates and map age.
   const ranked = [...pins.keys()].map(id => [createHash('sha256').update(id).digest('hex'), id]);

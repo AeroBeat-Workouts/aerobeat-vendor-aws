@@ -22,11 +22,6 @@ export async function fetchSongInfo(song, options) {
     throw error;
   }));
   const version = d.versions?.[0];
-  const standard = (version?.diffs ?? []).filter((diff) => diff.characteristic === "Standard");
-  // An existing Expert with missing NPS must not silently fall back to Hard.
-  const selected = standard.find((diff) => diff.difficulty === "Expert")
-    ?? standard.find((diff) => diff.difficulty === "Hard");
-  const nps = typeof selected?.nps === "number" && Number.isFinite(selected.nps) && selected.nps >= 0 ? selected.nps : null;
   // The CDN answers HEAD with 404; a one-byte ranged GET is the reliable probe.
   const url = version?.downloadURL;
   let head;
@@ -42,11 +37,21 @@ export async function fetchSongInfo(song, options) {
   if (packageProbe && head && [408, 504].includes(head.status)) {
     return { rangeTimedOut: true, nsfw: d.nsfw };
   }
+  return projectSongInfo(d, version, Boolean(head?.ok));
+}
+
+/** @param {any} d @param {any} version @param {boolean} available */
+export function projectSongInfo(d, version, available) {
+  const standard = (version?.diffs ?? []).filter((diff) => diff.characteristic === "Standard");
+  // An existing Expert with missing NPS must not silently fall back to Hard.
+  const selected = standard.find((diff) => diff.difficulty === "Expert")
+    ?? standard.find((diff) => diff.difficulty === "Hard");
+  const nps = typeof selected?.nps === "number" && Number.isFinite(selected.nps) && selected.nps >= 0 ? selected.nps : null;
   // Keep genuine upstream counts distinct from AeroBeat's 30-day unique athletes.
   // Missing/invalid counts are omitted; a reported zero is still a real count.
   const count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
-    seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available: Boolean(head?.ok),
+    seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available,
     nps, npsDifficulty: selected?.difficulty ?? null,
     ...(typeof version?.hash === "string" && /^[a-f0-9]{40}$/i.test(version.hash) ? { sourceVersionHash: version.hash.toLowerCase() } : {}),
     ...(count(d.stats?.plays) ? { beatSaverPlays: d.stats.plays } : {}),

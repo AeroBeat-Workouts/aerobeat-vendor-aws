@@ -1,0 +1,63 @@
+import { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
+import { GetCommand, PutCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
+
+const TableName = 'aerobeat-meta';
+
+// One persistent file for the whole run. Exclusive locking survives commits,
+// not process death. A pending payload is durable BEFORE sending its Put.
+export function openInventory(path, run) {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL;
+      BEGIN EXCLUSIVE;
+      CREATE TABLE IF NOT EXISTS identity (run TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS pins (song TEXT PRIMARY KEY, outcome TEXT, payload TEXT);
+      COMMIT`);
+    const prior = db.prepare('SELECT run FROM identity').get();
+    if (!prior) db.prepare('INSERT INTO identity VALUES (?)').run(run);
+    else if (prior.run !== run) throw new Error('Inventory run mismatch');
+    const lookup = db.prepare('SELECT * FROM pins WHERE song=?');
+    const save = db.prepare('INSERT INTO pins VALUES (?,?,?)');
+    const finish = db.prepare('UPDATE pins SET outcome=? WHERE song=? AND outcome IS NULL');
+    return {
+      close: () => db.close(),
+      counts: () => db.prepare('SELECT outcome, count(*) AS n FROM pins GROUP BY outcome').all(),
+      undoItems: () => db.prepare("SELECT payload FROM pins WHERE outcome='inserted' OR outcome IS NULL").all().map(row => JSON.parse(row.payload)),
+      async fill(song, load, send) {
+        const prior = lookup.get(song);
+        if (prior?.outcome) return prior.outcome;
+        const Key = { pk: `songinfo#${song}` };
+        const skip = reason => { save.run(song, reason, null); return reason; };
+        let Item;
+        if (prior) Item = JSON.parse(prior.payload);
+        else {
+          const { Item: existing } = await send(new GetCommand({ TableName, Key, ConsistentRead: false }));
+          if (existing) return skip('existing');
+          const result = await load();
+          if (result.skip) return skip(result.skip);
+          const payload = JSON.stringify({ ...Key, fillRun: run, info: result.info });
+          if (Buffer.byteLength(payload) > 2048) return skip('oversize');
+          Item = JSON.parse(payload);
+          save.run(song, null, payload);
+        }
+        let outcome = 'inserted';
+        try {
+          await send(new PutCommand({ TableName, Item, ConditionExpression: 'attribute_not_exists(pk)' }));
+        } catch (error) {
+          if (error.name !== 'ConditionalCheckFailedException') throw error;
+          // A lost success response and a concurrent writer both fail the retry.
+          const current = await send(new GetCommand({ TableName, Key, ConsistentRead: true }));
+          if (!isDeepStrictEqual(current.Item, Item)) outcome = 'conflict';
+        }
+        finish.run(outcome, song);
+        return outcome;
+      },
+    };
+  } catch (error) { db.close(); throw error; }
+}
+
+export function undoCommand({ pk, fillRun, info }) {
+  return new DeleteCommand({ TableName, Key: { pk }, ConditionExpression: 'fillRun = :run AND #info = :payload',
+    ExpressionAttributeNames: { '#info': 'info' }, ExpressionAttributeValues: { ':run': fillRun, ':payload': info } });
+}
