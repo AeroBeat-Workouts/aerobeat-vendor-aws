@@ -64,6 +64,21 @@ test('scheduled hours use measured packages after paginated removals and exact f
   assert.deepEqual(Object.keys((await runRadioJob(f)).built), ['2026-12-25']);
 });
 
+test('exclude repeated failed broadcast days before package reads, not outages or recovered songs', async () => {
+  const f = fixture();
+  const failure = (id, day, failReason = 'fetch') => ({ kind: 'song_play', context: 'radio', song: `beatsaver:${id}`,
+    stationDate: `2026-12-${day}`, at: `2026-12-${day}T14:30:00Z`, loadFailed: true, failReason });
+  f.events = [failure(3, 21, 'decode'), failure(3, 22, 'refused'),
+    failure(4, 22), failure(4, 22), failure(4, 21, 'version'),
+    { ...failure(5, 22), loadFailed: false, durationSec: 15 }, failure(5, 20), failure(5, 21),
+    failure(6, 12), failure(6, 22), failure(7, 21), { ...failure(7, 22), testAccount: true }];
+  const result = await runRadioJob(f);
+  assert.equal(result.playable, 59);
+  assert.ok(!f.reads.includes('3'));
+  for (const id of ['4', '5', '6', '7']) assert.ok(f.reads.includes(id));
+  assert.equal(result.built['2026-12-23']['warm-up-wave'].slots, 0);
+});
+
 test('storage failures do not silently produce an off-air schedule', async () => {
   const f = fixture();
   f.blobs.get = async () => { throw new Error('denied'); };

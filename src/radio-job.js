@@ -18,8 +18,28 @@ async function readRemoved(doc, table) {
   return removed;
 }
 
-async function readReady({ doc, prefix, catalog, snapshot, blobs, recipe, converter, years }) {
+// Count broadcast days, not retries or listeners caught in the same outage.
+// A subsequent successful play clears earlier failures. Reconsider after a week.
+function excludeBroken(removed, events, now) {
+  const history = new Map();
+  for (const event of events) {
+    if (event.kind !== 'song_play' || event.context !== 'radio' || event.testAccount || !event.stationDate) continue;
+    const at = Date.parse(event.at);
+    if (!(at <= now && at > now - 7 * 86400000)) continue;
+    const row = history.get(event.song) ?? { lastSuccess: 0, failures: new Map() };
+    if (event.loadFailed && ['refused', 'fetch', 'decode'].includes(event.failReason)) {
+      row.failures.set(event.stationDate, Math.max(at, row.failures.get(event.stationDate) ?? 0));
+    } else if (!event.loadFailed && event.durationSec > 0) row.lastSuccess = Math.max(at, row.lastSuccess);
+    history.set(event.song, row);
+  }
+  for (const [song, row] of history) {
+    if ([...row.failures.values()].filter(at => at > row.lastSuccess).length >= 2) removed.add(song);
+  }
+}
+
+async function readReady({ doc, prefix, catalog, snapshot, blobs, recipe, converter, years, events = [], now }) {
   const removed = await readRemoved(doc, `${prefix}takedowns`);
+  excludeBroken(removed, events, now);
   const families = radioFamilies({ catalog, snapshot, recipe, converter, removed });
   const ready = new Map();
   for (const [id, row] of families) {

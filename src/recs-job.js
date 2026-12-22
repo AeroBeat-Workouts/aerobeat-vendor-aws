@@ -53,7 +53,7 @@ export async function runRecsJob({ doc, storage, prefix, now = Date.now(), cover
   const snapshot = snapshotFromMatches({ date, builtAt, matched, athleteCounts });
   await storage.writeRecsSnapshot(snapshot);
   const result = { date, coverage };
-  if (radio) result.radio = await runRadioJob({ ...radio, doc, prefix, now, catalog, snapshot });
+  if (radio) result.radio = await runRadioJob({ ...radio, doc, prefix, now, catalog, snapshot, events });
   return result;
 }
 
