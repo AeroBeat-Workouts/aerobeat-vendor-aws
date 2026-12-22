@@ -17,12 +17,22 @@ test("popularity is actual BeatSaver counts, with missing/invalid values omitted
 });
 const diff = (difficulty, nps, characteristic = "Standard") => ({ difficulty, nps, characteristic });
 
-async function probe(diffs, older = [], { missingVersion = false, hash = "", audioOk = true, stats = undefined } = {}) {
+test("song refresh preserves provider safety and only clears a boolean false", async () => {
+  for (const [nsfw, explicit, deny] of [
+    [undefined, "unknown", true], [null, "unknown", true], ["false", "unknown", true],
+    [true, true, true], [false, false, false],
+  ]) {
+    const { info } = await probe([], [], { nsfw });
+    assert.deepEqual([info.explicit, info.nsfw], [explicit, deny], `provider nsfw: ${JSON.stringify(nsfw)}`);
+  }
+});
+
+async function probe(diffs, older = [], { missingVersion = false, hash = "", audioOk = true, stats = undefined, nsfw = undefined } = {}) {
   const original = globalThis.fetch, calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push([String(url), options]);
     if (String(url).startsWith("https://api.beatsaver.com/")) return new Response(JSON.stringify({
-      metadata: { bpm: 170, songAuthorName: "Composer", songName: "Song", duration: 64 }, tags: ["electronic"], stats,
+      metadata: { bpm: 170, songAuthorName: "Composer", songName: "Song", duration: 64 }, tags: ["electronic"], stats, nsfw,
       versions: missingVersion ? [] : [{ diffs, hash, downloadURL: "https://cdn.example/archive.zip" }, { diffs: older, hash: "b".repeat(40) }],
     }));
     return new Response("a", { status: audioOk ? 206 : 404 });

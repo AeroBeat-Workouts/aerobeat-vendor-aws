@@ -51,7 +51,9 @@ export function projectSongInfo(d, version, available) {
   // Missing/invalid counts are omitted; a reported zero is still a real count.
   const count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   return { tags: d.tags ?? [], bpm: d.metadata?.bpm, artist: d.metadata?.songAuthorName, title: d.metadata?.songName ?? d.name,
-    seconds: d.metadata?.duration, nsfw: Boolean(d.nsfw), available,
+    seconds: d.metadata?.duration, available,
+    // Preserve unknown provider status; legacy nsfw denies unless BeatSaver explicitly says false.
+    explicit: typeof d.nsfw === "boolean" ? d.nsfw : "unknown", nsfw: d.nsfw !== false,
     nps, npsDifficulty: selected?.difficulty ?? null,
     ...(typeof version?.hash === "string" && /^[a-f0-9]{40}$/i.test(version.hash) ? { sourceVersionHash: version.hash.toLowerCase() } : {}),
     ...(count(d.stats?.plays) ? { beatSaverPlays: d.stats.plays } : {}),
