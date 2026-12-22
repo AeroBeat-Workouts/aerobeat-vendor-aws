@@ -19,7 +19,10 @@ function fixture() {
     if (input.TableName === 'qa-catalog') {
       const start = input.ExclusiveStartKey ? 100 : 0;
       pages.push(start);
-      return { Items: Array.from({ length: start ? 1 : 100 }, (_, i) => ({ ...chart, mapId: (start + i).toString(16) })),
+      assert.match(input.ProjectionExpression, /sourceVersionHash/);
+      const Items = Array.from({ length: start ? 1 : 100 }, (_, i) => ({ ...chart, mapId: (start + i).toString(16) }));
+      if (start) Items.push({ ...chart, sourceVersionHash: null, mapId: 'abc' });
+      return { Items,
         LastEvaluatedKey: start ? undefined : { pk: 'next' } };
     }
     if (input.TableName === 'qa-activity') {
@@ -28,6 +31,10 @@ function fixture() {
       return { Items: [play, play, { ...play, athleteId: 'other', testAccount: true }] };
     }
     const keys = input.RequestItems['qa-meta'].Keys;
+    for (const { pk } of keys) {
+      assert.match(pk, /^songinfo#beatsaver:[0-9a-f]+$/);
+      assert.notEqual(pk, 'songinfo#beatsaver:abc');
+    }
     calls.push(keys.length);
     const retry = calls.length === 1 ? keys.slice(-2) : [];
     return { Responses: { 'qa-meta': keys.slice(0, keys.length - retry.length).map(({ pk }) => ({ pk, info })) },
@@ -41,6 +48,8 @@ test('nightly pages through charts, retries only unprocessed keys and publishes 
   const result = await runRecsJob(f);
   assert.deepEqual(f.pages, [0, 100]);
   assert.deepEqual(f.calls, [100, 2, 1]);
+  assert.equal(result.coverage.maps, 102);
+  assert.equal(result.coverage.unversioned, 1);
   assert.equal(result.coverage.matched, 101);
   const snapshot = await f.storage.readRecsSnapshot(result.date);
   assert.equal(snapshot.songs['beatsaver:0'].athletes, 1);

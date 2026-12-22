@@ -4,7 +4,7 @@ import { DynamoDBDocumentClient, BatchGetCommand, ScanCommand } from '@aws-sdk/l
 import { S3Client } from '@aws-sdk/client-s3';
 import { createDynamoActivityStore } from './index.js';
 import { createRecsStorage } from './recs-storage.js';
-import { buildRecsSnapshot, catalogVersions, completedAthleteCounts, measureRecsCoverage } from '../../aerobeat-bsgen-service/src/domain/recs-snapshot.js';
+import { snapshotFromMatches, catalogVersions, completedAthleteCounts, measureRecsCoverage } from '../../aerobeat-bsgen-service/src/domain/recs-snapshot.js';
 
 async function readCatalog(doc, table) {
   const rows = [];
@@ -41,14 +41,15 @@ export async function runRecsJob({ doc, storage, prefix, now = Date.now(), cover
   const catalog = await readCatalog(doc, `${prefix}catalog`);
   const versions = catalogVersions(catalog);
   const meta = `${prefix}meta`;
-  const songInfo = await readSongInfo(doc, meta, [...versions.keys()]);
-  const { coverage } = measureRecsCoverage(versions, songInfo);
+  const ids = [...versions.keys()].filter(id => versions.get(id).size);
+  const songInfo = await readSongInfo(doc, meta, ids);
+  const { coverage, matched } = measureRecsCoverage(versions, songInfo);
   if (coverageOnly) return { date, coverage };
   if (!coverage.matched) throw new Error('No matched songs; refusing to replace snapshot');
   const activity = createDynamoActivityStore({ doc, table: `${prefix}activity`, meta });
   const events = await activity.since(new Date(now - 30 * 86400000).toISOString());
   const athleteCounts = completedAthleteCounts(events.filter(event => event.at <= builtAt));
-  const snapshot = buildRecsSnapshot({ date, builtAt, catalog, songInfo, athleteCounts });
+  const snapshot = snapshotFromMatches({ date, builtAt, matched, athleteCounts });
   await storage.writeRecsSnapshot(snapshot);
   return { date, coverage };
 }
