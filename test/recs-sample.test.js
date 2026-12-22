@@ -24,7 +24,7 @@ test('only songinfo keys, twenty eventually consistent batches, aggregate result
     assert.equal(batch.Keys.length, 20);
     for (const { pk } of batch.Keys) { assert.match(pk, /^songinfo#beatsaver:[0-9a-f]+$/); keys.add(pk); }
     return { ...full, Responses: { [table]: [{ ...batch.Keys[0], info: { ...pin, title: 'private-value', artist: 'Example',
-      tags: [], seconds: 220, nps: 3, npsDifficulty: 'Hard', nsfw: false, available: true } }] } };
+      tags: [], seconds: 220, nps: 3, npsDifficulty: 'Hard', explicit: false, nsfw: false, available: true } }] } };
   } }, ms => waits.push(ms));
   assert.equal(keys.size, 400);
   assert.deepEqual(waits, Array(19).fill(2000));

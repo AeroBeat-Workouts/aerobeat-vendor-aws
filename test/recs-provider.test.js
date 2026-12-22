@@ -23,7 +23,7 @@ for (const status of [200, 206, 404]) test(`range ${status}`, async () => {
     available: true, nps: 4, npsDifficulty: 'Expert', sourceVersionHash: hash, beatSaverPlays: 0 });
 });
 
-for (const nsfw of [true, undefined]) test(`cache but deny nsfw=${nsfw}`, async () => {
+for (const nsfw of [true, undefined]) test(`cache provider rating and exclude only confirmed nsfw=${nsfw}`, async () => {
   const { info } = await fetchPinned(song, hash, async u => u === url
     ? new Response(null, { status: 206 }) : Response.json({ ...doc, nsfw }));
   assert.equal(info.explicit, nsfw ?? 'unknown');
@@ -33,7 +33,7 @@ for (const nsfw of [true, undefined]) test(`cache but deny nsfw=${nsfw}`, async 
   const result = await coverage(new Map([[song, hash]]), async () => ({
     Responses: { 'aerobeat-meta': [{ pk: `songinfo#${song}`, info }] }
   }));
-  assert.equal(result.matched, 0);
+  assert.equal(result.matched, nsfw === true ? 0 : 1);
 });
 
 for (const [i, patch] of [ ...[null, 0, 'false'].map(nsfw => ({ nsfw })), { id: 'ac' },

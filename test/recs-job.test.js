@@ -5,7 +5,7 @@ import { createRecsStorage } from '../src/recs-storage.js';
 
 const now = Date.parse('2026-12-22T04:00:00Z');
 const chart = { provider: 'beatsaver', sourceVersionHash: 'a'.repeat(40), difficulties: ['Hard'], packageBlobKey: 'private-blob' };
-const info = { sourceVersionHash: chart.sourceVersionHash, artist: 'A & B', title: 'Song', tags: ['rock'], nsfw: false, available: true, seconds: 220, nps: 3, npsDifficulty: 'Hard' };
+const info = { sourceVersionHash: chart.sourceVersionHash, artist: 'A & B', title: 'Song', tags: ['rock'], explicit: 'unknown', available: true, seconds: 220, nps: 3, npsDifficulty: 'Hard' };
 
 function fixture() {
   const calls = [], pages = [], objects = new Map();
