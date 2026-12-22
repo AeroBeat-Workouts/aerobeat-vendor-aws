@@ -228,7 +228,7 @@ async function withProvider(options, check) {
     if (options.timeout) throw Object.assign(new Error('provider timeout'), { name: 'TimeoutError' });
     if (String(url).startsWith('https://api.beatsaver.com/')) {
       if (options.metadata404) return new Response('', { status: 404 });
-      return new Response(JSON.stringify({ metadata: { bpm: 120, songName: 'public fixture' }, nsfw: options.nsfw ?? false,
+      return new Response(JSON.stringify({ metadata: { bpm: 120, songName: 'public fixture' }, nsfw: options.nsfw,
         versions: options.noVersion ? [] : [{ downloadURL: 'https://fixture.invalid/archive.zip', diffs: [] }] }));
     }
     assert.equal(init.headers.range, 'bytes=0-0');
@@ -238,6 +238,16 @@ async function withProvider(options, check) {
 }
 
 const legacyInfo = { title: 'legacy fixture', bpm: 120, tags: ['electronic'], nsfw: false };
+
+test('nightly allows unknown ratings cold and warm but rejects explicit cache flags', async () => {
+  await withProvider({}, async calls => {
+    for (const cached of [null, { available: true, explicit: 'unknown' }, { available: true, explicit: true, nsfw: false }]) {
+      const eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => cached }, now: () => 0 });
+      assert.equal(await eligible(ref('abc'), 9000), cached?.explicit !== true);
+    }
+    assert.equal(calls.length, 2);
+  });
+});
 
 test('nightly actual eligibility resolves missing legacy availability only through fresh verified metadata AND archive', async () => {
   await withProvider({}, async calls => {
