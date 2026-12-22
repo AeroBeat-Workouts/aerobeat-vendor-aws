@@ -9,6 +9,12 @@
 - Publish schema version 1 gzip JSON under `recs/snapshot-YYYY-MM-DD.json.gz` using the UTC date. The file includes `date`, `builtAt`, `schemaVersion`, and object indexes `songs`, `artists`, `genres`. Match cached details to an exact base chart version. Exhausted batch reads and empty matches fail before publication. Prune older snapshots only after a successful write, retaining yesterday for fallback. A missed job or failed prune can leave older objects until the next successful cleanup.
 - The API dependency `readRecsSnapshot(date)` returns parsed data or null. The ranker owns daily fallback, caching and live safety, package and version checks. The snapshot is not proof of current eligibility.
 
+### Bounded cache sample
+
+`node scripts/recs-sample.js ranked.jsonl daily.jsonl` selects 400 distinct frozen chart pins without connecting to AWS. It orders IDs by SHA-256 for a reproducible sample independent of input order. The files contain `mapId` and `pin.sourceVersionHash`. Unpinned IDs are skipped; conflicting pins stop selection.
+
+Only with separate approval, the `--read-sample` mode reads the selected `songinfo` keys in us-east-1. It waits two seconds between 20-key batches, never retries, and stops on throttling, unprocessed keys, missing capacity readings or a batch above 10 read units. Successful output is aggregate only. The result measures agreement with frozen pins, not current BeatSaver availability or coverage of unpinned maps.
+
 ## Nightly availability correction
 
 Installed December7: corrected read-only readiness, one real priority-zero
