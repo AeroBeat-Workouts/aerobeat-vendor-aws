@@ -335,7 +335,10 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
   return {
     /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>}} spec */
     async enqueue(spec) {
-      const existing = await findByKey(spec.intermediateKey);
+      const family = spec.payload?.purpose === 'family';
+      // Family work is create-only. A secondary-index miss must never duplicate
+      // a lease or reopen a quarantined family, even across concurrent submits.
+      const existing = family ? null : await findByKey(spec.intermediateKey);
       if (existing && (existing.state === "queued" || existing.state === "leased")) return joinLive(existing, spec.priority);
       if (existing) {
         const out = await doc.send(new UpdateCommand({
@@ -349,11 +352,22 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         return /** @type {any} */ (out.Attributes);
       }
       const item = {
-        id: randomUUID(), intermediateKey: spec.intermediateKey, provider: spec.provider, mapId: spec.mapId,
+        id: family ? spec.intermediateKey : randomUUID(), intermediateKey: spec.intermediateKey, provider: spec.provider, mapId: spec.mapId,
         inputDigest: spec.inputDigest, priority: spec.priority, state: "queued", attempts: 0,
         leaseId: null, leaseExpiresAt: 0, enqueuedAt: new Date().toISOString(), lastError: null,
         ...(spec.payload ? { payload: spec.payload } : {}),
       };
+      if (family) {
+        try {
+          await doc.send(new PutCommand({ TableName: table, Item: item, ConditionExpression: 'attribute_not_exists(id)' }));
+          return item;
+        } catch (error) {
+          if (!conditionFailed(error)) throw error;
+          const prior = await get(item.id);
+          if (!prior) throw error;
+          return prior;
+        }
+      }
       await doc.send(new PutCommand({ TableName: table, Item: item }));
       // Two racing enqueues can both insert; keep the oldest and drop ours if we lost.
       const winner = await findByKey(spec.intermediateKey);
@@ -375,6 +389,11 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       if (Number.isFinite(maxPriority)) { predicates.push("priority <= :maxp"); values[":maxp"] = maxPriority; }
       if (provider !== undefined) { predicates.push("#provider = :provider"); names["#provider"] = "provider"; values[":provider"] = provider; }
       if (purpose !== undefined) { predicates.push("#payload.#purpose = :purpose"); names["#payload"] = "payload"; names["#purpose"] = "purpose"; values[":purpose"] = purpose; }
+      else {
+        // Only the dedicated stored-family consumer can lease CPU work.
+        names['#payload'] = 'payload'; names['#purpose'] = 'purpose'; values[':family'] = 'family';
+        predicates.push('(attribute_not_exists(#payload.#purpose) OR #payload.#purpose <> :family)');
+      }
       if (waitMs) {
         names["#provider"] = "provider";
         values[":publicProvider"] = "beatsaver";
@@ -394,7 +413,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       const candidates = items
         .filter((c) => readyForEc2(c, now, waitMs) &&
           (c.priority ?? 0) >= minPriority && (c.priority ?? 0) <= maxPriority &&
-          (provider === undefined || c.provider === provider) && (purpose === undefined || c.payload?.purpose === purpose))
+          (provider === undefined || c.provider === provider) && (purpose === undefined ? c.payload?.purpose !== 'family' : c.payload?.purpose === purpose))
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
       for (const c of candidates) {
         const leaseId = randomUUID();

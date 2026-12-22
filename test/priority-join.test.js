@@ -6,7 +6,7 @@ import { suite, test } from "../scripts/run-tests.js";
 import { createDynamoQueueStore } from "../src/index.js";
 
 function matches(expr, input, row) {
-  const js = expr.replace(/attribute_not_exists\((\w+)\)/g, "(row.$1 === undefined)")
+  const js = expr.replace(/attribute_not_exists\(#payload\.#purpose\)/g, '(#payload.#purpose === undefined)').replace(/attribute_not_exists\((\w+)\)/g, "(row.$1 === undefined)")
     .replace(/#\w+(\.#\w+)*/g, (m) => "row" + m.split(".").map((n) => "?." + input.ExpressionAttributeNames[n]).join(""))
     .replace(/(?<![\w.:?])(priority|leaseId|leaseExpiresAt|enqueuedAt)(?= [<>=])/g, "row.$1")
     .replace(/ = /g, " === ").replace(/ <> /g, " !== ").replace(/\bAND\b/g, "&&").replace(/\bOR\b/g, "||")
@@ -36,6 +36,41 @@ function table(row, before = () => {}) {
   } };
   return { queue: createDynamoQueueStore({ table: "t", doc }), updates, puts, row };
 }
+suite('Stored-family isolation');
+test('generic claim excludes family at scan and lease; legacy jobs still run', async () => {
+  const row = leased({ state: 'queued', leaseId: null, payload: { purpose: 'family' } });
+  const t = table(row);
+  assert.equal(await t.queue.claim(), null);
+  assert.equal((await t.queue.claim({ purpose: 'family', maxPriority: 0 })).id, row.id);
+  const legacy = { ...row, state: 'queued', leaseId: null, payload: {} };
+  const race = table(structuredClone(legacy), (_, item) => { item.payload.purpose = 'family'; });
+  assert.equal(await race.queue.claim(), null);
+  assert.equal((await table(legacy).queue.claim()).id, row.id);
+});
+test('racing family deliveries cannot duplicate or reopen terminal work', async () => {
+  let row;
+  const doc = { async send(command) {
+    const input = command.input;
+    if (command.constructor.name === 'GetCommand') {
+      assert.equal(input.ConsistentRead, true);
+      assert.equal(input.Key.id, row.id);
+      return {Item: structuredClone(row)};
+    }
+    assert.equal(command.constructor.name, 'PutCommand');
+    assert.equal(input.ConditionExpression, 'attribute_not_exists(id)');
+    if (row && row.id === input.Item.id) throw Object.assign(new Error('duplicate'), {name:'ConditionalCheckFailedException'});
+    row = structuredClone(input.Item);
+    return {};
+  }};
+  const q = createDynamoQueueStore({table:'t', doc});
+  const spec = {intermediateKey:'family:pinned', provider:'beatsaver', mapId:'abcd', inputDigest:'original', priority:0, payload:{purpose:'family'}};
+  const [first, second] = await Promise.all([q.enqueue(spec), q.enqueue(spec)]);
+  assert.deepEqual(first, second);
+  for (const state of ['leased','failed','done']) {
+    row.state = state;
+    assert.equal((await q.enqueue(spec)).state, state);
+  }
+});
 const NOW = 1_000_000;
 const leased = (o = {}) => ({ id: "job", intermediateKey: "raw", provider: "beatsaver", mapId: "abcd", inputDigest: "original", priority: 0, state: "leased",
   leaseId: "spark-fence", leaseExpiresAt: NOW + 1000, leasedAt: NOW - 500, enqueuedAt: "2026-12-10", attempts: 1, lastError: null, payload: { purpose: "backfill", recipe: { seed: 42 } }, ...o });
