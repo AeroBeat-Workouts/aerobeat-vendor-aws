@@ -13,6 +13,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readyForEc2 } from "./worker-options.js";
 import { isDeepStrictEqual } from "node:util";
+import { admitRestart } from "../../aerobeat-bsgen-service/src/domain/restart-limit.js";
 import { canonicalMapId } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import {
   S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand,
@@ -332,11 +333,38 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
     }
   }
 
+  // A player starts a finished row again. The write holds only if the restart
+  // history is still the one we counted, so simultaneous presses cannot pass the
+  // limit; whoever loses the race re-reads, and joins if the job is now live.
+  /** @param {any} existing @param {any} spec @param {number} limit @returns {Promise<any>} */
+  async function restart(existing, spec, limit) {
+    for (let tries = 0; existing && tries < 5; tries += 1) {
+      if (existing.state === "queued" || existing.state === "leased") return joinLive(existing, spec.priority);
+      const restarts = admitRestart(existing, limit);
+      try {
+        const out = await doc.send(new UpdateCommand({
+          TableName: table, Key: { id: existing.id },
+          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl, restarts = :new",
+          ConditionExpression: `#s IN (:done, :failed) AND ${existing.restarts ? "restarts = :old" : "attribute_not_exists(restarts)"}`,
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": spec.priority, ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed", ":new": restarts, ...(existing.restarts ? { ":old": existing.restarts } : {}) },
+          ReturnValues: "ALL_NEW",
+        }));
+        return out.Attributes;
+      } catch (error) {
+        if (!conditionFailed(error)) throw error;
+        existing = await get(existing.id);
+      }
+    }
+    throw Object.assign(new Error("this song is busy; try again"), { code: "compute_unavailable" });
+  }
+
   return {
-    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>}} spec */
+    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>, restartLimit?: () => Promise<number>}} spec */
     async enqueue(spec) {
       const existing = await findByKey(spec.intermediateKey);
       if (existing && (existing.state === "queued" || existing.state === "leased")) return joinLive(existing, spec.priority);
+      if (existing && spec.restartLimit) return restart(existing, spec, await spec.restartLimit());
       if (existing) {
         const out = await doc.send(new UpdateCommand({
           TableName: table, Key: { id: existing.id },
@@ -469,6 +497,16 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
 
     findByKey,
     joinLive,
+    /** Forget a job's restarts, e.g. after an outage. Does not start it. @param {string} id */
+    async resetRestarts(id) {
+      try {
+        const out = await doc.send(new UpdateCommand({ TableName: table, Key: { id }, UpdateExpression: "REMOVE restarts", ConditionExpression: "attribute_exists(id)", ReturnValues: "ALL_NEW" }));
+        return /** @type {any} */ (out.Attributes);
+      } catch (error) {
+        if (conditionFailed(error)) return null;
+        throw error;
+      }
+    },
     /** @param {string} id */
     async get(id) { return /** @type {any} */ (await get(id)); },
     async list() {
