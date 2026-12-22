@@ -66,6 +66,19 @@ test('coverage-only never reads activity or writes storage; wrong job rejected',
   await assert.rejects(handler({ job: 'nightly' }), /Expected recs job/);
 });
 
+test('empty matches preserve the prior snapshot without reading activity', async () => {
+  const f = fixture();
+  const key = 'recs/snapshot-2026-12-22.json.gz';
+  f.objects.set(key, 'prior');
+  const send = f.doc.send;
+  f.doc.send = command => {
+    assert.notEqual(command.input.TableName, 'qa-activity');
+    return command.input.RequestItems ? { Responses: { 'qa-meta': [] } } : send(command);
+  };
+  await assert.rejects(runRecsJob(f), /No matched songs/);
+  assert.deepEqual([...f.objects], [[key, 'prior']]);
+});
+
 test('failed details scan never overwrites a previously published snapshot', async () => {
   const f = fixture();
   const key = 'recs/snapshot-2026-12-22.json.gz';
