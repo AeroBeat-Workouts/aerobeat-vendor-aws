@@ -19,18 +19,30 @@ for (const status of [200, 206, 404]) test(`range ${status}`, async () => {
   });
   assert.equal(calls, 2); assert.ok(cancelled);
   if (status === 404) return assert.deepEqual(result, { skip: 'unavailable' });
-  assert.deepEqual(result.info, { tags: ['rock'], artist: 'A', title: 'S', seconds: 180, bpm: 120, nsfw: false,
+  assert.deepEqual(result.info, { tags: ['rock'], artist: 'A', title: 'S', seconds: 180, bpm: 120, explicit: false, nsfw: false,
     available: true, nps: 4, npsDifficulty: 'Expert', sourceVersionHash: hash, beatSaverPlays: 0 });
 });
 
-for (const [i, patch] of [ ...[true, undefined, null, 0, 'false'].map(nsfw => ({ nsfw })), { id: 'ac' },
+for (const nsfw of [true, undefined]) test(`cache but deny nsfw=${nsfw}`, async () => {
+  const { info } = await fetchPinned(song, hash, async u => u === url
+    ? new Response(null, { status: 206 }) : Response.json({ ...doc, nsfw }));
+  assert.equal(info.explicit, nsfw ?? 'unknown');
+  assert.equal(info.nsfw, true);
+  assert.equal(info.sourceVersionHash, hash);
+  const result = await coverage(new Map([[song, hash]]), async () => ({
+    Responses: { 'aerobeat-meta': [{ pk: `songinfo#${song}`, info }] }
+  }));
+  assert.equal(result.matched, 0);
+});
+
+for (const [i, patch] of [ ...[null, 0, 'false'].map(nsfw => ({ nsfw })), { id: 'ac' },
   { versions: [] }, { versions: [{ ...version, hash: 'b'.repeat(40) }, version] }, { metadata: {} }, { tags: null },
   { versions: [{ ...version, downloadURL: '' }] }, { versions: [{ ...version, diffs: [hard, { ...expert, nps: null }] }] }
 ].entries()) test(`reject before CDN ${i}`, async () => {
   let calls = 0;
   const result = await fetchPinned(song, hash, async () => { assert.equal(++calls, 1); return Response.json({ ...doc, ...patch }); });
   assert.ok(result.skip); assert.equal(calls, 1);
-  if (i < 5) assert.equal(result.skip, ['explicit', 'missingSafety', 'invalidSafety', 'invalidSafety', 'invalidSafety'][i]);
+  if (i < 3) assert.equal(result.skip, 'invalidSafety');
 });
 
 test('back off on throttle and resume CDN probe without reloading metadata', async () => {

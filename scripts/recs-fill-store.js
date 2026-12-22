@@ -17,6 +17,9 @@ export function openInventory(path, run) {
     const prior = db.prepare('SELECT run FROM identity').get();
     if (!prior) db.prepare('INSERT INTO identity VALUES (?)').run(run);
     else if (prior.run !== run) throw new Error('Inventory run mismatch');
+    // Only the old safety-only skips need a second provider lookup. Retain
+    // existing keys, pending writes and every undo payload across restarts.
+    db.exec(`DELETE FROM pins WHERE payload IS NULL AND outcome IN ('excluded','missingSafety','explicit')`);
     const lookup = db.prepare('SELECT * FROM pins WHERE song=?');
     const save = db.prepare('INSERT INTO pins VALUES (?,?,?)');
     const finish = db.prepare('UPDATE pins SET outcome=? WHERE song=? AND outcome IS NULL');

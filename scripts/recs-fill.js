@@ -88,8 +88,9 @@ async function main() {
   try {
     let n = 0;
     for (const [song, hash] of pins) {
+      const before = writes;
       await db.fill(song, () => retry(() => fetchPinned(song, hash, request)), send);
-      if (++n === 1 || n % 100 === 0) report({ n, counts: db.counts(), reads, writes });
+      if (++n === 1 || n % 100 === 0 || (!before && writes)) report({ n, counts: db.counts(), reads, writes });
     }
     report({ n, counts: db.counts(), reads, writes });
     report({ coverage: await coverage(pins, send), reads, writes });

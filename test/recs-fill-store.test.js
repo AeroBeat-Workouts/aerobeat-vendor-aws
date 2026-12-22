@@ -27,6 +27,9 @@ test('ambiguous Put survives restart with exact undo payload and no duplicate pr
   let db = openInventory(path, 'run');
   t.after(() => { db.close(); rmSync(dir, { recursive: true }); });
   assert.throws(() => openInventory(path, 'run'), /locked/);
+  for (const skip of ['excluded', 'missingSafety', 'explicit', 'existing']) {
+    await db.fill(song + skip, () => ({ skip }), async () => ({}));
+  }
   let saved;
   await assert.rejects(db.fill(song, load, async ({ input }) => {
     if (!input.Item) return {};
@@ -38,13 +41,17 @@ test('ambiguous Put survives restart with exact undo payload and no duplicate pr
   assert.throws(() => openInventory(path, 'different'), /mismatch/);
   db = openInventory(path, 'run');
   assert.deepEqual(db.undoItems(), [saved]);
+  assert.equal(await db.fill(song + 'existing', assert.fail, assert.fail), 'existing');
+  for (const skip of ['excluded', 'missingSafety', 'explicit']) {
+    assert.equal(await db.fill(song + skip, load, async () => ({})), 'inserted');
+  }
   assert.equal(await db.fill(song, assert.fail, async ({ input }) => {
     if (input.Item) conflict();
     assert.equal(input.ConsistentRead, true);
     return { Item: saved };
   }), 'inserted');
   assert.equal(await db.fill(song, assert.fail, assert.fail), 'inserted');
-  const undo = undoCommand(db.undoItems()[0]).input;
+  const undo = undoCommand(db.undoItems().find(item => item.pk === saved.pk)).input;
   assert.equal(undo.ConditionExpression, 'fillRun = :run AND #info = :payload');
   assert.deepEqual(undo.ExpressionAttributeValues, { ':run': 'run', ':payload': { artist: 'Test' } });
   assert.equal(undo.Key.pk, `songinfo#${song}`);
