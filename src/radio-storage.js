@@ -1,7 +1,7 @@
 import themes from '../../aerobeat-bsgen-service/src/domain/radio-stations.json' with { type: 'json' };
 
 // The client resolves the same cover key for the free preview and the Pro list.
-const stations = themes.map(theme => ({ ...theme, cover: theme.id, tier: 'pro' }));
+const stations = themes.map(theme => ({ potd: true, ...theme, cover: theme.id, tier: 'pro' }));
 
 export function createRadioStorage(blobs) {
   return {

@@ -24,7 +24,13 @@ function fixture() {
     }
   }
   catalog.pop(); // One incomplete family.
+  const meta = new Map(), metaReads = [];
   const doc = { async send({ input }) {
+    if (input.TableName === 'qa-meta') {
+      assert.equal(input.ConsistentRead, true);
+      metaReads.push(input.Key.pk);
+      return { Item: meta.get(input.Key.pk) };
+    }
     assert.equal(input.TableName, 'qa-takedowns');
     assert.equal(input.ConsistentRead, true);
     assert.equal(input.ExpressionAttributeValues[':stone'], 'tombstone');
@@ -40,7 +46,7 @@ function fixture() {
     },
     async put(key, bytes) { assert.ok(!days.has(key)); days.set(key, bytes); },
   };
-  return { doc, prefix: 'qa-', blobs, catalog, snapshot: { songs, artists: {} }, recipe, converter, now: Date.parse('2026-12-23T04:59:00Z'), reads, days };
+  return { doc, meta, metaReads, prefix: 'qa-', blobs, catalog, snapshot: { songs, artists: {} }, recipe, converter, now: Date.parse('2026-12-23T04:59:00Z'), reads, days };
 }
 
 test('scheduled hours use measured packages after paginated removals and exact family checks', async () => {
@@ -77,6 +83,24 @@ test('exclude repeated failed broadcast days before package reads, not outages o
   assert.ok(!f.reads.includes('3'));
   for (const id of ['4', '5', '6', '7']) assert.ok(f.reads.includes(id));
   assert.equal(result.built['2026-12-23']['warm-up-wave'].slots, 0);
+});
+
+test('both future broadcasts mix only scheduled dailies released by the configured cutoff', async () => {
+  const f = fixture();
+  f.now = Date.parse('2026-12-23T06:00:00Z');
+  f.meta.set('settings', { values: { 'daily.releaseHourUtc': 7 } });
+  for (const [day, mapId] of [[20, '4'], [21, '5'], [22, 'A'], [23, '6']]) {
+    f.meta.set(`daily#2026-12-${day}`, { playlistId: `p${day}` });
+    f.meta.set(`playlist#p${day}`, { date: `2026-12-${day === 20 ? 24 : day}`, status: day === 21 ? 'draft' : 'scheduled',
+      songs: [{ provider: 'beatsaver', mapId }] });
+  }
+  await runRadioJob(f);
+  assert.deepEqual(f.metaReads.filter(key => key.startsWith('daily#')), ['daily#2026-12-22', 'daily#2026-12-21', 'daily#2026-12-20']);
+  for (const date of ['2026-12-23', '2026-12-24']) {
+    const day = JSON.parse(f.days.get(`stations/${date}.json`));
+    const featured = day.stations['warm-up-wave'].filter(slot => slot.source === 'potd');
+    assert.deepEqual([...new Set(featured.map(slot => slot.mapId))], ['a']);
+  }
 });
 
 test('storage failures do not silently produce an off-air schedule', async () => {

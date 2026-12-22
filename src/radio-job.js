@@ -3,6 +3,8 @@ import { ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { radioDuration, radioFamilies } from '../../aerobeat-bsgen-service/src/domain/radio-ready.js';
 import { buildStation } from '../../aerobeat-bsgen-service/src/domain/radio-pool.js';
 import { createRadioStorage } from './radio-storage.js';
+import { createDynamoMetaStores } from './index.js';
+import { songKey } from '../../aerobeat-bsgen-service/src/domain/playlists.js';
 import { currentDay } from '../../aerobeat-bsgen-service/src/domain/radio-read.js';
 
 async function readRemoved(doc, table) {
@@ -68,7 +70,9 @@ function buildDay({ radio, date, snapshot, ready, previous, released }) {
 }
 
 export async function runRadioJob(input) {
-  const { now, releaseHourUtc, blobs, snapshot, released } = input;
+  const { now, blobs, snapshot, doc, prefix } = input;
+  const { settings, playlistStore } = createDynamoMetaStores({ table: `${prefix}meta`, doc });
+  const releaseHourUtc = Number((await settings.all())['daily.releaseHourUtc'] ?? 5);
   const radio = createRadioStorage(blobs);
   const date = offset => currentDay(now + offset * 86400000, releaseHourUtc).date;
   const tomorrow = await radio.readDay(date(1));
@@ -76,6 +80,16 @@ export async function runRadioJob(input) {
   if (tomorrow && later) return { built: {} };
   const { ready, families } = await readReady(input);
   if (!ready.size) throw new Error('No playable Radio families');
+  // Anchor to the day of the build, not either future broadcast date.
+  const released = new Set();
+  for (const offset of [0, -1, -2]) {
+    const day = date(offset);
+    const id = await playlistStore.getDay(day);
+    if (!id) continue;
+    const playlist = await playlistStore.get(id);
+    if (playlist?.status !== 'scheduled' || playlist.date !== day) continue;
+    for (const song of playlist.songs) if (song.provider === 'beatsaver') released.add(songKey(song));
+  }
   const built = {};
   let previous = tomorrow ?? await radio.readDay(date(0));
   for (const offset of [1, 2]) {
