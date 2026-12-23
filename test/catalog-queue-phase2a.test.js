@@ -127,7 +127,7 @@ function enqueueHarness(initial, update) {
 test("athlete promotion changes priority only, retaining source, recipe, purpose and lease fields", async () => {
   const original = job(), h = enqueueHarness(original);
   const out = await h.queue.enqueue(spec(2));
-  assert.deepEqual(out, { ...original, priority: 2 });
+  assert.deepEqual(out, { ...original, priority: 2, joinedExisting: true });
   const updates = h.commands.filter(c => c.constructor.name === "UpdateCommand");
   assert.equal(updates.length, 1);
   assert.equal(updates[0].input.UpdateExpression, "SET priority = :p");
@@ -137,7 +137,7 @@ test("athlete promotion changes priority only, retaining source, recipe, purpose
 test("same/lower priority and inconsistent queued work join without mutation", async () => {
   for (const original of [job({ priority: 3 }), job({ priority: 1, state: "leased", leaseId: "worker-fence", leaseExpiresAt: Date.now() + 100000 }), job({ leaseId: "not-unleased" })]) {
     const h = enqueueHarness(original);
-    assert.deepEqual(await h.queue.enqueue(spec()), original);
+    assert.deepEqual(await h.queue.enqueue(spec()), { ...original, joinedExisting: true });
     assert.equal(h.commands.filter(c => c.constructor.name === "UpdateCommand").length, 0);
   }
 });
@@ -158,8 +158,30 @@ test("promotion nonconditional errors propagate", async () => {
   const h = enqueueHarness(job(), () => { throw new Error("offline"); });
   await assert.rejects(h.queue.enqueue(spec()), /offline/);
 });
-test("racing initial enqueue joins and promotes the existing winner, deleting only its own duplicate", async () => {
-  const winner = job(), calls = []; let queries = 0, inserted;
+test("racing BeatSaver insert promotes the winner without deleting a job", async () => {
+  const winner = job({ id: "bs-raw" });
+  const queue = makeQueue(async c => {
+    switch (c.constructor.name) {
+      case "QueryCommand": return { Items: [] };
+      case "PutCommand":
+        assert.equal(c.input.Item.id, winner.id);
+        assert.equal(c.input.ConditionExpression, "attribute_not_exists(id)");
+        throw conflict();
+      case "GetCommand":
+        assert.equal(c.input.ConsistentRead, true);
+        assert.equal(c.input.Key.id, winner.id);
+        return { Item: structuredClone(winner) };
+      case "UpdateCommand":
+        assert.equal(c.input.Key.id, winner.id);
+        assert.equal(c.input.UpdateExpression, "SET priority = :p");
+        return { Attributes: { ...winner, priority: c.input.ExpressionAttributeValues[":p"] } };
+      default: throw new Error(`unexpected ${c.constructor.name}`);
+    }
+  });
+  assert.deepEqual(await queue.enqueue(spec(3)), { ...winner, priority: 3, joinedExisting: true });
+});
+test("racing upload enqueue joins and promotes the existing winner, deleting only its own duplicate", async () => {
+  const winner = job({ provider: "upload" }), calls = []; let queries = 0, inserted;
   const queue = makeQueue(async c => {
     calls.push(c);
     switch (c.constructor.name) {
@@ -174,7 +196,7 @@ test("racing initial enqueue joins and promotes the existing winner, deleting on
       default: throw new Error(`unexpected ${c.constructor.name}`);
     }
   });
-  assert.deepEqual(await queue.enqueue(spec(3)), { ...winner, priority: 3 });
+  assert.deepEqual(await queue.enqueue({ ...spec(3), provider: "upload" }), { ...winner, priority: 3 });
   assert.equal(calls.filter(c => c.constructor.name === "DeleteCommand").length, 1);
 });
 
@@ -192,7 +214,7 @@ test("claims only BeatSaver payload backfill priority0 across pages, not upload/
   const out = await queue.claim(spark); assert.equal(out.id, "eligible"); assert.ok(out.leaseId);
   assert.deepEqual(calls[1].ExclusiveStartKey, { id: "cursor" });
   const scan = calls[0], claim = calls.at(-1);
-  assert.equal(claim.ConditionExpression, scan.FilterExpression);
+  assert.equal(claim.ConditionExpression, `${scan.FilterExpression} AND #s = :q`);
   assert.match(claim.ConditionExpression, /priority >= :minp/); assert.match(claim.ConditionExpression, /priority <= :maxp/);
   assert.match(claim.ConditionExpression, /#provider = :provider/); assert.match(claim.ConditionExpression, /#payload\.#purpose = :purpose/);
   assert.equal(claim.ExpressionAttributeNames["#payload"], "payload");

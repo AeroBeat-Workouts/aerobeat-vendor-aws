@@ -51,16 +51,24 @@ async function claim(pool, items, time = now, waitMs = 30000) {
     const input = command.input;
     if (command.constructor.name === "ScanCommand") { scans.push(input); return { Items: items }; }
     assert.equal(command.constructor.name, "UpdateCommand");
-    assert.equal(input.ConditionExpression, scans.at(-1).FilterExpression);
+    const item = items.find(row => row.id === input.Key.id);
+    const filter = scans.at(-1).FilterExpression;
+    if (item.state === "leased") {
+      assert.equal(input.ConditionExpression, `${filter} AND #s = :l AND leaseId = :old`);
+      assert.ok(item.leaseId);
+      assert.equal(input.ExpressionAttributeValues[":old"], item.leaseId);
+    } else {
+      assert.equal(input.ConditionExpression, `${filter} AND #s = :q`);
+    }
     writes.push(input);
-    return { Attributes: items.find(item => item.id === input.Key.id) };
+    return { Attributes: item };
   } } });
   const result = await workerQueue(queue, pool, waitMs).claim({ ...workerProcessOptions({ WORKER_POOL: pool }), now: time });
   return { result, scans, writes };
 }
 
 test("dedicated Spark accepts only foreground BeatSaver and never falls back", async () => {
-  const expired = { ...fresh, state: "leased", leaseExpiresAt: now };
+  const expired = { ...fresh, state: "leased", leaseId: "previous-worker", leaseExpiresAt: now };
   const excluded = [...privateJobs, background].flatMap(item => [item, { ...item, state: "leased", leaseExpiresAt: now }]);
   for (const wait of [0, 30000]) {
     for (const item of [fresh, expired]) {
@@ -92,7 +100,7 @@ test("opt-in Spark claims public foreground first; never uploads or relay, even 
 });
 
 test("running EC2 and launch count agree before/at cutoff, private intake and lease expiry", async () => {
-  const leased = { ...fresh, state: "leased", leaseExpiresAt: now + 1 };
+  const leased = { ...fresh, state: "leased", leaseId: "previous-worker", leaseExpiresAt: now + 1 };
   for (const [item, time, expected] of [[fresh, now + 29999, false], [fresh, now + 30000, true],
     [leased, now, false], [leased, now + 1, true], [background, now + 60000, false],
     ...privateJobs.map(item => [item, now, true])]) {
