@@ -500,6 +500,23 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
 
     findByKey,
     joinLive,
+    /** @param {string} id @param {string} key @param {Record<string, unknown>} profile */
+    async requestSelection(id, key, profile) {
+      try {
+        const out = await doc.send(new UpdateCommand({
+          TableName: table, Key: { id },
+          UpdateExpression: "SET #payload.#selection = :profile",
+          ConditionExpression: "#s = :q OR #s = :l",
+          ExpressionAttributeNames: { "#s": "state", "#payload": "payload", "#selection": `requested_${key}` },
+          ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":profile": profile },
+          ReturnValues: "ALL_NEW",
+        }));
+        return out.Attributes;
+      } catch (error) {
+        if (conditionFailed(error)) return get(id);
+        throw error;
+      }
+    },
     /** @param {string} id */
     async get(id) { return /** @type {any} */ (await get(id)); },
     async list() {

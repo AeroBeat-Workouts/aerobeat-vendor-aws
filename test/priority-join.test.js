@@ -19,7 +19,10 @@ function table(row, before = () => {}) {
     const i = c.input;
     switch (c.constructor.name) {
       case "QueryCommand": return { Items: [{ id: row.id }] };
-      case "GetCommand": return { Item: structuredClone(row) };
+      case "GetCommand":
+        assert.equal(i.ConsistentRead, true);
+        assert.equal(i.Key.id, row.id);
+        return { Item: structuredClone(row) };
       case "PutCommand": puts.push(i); return {};
       case "ScanCommand": return { Items: matches(i.FilterExpression, i, row) ? [structuredClone(row)] : [] };
       case "UpdateCommand": {
@@ -27,7 +30,12 @@ function table(row, before = () => {}) {
         if (!matches(i.ConditionExpression, i, row)) throw Object.assign(new Error("race"), { name: "ConditionalCheckFailedException" });
         updates.push(i.UpdateExpression);
         const [set, add] = i.UpdateExpression.replace("SET ", "").split(" ADD ");
-        for (const part of set.split(", ")) { const [k, v] = part.split(" = "); row[i.ExpressionAttributeNames?.[k] ?? k] = i.ExpressionAttributeValues[v]; }
+        for (const part of set.split(", ")) {
+          const [k, v] = part.split(" = ");
+          const path = k.split(".").map(name => i.ExpressionAttributeNames?.[name] ?? name);
+          const field = path.pop();
+          path.reduce((obj, name) => obj[name], row)[field] = i.ExpressionAttributeValues[v];
+        }
         if (add) { const [k, v] = add.split(" "); row[k] += i.ExpressionAttributeValues[v]; }
         return { Attributes: structuredClone(row) };
       }
@@ -100,6 +108,26 @@ const athlete = { minPriority: 1, leaseMs: 5000 };
 const backfill = { provider: "beatsaver", purpose: "backfill", minPriority: 0, maxPriority: 0, leaseMs: 5000 };
 
 suite("priority join of leased work");
+test("selection joins retain both profiles and leave terminal jobs untouched", async () => {
+  const a = "a".repeat(64), b = "b".repeat(64);
+  const first = { mode: "flow" }, second = { mode: "boxing" };
+  for (const original of [leased({ state: "queued", leaseId: null, leaseExpiresAt: 0 }), leased()]) {
+    const t = table(structuredClone(original), input => {
+      assert.deepEqual(input.Key, { id: original.id });
+      assert.equal(input.ReturnValues, "ALL_NEW");
+    });
+    await t.queue.requestSelection(original.id, a, first);
+    const expected = { ...original, payload: { ...original.payload, [`requested_${a}`]: first, [`requested_${b}`]: second } };
+    assert.deepEqual(await t.queue.requestSelection(original.id, b, second), expected);
+    assert.deepEqual(t.row, expected);
+  }
+  for (const state of ["done", "failed"]) {
+    const terminal = leased({ state, leaseId: null, leaseExpiresAt: 0 });
+    const t = table(leased(), (_, row) => Object.assign(row, terminal));
+    assert.deepEqual(await t.queue.requestSelection(terminal.id, a, first), terminal);
+    assert.equal(t.updates.length, 0);
+  }
+});
 test("promotes live and expired leases, changing priority only", async () => {
   for (const leaseExpiresAt of [NOW + 1000, NOW - 1]) {
     const original = leased({ leaseExpiresAt }), t = table(structuredClone(original));
