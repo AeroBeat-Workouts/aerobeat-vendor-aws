@@ -406,6 +406,29 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       return item;
     },
 
+    /** First attempt only for the exact stored family. Never reclaim an expired lease.
+     * @param {string} id @param {number} [leaseMs] */
+    async claimFamily(id, leaseMs = defaultLeaseMs) {
+      const now = Date.now();
+      try {
+        const res = await doc.send(new UpdateCommand({
+          TableName: table, Key: { id },
+          ConditionExpression: "#s = :q AND #attempts = :zero AND priority = :zero AND #provider = :provider AND #payload.#purpose = :purpose",
+          UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp, leasedAt = :now ADD attempts :one",
+          ExpressionAttributeNames: { "#s": "state", "#attempts": "attempts", "#provider": "provider", "#payload": "payload", "#purpose": "purpose" },
+          ExpressionAttributeValues: {
+            ":q": "queued", ":zero": 0, ":provider": "beatsaver", ":purpose": "family",
+            ":l": "leased", ":lid": randomUUID(), ":now": now, ":exp": now + leaseMs, ":one": 1,
+          },
+          ReturnValues: "ALL_NEW",
+        }));
+        return /** @type {any} */ (res.Attributes);
+      } catch (error) {
+        if (!conditionFailed(error)) throw error;
+        return null;
+      }
+    },
+
     /** @param {{leaseMs?: number, now?: number, minPriority?: number, maxPriority?: number, provider?: string, purpose?: string, waitMs?: number}} [o] */
     async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity, maxPriority = Infinity, provider, purpose, waitMs = 0 } = {}) {
       // Repeat ALL eligibility filters in the atomic write: a Spark scan racing an

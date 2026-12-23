@@ -14,8 +14,9 @@ function matches(expr, input, row) {
   return Function("row", "v", `return ${js}`)(row, input.ExpressionAttributeValues);
 }
 function table(row, before = () => {}) {
-  const updates = [], puts = [];
+  const updates = [], puts = [], commands = [];
   const doc = { async send(c) {
+    commands.push(c.constructor.name);
     const i = c.input;
     switch (c.constructor.name) {
       case "QueryCommand": return { Items: [{ id: row.id }] };
@@ -42,9 +43,37 @@ function table(row, before = () => {}) {
       default: throw new Error(`unexpected ${c.constructor.name}`);
     }
   } };
-  return { queue: createDynamoQueueStore({ table: "t", doc }), updates, puts, row };
+  return { queue: createDynamoQueueStore({ table: "t", doc }), updates, puts, row, commands };
 }
 suite('Stored-family isolation');
+test('claimFamily leases only a fresh family by exact key in one update', async () => {
+  const id = 'family:pinned';
+  const fresh = { id, state: 'queued', attempts: 0, priority: 0, provider: 'beatsaver', payload: { purpose: 'family' } };
+  const t = table({ ...fresh }, input => {
+    assert.deepEqual(input.Key, { id });
+    assert.equal(input.ReturnValues, 'ALL_NEW');
+  });
+  const start = Date.now();
+  const job = await t.queue.claimFamily(id, 4321);
+  assert.deepEqual(t.commands, ['UpdateCommand']);
+  assert.deepEqual(job, t.row);
+  assert.equal(job.state, 'leased');
+  assert.equal(job.attempts, 1);
+  assert.ok(job.leaseId);
+  assert.ok(job.leasedAt >= start && job.leasedAt <= Date.now());
+  assert.equal(job.leaseExpiresAt, job.leasedAt + 4321);
+  for (const change of [
+    { state: 'leased', leaseExpiresAt: 0 }, { state: 'failed' }, { attempts: 1 },
+    { priority: 1 }, { provider: 'upload' }, { payload: {} },
+  ]) {
+    const miss = table({ ...fresh, ...change });
+    assert.equal(await miss.queue.claimFamily(id), null);
+    assert.deepEqual(miss.commands, ['UpdateCommand']);
+    assert.deepEqual(miss.updates, []);
+  }
+  const broken = table(fresh, () => { throw new Error('offline'); });
+  await assert.rejects(broken.queue.claimFamily(id), /offline/);
+});
 test('generic claim excludes family at scan and lease; legacy jobs still run', async () => {
   const row = leased({ state: 'queued', leaseId: null, payload: { purpose: 'family' } });
   const t = table(row);
