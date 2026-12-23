@@ -339,7 +339,12 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       // Family work is create-only. A secondary-index miss must never duplicate
       // a lease or reopen a quarantined family, even across concurrent submits.
       const existing = family ? null : await findByKey(spec.intermediateKey);
-      if (existing && (existing.state === "queued" || existing.state === "leased")) return joinLive(existing, spec.priority);
+      // Report joins only to this caller. Never persist the attribution on the job.
+      const joined = async row => {
+        const current = await joinLive(row, spec.priority);
+        return current && { ...current, joinedExisting: true };
+      };
+      if (existing && (existing.state === "queued" || existing.state === "leased")) return joined(existing);
       if (existing) {
         const out = await doc.send(new UpdateCommand({
           TableName: table, Key: { id: existing.id },
@@ -348,7 +353,11 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
           ExpressionAttributeNames: { "#s": "state" },
           ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": spec.priority, ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed" },
           ReturnValues: "ALL_NEW",
-        })).catch(async (e) => { if (conditionFailed(e)) return { Attributes: await get(existing.id) }; throw e; });
+        })).catch(async (e) => {
+          if (!conditionFailed(e)) throw e;
+          const current = await get(existing.id);
+          return { Attributes: current && await joined(current) };
+        });
         return /** @type {any} */ (out.Attributes);
       }
       const item = {
@@ -368,7 +377,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
           if (!conditionFailed(error)) throw error;
           const prior = await get(item.id);
           if (!prior) throw error;
-          return family ? prior : joinLive(prior, spec.priority);
+          return family ? prior : joined(prior);
         }
       }
       await doc.send(new PutCommand({ TableName: table, Item: item }));

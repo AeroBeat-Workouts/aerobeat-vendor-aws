@@ -88,7 +88,9 @@ test('concurrent BeatSaver misses share a single job even before the index catch
   const q = createDynamoQueueStore({table:'t',doc});
   const spec = {intermediateKey:'a'.repeat(64),provider:'beatsaver',mapId:'abcd',inputDigest:'original',priority:1,payload:{purpose:'cold'}};
   const [guest,selected] = await Promise.all([q.enqueue(spec),q.enqueue(spec)]);
-  assert.deepEqual(guest,selected);
+  assert.equal(guest.id,selected.id);
+  assert.equal([guest,selected].filter(item=>!item.joinedExisting).length,1);
+  assert.equal(rows.get(guest.id).joinedExisting,undefined);
   assert.equal(rows.size,1);
 });
 const NOW = 1_000_000;
@@ -108,7 +110,7 @@ test("promotes live and expired leases, changing priority only", async () => {
 test("enqueue promotes a leased row without replacing its recipe or adding a row", async () => {
   const t = table(leased());
   const out = await t.queue.enqueue({ intermediateKey: "raw", provider: "beatsaver", mapId: "abcd", inputDigest: "new", priority: 2, payload: { purpose: "cold" } });
-  assert.deepEqual(out, leased({ priority: 2 })); assert.equal(t.puts.length, 0);
+  assert.deepEqual(out, leased({ priority: 2, joinedExisting: true })); assert.equal(t.puts.length, 0);
 });
 test("never lowers priority or changes finished work", async () => {
   for (const [row, p] of [[leased({ priority: 2 }), 1], [leased({ priority: 1 }), 1], [leased({ state: "done", leaseId: null }), 1], [leased({ state: "failed", leaseId: null }), 1]]) {
