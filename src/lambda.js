@@ -40,6 +40,7 @@ import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/in
 import { createAwsStores } from "./index.js";
 import { createRecsStorage } from "./recs-storage.js";
 import { createRadioStorage } from "./radio-storage.js";
+import { runRadioNightly } from "./recs-job.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
 import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
@@ -208,7 +209,19 @@ async function init() {
     alert,
   });
   // Same existing nightly controller; no additional timer or service.
-  const nightly = options => runNightly({ reconcile, alert, referrals, dmca, notify }, options);
+  const nightly = async (options, remaining) => {
+    const result = await runNightly({ reconcile, alert, referrals, dmca, notify }, options);
+    if (!options.dryRun) {
+      try {
+        result.radio = await runRadioNightly({ doc: stores.doc, prefix, blobs: stores.blobs,
+          recipe: defaultRecipe, converter: pipelineDeps.converter, yearFile: new URL('./radio-years.json', import.meta.url), remaining });
+      } catch (error) {
+        // Do not replay the other nightly jobs on a Radio failure.
+        result.radio = { failed: true, reason: error.name };
+      }
+    }
+    return result;
+  };
   return { api, nightly };
 }
 
@@ -220,7 +233,8 @@ export async function handler(event, context) {
   const { api, nightly } = await ready;
   if (event.job === "nightly") {
     const r = await nightly({ dryRun: event.backfillDryRun === true,
-      budgetMs: context?.getRemainingTimeInMillis ? Math.max(0, context.getRemainingTimeInMillis() - 25000) : 180000 });
+      budgetMs: context?.getRemainingTimeInMillis ? Math.max(0, context.getRemainingTimeInMillis() - 25000) : 180000 },
+      context?.getRemainingTimeInMillis ? () => context.getRemainingTimeInMillis() : undefined);
     if (!event.backfillDryRun) console.log(JSON.stringify({ nightly: r }));
     return r;
   }

@@ -98,7 +98,8 @@ export async function runRadioJob(input) {
   for (const offset of [1, 2]) {
     if (offset === 1 ? tomorrow : later) continue;
     const { day, coverage } = buildDay({ radio, date: date(offset), snapshot, ready, previous, released });
-    await blobs.put(`stations/${day.date}.json`, Buffer.from(JSON.stringify(day)));
+    await blobs.put(`stations/${day.date}.json`, Buffer.from(JSON.stringify(day)),
+      { ifAbsent: true, contentType: 'application/json' });
     built[day.date] = coverage;
     previous = day;
   }

@@ -48,10 +48,20 @@ function fixture() {
       reads.push(key);
       return key === '1' ? null : key === '2' ? Buffer.from('bad') : bundle;
     },
-    async put(key, bytes) { assert.ok(!days.has(key)); days.set(key, bytes); },
+    async put(key, bytes, options) {
+      assert.deepEqual(options, { ifAbsent: true, contentType: 'application/json' });
+      assert.ok(!days.has(key)); days.set(key, bytes);
+    },
   };
   return { doc, meta, metaReads, prefix: 'qa-', blobs, catalog, snapshot: { songs, artists: {} }, recipe, converter, now: Date.parse('2026-12-23T04:59:00Z'), reads, days };
 }
+
+test('Radio stops before scanning when existing nightly tasks used the budget', async () => {
+  const f = fixture();
+  await assert.rejects(runRadioNightly({ ...f, remaining: () => 14000 }), { name: 'TimeoutError' });
+  assert.equal(f.days.size, 0);
+  assert.equal(f.reads.length, 0);
+});
 
 test('Radio nightly scans through an empty filtered page and writes only missing station days', async () => {
   const f = fixture();

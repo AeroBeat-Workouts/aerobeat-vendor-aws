@@ -60,7 +60,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
     /**
      * @param {string} key
      * @param {Uint8Array} body
-     * @param {{ifAbsent: true, contentType: 'image/png' | 'image/ktx2'}} [options]
+     * @param {{ifAbsent: true, contentType: 'image/png' | 'image/ktx2' | 'application/json'}} [options]
      */
     async put(key, body, options) {
       const target = { Bucket: bucket, Key: k(key) };
@@ -68,8 +68,8 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
       const digest = sha256(body);
       if (options?.ifAbsent === true) {
         const { contentType } = options;
-        if (contentType !== "image/png" && contentType !== "image/ktx2") {
-          throw new TypeError("Conditional blob put requires image/png or image/ktx2");
+        if (contentType !== "image/png" && contentType !== "image/ktx2" && contentType !== "application/json") {
+          throw new TypeError("Unsupported conditional blob content type");
         }
         const checksum = Buffer.from(digest, "hex").toString("base64");
         try {
@@ -949,6 +949,7 @@ export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket
   if (ensure) await ensureTables(ddb, tables);
   const doc = DynamoDBDocumentClient.from(ddb, { marshallOptions: { removeUndefinedValues: true } });
   return {
+    doc,
     blobs: createS3BlobStore({ bucket, s3 }),
     catalog: createDynamoCatalogStore({ table: tables.catalog, doc }),
     queue: createDynamoQueueStore({ table: tables.queue, doc }),

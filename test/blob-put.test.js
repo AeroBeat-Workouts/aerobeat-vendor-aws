@@ -36,7 +36,7 @@ test("third arguments without explicit ifAbsent true leave uploads unchanged", a
   }
 });
 
-for (const contentType of ["image/png", "image/ktx2"]) {
+for (const contentType of ["image/png", "image/ktx2", "application/json"]) {
   test(`conditional ${contentType} put sends tagged, checksummed bytes`, async () => {
     const { calls, blobs } = fixture();
     assert.deepEqual(await blobs.put("cover", body, { ifAbsent: true, contentType }), ref);

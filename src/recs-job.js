@@ -71,7 +71,16 @@ async function buildSnapshot({ doc, prefix, now, coverageOnly }, loadSongInfo) {
   return { date, coverage, catalog, snapshot, events };
 }
 
-export async function runRadioNightly({ doc, prefix, blobs, recipe, converter, yearFile, now = Date.now() }) {
+export async function runRadioNightly({ doc: client, prefix, blobs: store, recipe, converter, yearFile, now = Date.now(), remaining }) {
+  // Leave time to return the existing nightly results even on a slow inventory scan.
+  function checkTime() {
+    if (remaining && remaining() < 15000) throw new DOMException('Radio budget exhausted', 'TimeoutError');
+  }
+  const doc = { send(command) { checkTime(); return client.send(command); } };
+  const blobs = {
+    get(key) { checkTime(); return store.get(key); },
+    put(...args) { checkTime(); return store.put(...args); },
+  };
   const { catalog, snapshot, events } = await buildSnapshot({ doc, prefix, now }, scanSongInfo);
   return runRadioJob({ doc, prefix, blobs, recipe, converter, yearFile, now, catalog, snapshot, events });
 }
