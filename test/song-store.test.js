@@ -64,6 +64,21 @@ test('concurrent scores reread after conflicts and duplicate completions only co
   assert.equal((await social.get(key, 'best#a')).points, 40);
 });
 
+test('only the winning private song row carries finish details', async () => {
+  const { social, record } = fixture();
+  const details = { grade: 'E', accuracy: 0, feverKept: false };
+  await social.recordSong(key, 'a', 'run1', 0, at(1), 'e', details);
+  const row = { athleteId: 'a', points: 0, achievedAt: at(1), epoch: 'e' };
+  for (const sk of ['latest#a', 'global#a']) {
+    assert.deepEqual(await social.get(key, sk), { ...row, sk });
+  }
+  await record(2, 0, 'e');
+  assert.equal(await record(1, 999, 'e'), false);
+  assert.deepEqual(await social.get(key, 'best#a'), { ...row, sk: 'best#a', ...details });
+  await record(3, 1, 'e');
+  assert.deepEqual(await social.get(key, 'best#a'), { ...row, sk: 'best#a', points: 1, achievedAt: at(3) });
+});
+
 test('unknown failures propagate', async () => {
   for (const error of [new Error('offline'), cancel(['ValidationError'])]) {
     await assert.rejects(fixture([error]).record(1, 10), error);

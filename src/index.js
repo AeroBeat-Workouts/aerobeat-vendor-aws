@@ -786,8 +786,9 @@ export function createDynamoSocialStore({ table, doc }) {
       }
     },
     /** @param {string} key @param {string} athleteId @param {string} completionId
-     * @param {number} points @param {string} achievedAt @param {string|null} epoch */
-    async recordSong(key, athleteId, completionId, points, achievedAt, epoch) {
+     * @param {number} points @param {string} achievedAt @param {string|null} epoch
+     * @param {{grade?:string,accuracy?:number,feverKept?:boolean}} [details] */
+    async recordSong(key, athleteId, completionId, points, achievedAt, epoch, details = {}) {
       const finish = { Put: { TableName: table,
         Item: { pk: `song-finish#${athleteId}`, sk: completionId },
         ConditionExpression: "attribute_not_exists(pk)" } };
@@ -801,7 +802,7 @@ export function createDynamoSocialStore({ table, doc }) {
         const items = [finish];
         /** @param {string} sk @param {any} prior */
         function replace(sk, prior) {
-          items.push({ Put: { TableName: table, Item: { pk: key, sk, d: { ...score, sk } },
+          items.push({ Put: { TableName: table, Item: { pk: key, sk, d: { ...score, sk, ...(sk === best ? details : {}) } },
             ...(prior == null ? { ConditionExpression: "attribute_not_exists(pk)" }
               : { ConditionExpression: "d = :prior", ExpressionAttributeValues: { ":prior": prior } }) } });
         }
