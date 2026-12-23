@@ -13,6 +13,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readyForEc2 } from "./worker-options.js";
 import { isDeepStrictEqual } from "node:util";
+import { admitRestart } from "../../aerobeat-bsgen-service/src/domain/restart-limit.js";
+import { MAX_RECLAIMS } from "../../aerobeat-bsgen-service/src/domain/job-failure.js";
 import { canonicalMapId } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import {
   S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand,
@@ -333,7 +335,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
   }
 
   return {
-    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>}} spec */
+    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>, restartLimit?: () => Promise<number>}} spec */
     async enqueue(spec) {
       const family = spec.payload?.purpose === 'family';
       // Family work is create-only. A secondary-index miss must never duplicate
@@ -344,22 +346,36 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         const current = await joinLive(row, spec.priority);
         return current && { ...current, joinedExisting: true };
       };
-      if (existing && (existing.state === "queued" || existing.state === "leased")) return joined(existing);
-      if (existing) {
-        const out = await doc.send(new UpdateCommand({
-          TableName: table, Key: { id: existing.id },
-          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl",
-          ConditionExpression: "#s IN (:done, :failed)",
-          ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": spec.priority, ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed" },
-          ReturnValues: "ALL_NEW",
-        })).catch(async (e) => {
-          if (!conditionFailed(e)) throw e;
-          const current = await get(existing.id);
-          return { Attributes: current && await joined(current) };
-        });
-        return /** @type {any} */ (out.Attributes);
-      }
+      // Count only successful terminal-to-queued transitions. A racing player
+      // joins the winning run, or retries against its updated restart history.
+      const resume = async row => {
+        if (row.payload?.purpose === 'family') return row;
+        if (row.state === 'queued' || row.state === 'leased') return joined(row);
+        const limit = await spec.restartLimit?.();
+        for (let tries = 0; row && tries < 5; tries += 1) {
+          const restarts = limit === undefined ? undefined : admitRestart(row, limit);
+          const history = row.restarts ? 'restarts = :old' : 'attribute_not_exists(restarts)';
+          try {
+            const out = await doc.send(new UpdateCommand({
+              TableName: table, Key: { id: row.id },
+              UpdateExpression: `SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl${restarts ? ', restarts = :new' : ''} REMOVE lastErrorCode, reclaims`,
+              ConditionExpression: `#s IN (:done, :failed)${restarts ? ` AND ${history}` : ''}`,
+              ExpressionAttributeNames: { "#s": "state" },
+              ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": spec.priority, ":d": spec.inputDigest, ":pl": spec.payload ?? row.payload ?? null, ":done": "done", ":failed": "failed",
+                ...(restarts ? { ':new': restarts } : {}), ...(restarts && row.restarts ? { ':old': row.restarts } : {}) },
+              ReturnValues: "ALL_NEW",
+            }));
+            return out.Attributes;
+          } catch (error) {
+            if (!conditionFailed(error)) throw error;
+            row = await get(row.id);
+            if (row?.payload?.purpose === 'family') return row;
+            if (!restarts || row?.state === 'queued' || row?.state === 'leased') return row && joined(row);
+          }
+        }
+        throw Object.assign(new Error('this song is busy; try again'), { code: 'compute_unavailable' });
+      };
+      if (existing) return resume(existing);
       const item = {
         // Keep existing UUID jobs above. New BeatSaver jobs must converge even
         // when simultaneous guest and selected submits both miss the index.
@@ -377,7 +393,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
           if (!conditionFailed(error)) throw error;
           const prior = await get(item.id);
           if (!prior) throw error;
-          return family ? prior : joined(prior);
+          return family ? prior : resume(prior);
         }
       }
       await doc.send(new PutCommand({ TableName: table, Item: item }));
@@ -428,14 +444,28 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
           (provider === undefined || c.provider === provider) && (purpose === undefined ? c.payload?.purpose !== 'family' : c.payload?.purpose === purpose))
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
       for (const c of candidates) {
-        const leaseId = randomUUID();
+        // Fence the scanned lease as well as the pool filters: a stale reclaim
+        // must never count against (or fail) a newly restarted run.
+        const reclaim = c.state === 'leased';
+        const condition = `${eligible} AND ${reclaim ? '#s = :l AND leaseId = :old' : '#s = :q'}`;
+        const claimValues = reclaim ? { ...values, ':old': c.leaseId } : values;
         try {
+          if (reclaim && (c.reclaims ?? 0) >= MAX_RECLAIMS) {
+            await doc.send(new UpdateCommand({
+              TableName: table, Key: { id: c.id },
+              UpdateExpression: "SET #s = :f, leaseId = :n, leaseExpiresAt = :z, lastError = :e, lastErrorCode = :c",
+              ConditionExpression: condition,
+              ExpressionAttributeNames: names,
+              ExpressionAttributeValues: { ...claimValues, ':f': 'failed', ':n': null, ':z': 0, ':e': 'the worker stopped too many times while preparing this song', ':c': 'worker_lost' },
+            }));
+            continue;
+          }
           const res = await doc.send(new UpdateCommand({
             TableName: table, Key: { id: c.id },
-            UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp, leasedAt = :now ADD attempts :one",
-            ConditionExpression: eligible,
+            UpdateExpression: `SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp, leasedAt = :now ADD attempts :one${reclaim ? ', reclaims :one' : ''}`,
+            ConditionExpression: condition,
             ExpressionAttributeNames: names,
-            ExpressionAttributeValues: { ...values, ":lid": leaseId, ":exp": now + leaseMs, ":one": 1 },
+            ExpressionAttributeValues: { ...claimValues, ":lid": randomUUID(), ":exp": now + leaseMs, ":one": 1 },
             ReturnValues: "ALL_NEW",
           }));
           return /** @type {any} */ (res.Attributes);
@@ -463,16 +493,16 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       }
     },
 
-    /** @param {string} id @param {string} leaseId @param {string} error */
-    async fail(id, leaseId, error) {
+    /** @param {string} id @param {string} leaseId @param {string} error @param {string | null} [code] */
+    async fail(id, leaseId, error, code = null) {
       if (!(await get(id))) throw new Error(`no such work item: ${id}`);
       try {
         await doc.send(new UpdateCommand({
           TableName: table, Key: { id },
-          UpdateExpression: "SET #s = :f, leaseId = :n, leaseExpiresAt = :z, lastError = :e",
+          UpdateExpression: `SET #s = :f, leaseId = :n, leaseExpiresAt = :z, lastError = :e${code ? ', lastErrorCode = :c' : ' REMOVE lastErrorCode'}`,
           ConditionExpression: "leaseId = :mine",
           ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":f": "failed", ":n": null, ":z": 0, ":e": error, ":mine": leaseId },
+          ExpressionAttributeValues: { ":f": "failed", ":n": null, ":z": 0, ":e": error, ":mine": leaseId, ...(code ? { ':c': code } : {}) },
         }));
       } catch (e) {
         if (conditionFailed(e)) throw stale(id);
@@ -500,6 +530,16 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
 
     findByKey,
     joinLive,
+    /** Forget restart history without starting work. @param {string} id */
+    async resetRestarts(id) {
+      try {
+        const out = await doc.send(new UpdateCommand({ TableName: table, Key: { id }, UpdateExpression: 'REMOVE restarts', ConditionExpression: 'attribute_exists(id)', ReturnValues: 'ALL_NEW' }));
+        return /** @type {any} */ (out.Attributes);
+      } catch (error) {
+        if (conditionFailed(error)) return null;
+        throw error;
+      }
+    },
     /** @param {string} id @param {string} key @param {Record<string, unknown>} profile */
     async requestSelection(id, key, profile) {
       try {

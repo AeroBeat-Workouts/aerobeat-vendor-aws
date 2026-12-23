@@ -36,7 +36,7 @@ function table(row, before = () => {}) {
           const field = path.pop();
           path.reduce((obj, name) => obj[name], row)[field] = i.ExpressionAttributeValues[v];
         }
-        if (add) { const [k, v] = add.split(" "); row[k] += i.ExpressionAttributeValues[v]; }
+        for (const part of add ? add.split(", ") : []) { const [k, v] = part.split(" "); row[k] = (row[k] ?? 0) + i.ExpressionAttributeValues[v]; }
         return { Attributes: structuredClone(row) };
       }
       default: throw new Error(`unexpected ${c.constructor.name}`);
@@ -54,6 +54,17 @@ test('generic claim excludes family at scan and lease; legacy jobs still run', a
   const race = table(structuredClone(legacy), (_, item) => { item.payload.purpose = 'family'; });
   assert.equal(await race.queue.claim(), null);
   assert.equal((await table(legacy).queue.claim()).id, row.id);
+});
+test('generic workers cannot reclaim or fail expired family leases', async () => {
+  for (const reclaims of [0, 2]) {
+    const family = leased({ leaseExpiresAt: NOW, reclaims, payload: { purpose: 'family' } });
+    const t = table(structuredClone(family));
+    assert.equal(await t.queue.claim({ now: NOW }), null);
+    assert.deepEqual(t.row, family);
+    const race = table(leased({ leaseExpiresAt: NOW, reclaims }), (_, row) => { row.payload.purpose = 'family'; });
+    assert.equal(await race.queue.claim({ now: NOW }), null);
+    assert.deepEqual(race.updates, []);
+  }
 });
 test('racing family deliveries cannot duplicate or reopen terminal work', async () => {
   let row;
@@ -76,7 +87,7 @@ test('racing family deliveries cannot duplicate or reopen terminal work', async 
   assert.deepEqual(first, second);
   for (const state of ['leased','failed','done']) {
     row.state = state;
-    assert.equal((await q.enqueue(spec)).state, state);
+    assert.equal((await q.enqueue({ ...spec, restartLimit: async () => assert.fail('family cannot restart') })).state, state);
   }
 });
 test('concurrent BeatSaver misses share a single job even before the index catches up', async () => {
