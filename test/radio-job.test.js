@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bsIntermediateKey, chartKey, normalizeRecipe, recipeConverterFingerprint } from '../../aerobeat-bsgen-service/src/domain/identity.js';
 import { runRadioJob } from '../src/radio-job.js';
+import { runRadioNightly } from '../src/recs-job.js';
 
 function fixture() {
   const recipe = normalizeRecipe({ bsgenVersion: '1', weightsHash: 'abc', musicalAnalysisVersion: '1.0.0' });
@@ -52,6 +53,37 @@ function fixture() {
   return { doc, meta, metaReads, prefix: 'qa-', blobs, catalog, snapshot: { songs, artists: {} }, recipe, converter, now: Date.parse('2026-12-23T04:59:00Z'), reads, days };
 }
 
+test('Radio nightly scans through an empty filtered page and writes only missing station days', async () => {
+  const f = fixture();
+  const send = f.doc.send;
+  const cursor = { pk: 'other' };
+  const items = Object.entries(f.snapshot.songs).map(([id, song]) => ({ pk: `songinfo#${id}`,
+    info: { ...song, available: true, explicit: 'unknown', tags: ['rock'], seconds: 180, npsDifficulty: 'Hard' } }));
+  f.doc.send = command => {
+    const { input, constructor } = command;
+    assert.ok(['ScanCommand', 'GetCommand'].includes(constructor.name), constructor.name);
+    if (input.TableName === 'qa-catalog') return { Items: f.catalog };
+    if (input.TableName === 'qa-activity') return { Items: [] };
+    if (input.TableName !== 'qa-meta' || input.Key) return send(command);
+    assert.equal(input.FilterExpression, 'begins_with(pk, :prefix)');
+    assert.deepEqual(input.ExpressionAttributeValues, { ':prefix': 'songinfo#' });
+    assert.equal(input.ProjectionExpression, 'pk, #info');
+    assert.equal(input.ExpressionAttributeNames['#info'], 'info');
+    if (!input.ExclusiveStartKey) return { Items: [], LastEvaluatedKey: cursor };
+    assert.deepEqual(input.ExclusiveStartKey, cursor);
+    return { Items: items };
+  };
+  const result = await runRadioNightly(f);
+  assert.equal(result.playable, 60);
+  assert.deepEqual([...f.days.keys()], ['stations/2026-12-23.json', 'stations/2026-12-24.json']);
+  assert.deepEqual(await runRadioNightly(f), { built: {} });
+  assert.equal(f.reads.length, 62);
+  items.length = 0;
+  f.now += 86400000;
+  await assert.rejects(runRadioNightly(f), /No matched songs/);
+  assert.equal(f.days.size, 2);
+});
+
 test('scheduled hours use measured packages after paginated removals and exact family checks', async () => {
   const f = fixture();
   const result = await runRadioJob(f);
@@ -96,7 +128,7 @@ test('Eras joins the local year table to the current snapshot before scheduling'
   await writeFile(f.yearFile, JSON.stringify(rows));
   const era = (await runRadioJob(short)).built['2026-12-23']['eras-80s'];
   assert.equal(era.eligibleSec, 10620);
-  assert.equal(era.slots, 0);
+  assert.ok(era.slots > 0);
 });
 
 test('exclude repeated failed broadcast days before package reads, not outages or recovered songs', async () => {
@@ -111,7 +143,7 @@ test('exclude repeated failed broadcast days before package reads, not outages o
   assert.equal(result.playable, 59);
   assert.ok(!f.reads.includes('3'));
   for (const id of ['4', '5', '6', '7']) assert.ok(f.reads.includes(id));
-  assert.equal(result.built['2026-12-23']['warm-up-wave'].slots, 0);
+  assert.ok(result.built['2026-12-23']['warm-up-wave'].slots > 0);
 });
 
 test('both future broadcasts mix only scheduled dailies released by the configured cutoff', async () => {

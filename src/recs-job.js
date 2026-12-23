@@ -35,15 +35,32 @@ async function readSongInfo(doc, table, ids) {
   return info;
 }
 
-// Separate Lambda entry point: the existing API nightly invocation stays untouched.
-export async function runRecsJob({ doc, storage, prefix, now = Date.now(), coverageOnly = false, radio }) {
+// The API role has Scan but not BatchGetItem. Keep that choice local to Radio.
+async function scanSongInfo(doc, table, ids) {
+  const wanted = new Set(ids);
+  const info = new Map();
+  let start;
+  do {
+    const page = await doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: start,
+      FilterExpression: 'begins_with(pk, :prefix)', ExpressionAttributeValues: { ':prefix': 'songinfo#' },
+      ProjectionExpression: 'pk, #info', ExpressionAttributeNames: { '#info': 'info' } }));
+    for (const row of page.Items ?? []) {
+      const id = row.pk.slice('songinfo#'.length);
+      if (wanted.has(id)) info.set(id, row.info);
+    }
+    start = page.LastEvaluatedKey;
+  } while (start);
+  return info;
+}
+
+async function buildSnapshot({ doc, prefix, now, coverageOnly }, loadSongInfo) {
   const builtAt = new Date(now).toISOString();
   const date = builtAt.slice(0, 10);
   const catalog = await readCatalog(doc, `${prefix}catalog`);
   const versions = catalogVersions(catalog);
   const meta = `${prefix}meta`;
   const ids = [...versions.keys()].filter(id => versions.get(id).size);
-  const songInfo = await readSongInfo(doc, meta, ids);
+  const songInfo = await loadSongInfo(doc, meta, ids);
   const { coverage, matched } = measureRecsCoverage(versions, songInfo);
   if (coverageOnly) return { date, coverage };
   if (!coverage.matched) throw new Error('No matched songs; refusing to replace snapshot');
@@ -51,6 +68,17 @@ export async function runRecsJob({ doc, storage, prefix, now = Date.now(), cover
   const events = await activity.since(new Date(now - 30 * 86400000).toISOString());
   const athleteCounts = completedAthleteCounts(events.filter(event => event.at <= builtAt));
   const snapshot = snapshotFromMatches({ date, builtAt, matched, athleteCounts });
+  return { date, coverage, catalog, snapshot, events };
+}
+
+export async function runRadioNightly({ doc, prefix, blobs, recipe, converter, yearFile, now = Date.now() }) {
+  const { catalog, snapshot, events } = await buildSnapshot({ doc, prefix, now }, scanSongInfo);
+  return runRadioJob({ doc, prefix, blobs, recipe, converter, yearFile, now, catalog, snapshot, events });
+}
+
+export async function runRecsJob({ doc, storage, prefix, now = Date.now(), coverageOnly = false, radio }) {
+  const { date, coverage, catalog, snapshot, events } = await buildSnapshot({ doc, prefix, now, coverageOnly }, readSongInfo);
+  if (coverageOnly) return { date, coverage };
   await storage.writeRecsSnapshot(snapshot);
   const result = { date, coverage };
   if (radio) result.radio = await runRadioJob({ ...radio, doc, prefix, now, catalog, snapshot, events });
