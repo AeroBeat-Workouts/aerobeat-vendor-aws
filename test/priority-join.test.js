@@ -71,6 +71,26 @@ test('racing family deliveries cannot duplicate or reopen terminal work', async 
     assert.equal((await q.enqueue(spec)).state, state);
   }
 });
+test('concurrent BeatSaver misses share a single job even before the index catches up', async () => {
+  const rows = new Map();
+  const doc = { async send({constructor, input}) {
+    if (constructor.name === 'QueryCommand') return {Items:[]};
+    if (constructor.name === 'GetCommand') {
+      assert.equal(input.ConsistentRead,true);
+      return {Item:structuredClone(rows.get(input.Key.id))};
+    }
+    assert.equal(constructor.name,'PutCommand');
+    assert.equal(input.ConditionExpression,'attribute_not_exists(id)');
+    if (rows.has(input.Item.id)) throw Object.assign(new Error('duplicate'),{name:'ConditionalCheckFailedException'});
+    rows.set(input.Item.id,structuredClone(input.Item));
+    return {};
+  }};
+  const q = createDynamoQueueStore({table:'t',doc});
+  const spec = {intermediateKey:'a'.repeat(64),provider:'beatsaver',mapId:'abcd',inputDigest:'original',priority:1,payload:{purpose:'cold'}};
+  const [guest,selected] = await Promise.all([q.enqueue(spec),q.enqueue(spec)]);
+  assert.deepEqual(guest,selected);
+  assert.equal(rows.size,1);
+});
 const NOW = 1_000_000;
 const leased = (o = {}) => ({ id: "job", intermediateKey: "raw", provider: "beatsaver", mapId: "abcd", inputDigest: "original", priority: 0, state: "leased",
   leaseId: "spark-fence", leaseExpiresAt: NOW + 1000, leasedAt: NOW - 500, enqueuedAt: "2026-12-10", attempts: 1, lastError: null, payload: { purpose: "backfill", recipe: { seed: 42 } }, ...o });

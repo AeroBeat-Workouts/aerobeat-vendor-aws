@@ -352,12 +352,15 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
         return /** @type {any} */ (out.Attributes);
       }
       const item = {
-        id: family ? spec.intermediateKey : randomUUID(), intermediateKey: spec.intermediateKey, provider: spec.provider, mapId: spec.mapId,
+        // Keep existing UUID jobs above. New BeatSaver jobs must converge even
+        // when simultaneous guest and selected submits both miss the index.
+        id: family ? spec.intermediateKey : spec.provider === 'beatsaver' ? `bs-${spec.intermediateKey}` : randomUUID(),
+        intermediateKey: spec.intermediateKey, provider: spec.provider, mapId: spec.mapId,
         inputDigest: spec.inputDigest, priority: spec.priority, state: "queued", attempts: 0,
         leaseId: null, leaseExpiresAt: 0, enqueuedAt: new Date().toISOString(), lastError: null,
         ...(spec.payload ? { payload: spec.payload } : {}),
       };
-      if (family) {
+      if (family || spec.provider === 'beatsaver') {
         try {
           await doc.send(new PutCommand({ TableName: table, Item: item, ConditionExpression: 'attribute_not_exists(id)' }));
           return item;
@@ -365,7 +368,7 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
           if (!conditionFailed(error)) throw error;
           const prior = await get(item.id);
           if (!prior) throw error;
-          return prior;
+          return family ? prior : joinLive(prior, spec.priority);
         }
       }
       await doc.send(new PutCommand({ TableName: table, Item: item }));
