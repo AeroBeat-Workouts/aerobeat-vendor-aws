@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { bsIntermediateKey, chartKey, normalizeRecipe, recipeConverterFingerprint } from '../../aerobeat-bsgen-service/src/domain/identity.js';
 import { runRadioJob } from '../src/radio-job.js';
 
@@ -68,6 +71,31 @@ test('scheduled hours use measured packages after paginated removals and exact f
   assert.equal(f.reads.length, 62);
   f.now += 60000;
   assert.deepEqual(Object.keys((await runRadioJob(f)).built), ['2026-12-25']);
+});
+
+test('Eras joins the local year table to the current snapshot before scheduling', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'radio-years-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const f = fixture();
+  f.yearFile = join(dir, 'years.json');
+  const rows = Object.values(f.snapshot.songs).map(song => {
+    song.nps = 4;
+    return { artist: song.artist.toLowerCase(), title: song.title, year: 1989 };
+  });
+  await writeFile(f.yearFile, JSON.stringify(rows));
+  const result = await runRadioJob(f);
+  for (const [date, coverage] of Object.entries(result.built)) {
+    assert.equal(coverage['eras-80s'].eligibleSec, 10800);
+    assert.ok(JSON.parse(f.days.get(`stations/${date}.json`)).stations['eras-80s'].length);
+  }
+  const short = fixture();
+  short.snapshot = f.snapshot;
+  short.yearFile = f.yearFile;
+  rows[3].title += ' (Remix)';
+  await writeFile(f.yearFile, JSON.stringify(rows));
+  const era = (await runRadioJob(short)).built['2026-12-23']['eras-80s'];
+  assert.equal(era.eligibleSec, 10620);
+  assert.equal(era.slots, 0);
 });
 
 test('exclude repeated failed broadcast days before package reads, not outages or recovered songs', async () => {

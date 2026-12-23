@@ -64,6 +64,7 @@ export async function handler(event) {
   const storage = createRecsStorage({ s3: client, bucket });
   const radio = {
     blobs: createS3BlobStore({ client, bucket }),
+    yearFile: process.env.RADIO_YEARS_FILE,
     recipe: { bsgenVersion: process.env.STABLE_VERSION, weightsHash: process.env.STABLE_WEIGHTS },
     converter: { converterVersion: process.env.CONVERTER_VERSION, profileHash: process.env.CONVERTER_PROFILE ?? 'default' },
   };

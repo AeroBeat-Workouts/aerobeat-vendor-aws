@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
+import { stationYears } from './radio-years.js';
 import { ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { radioDuration, radioFamilies } from '../../aerobeat-bsgen-service/src/domain/radio-ready.js';
 import { buildStation } from '../../aerobeat-bsgen-service/src/domain/radio-pool.js';
@@ -78,7 +80,8 @@ export async function runRadioJob(input) {
   const tomorrow = await radio.readDay(date(1));
   const later = await radio.readDay(date(2));
   if (tomorrow && later) return { built: {} };
-  const { ready, families } = await readReady(input);
+  const years = input.yearFile ? stationYears(snapshot.songs, JSON.parse(await readFile(input.yearFile, 'utf8'))) : input.years;
+  const { ready, families } = await readReady({ ...input, years });
   if (!ready.size) throw new Error('No playable Radio families');
   // Anchor to the day of the build, not either future broadcast date.
   const released = new Set();

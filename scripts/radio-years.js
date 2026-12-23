@@ -2,9 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
-// Keep remix/version qualifiers and punctuation. No fuzzy artist or title guesses.
-const clean = text => typeof text === 'string' ? text.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase() : '';
-const key = (artist, title) => JSON.stringify([clean(artist), clean(title)]);
+import { clean, key } from '../src/radio-years.js';
 
 // Stream mbdump/release JSON lines. Only keep matches for the supplied catalog.
 export async function matchYears(songs, lines, currentYear = new Date().getUTCFullYear()) {
@@ -30,16 +28,6 @@ export async function matchYears(songs, lines, currentYear = new Date().getUTCFu
     const [artist, title] = JSON.parse(id);
     return { artist, title, year };
   });
-}
-
-export function stationYears(songs, rows) {
-  const years = new Map(rows.map(row => [key(row.artist, row.title), row.year]));
-  const byId = new Map();
-  for (const [id, song] of Object.entries(songs)) {
-    const year = years.get(key(song.artist, song.title));
-    if (Number.isInteger(year)) byId.set(id, year);
-  }
-  return byId;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

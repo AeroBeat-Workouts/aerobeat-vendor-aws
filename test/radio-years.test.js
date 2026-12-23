@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchYears, stationYears } from '../scripts/radio-years.js';
+import { matchYears } from '../scripts/radio-years.js';
+import { stationYears } from '../src/radio-years.js';
 
 const credits = [{ name: 'Echo', joinphrase: ' & ' }, { name: 'Luna' }];
 const song = { artist: 'Echo & Luna', title: 'Café' };
