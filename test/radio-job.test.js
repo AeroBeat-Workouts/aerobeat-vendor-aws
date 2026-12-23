@@ -84,6 +84,7 @@ test('Eras joins the local year table to the current snapshot before scheduling'
   });
   await writeFile(f.yearFile, JSON.stringify(rows));
   const result = await runRadioJob(f);
+  assert.deepEqual(Object.keys(result.built), ['2026-12-23', '2026-12-24']);
   for (const [date, coverage] of Object.entries(result.built)) {
     assert.equal(coverage['eras-80s'].eligibleSec, 10800);
     assert.ok(JSON.parse(f.days.get(`stations/${date}.json`)).stations['eras-80s'].length);
