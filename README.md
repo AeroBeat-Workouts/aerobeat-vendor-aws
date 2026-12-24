@@ -6,6 +6,12 @@ The Dec 25 and 26 schedules were recovered. The temporary `radio-only` Lambda jo
 
 The API’s normal nightly invocation runs Radio after the existing jobs. Dry runs skip it. Package the approved CC0 year table as `radio-years.json` beside the Lambda entry. The producer uses the installed recipe and converter, scans song details, and builds the snapshot in memory only. It creates missing private schedules for tomorrow and the following day with conditional writes. It does not publish recommendations or replace an existing broadcast. Check `nightly.radio` in the nightly result for coverage or failure. The producer reads packages in batches of 16, preserves catalog order and stops starting storage requests when less than 15 seconds remain. `radioTiming` logs the last stage reached, elapsed milliseconds and completed read counts, even on failure.
 
+### Radio duration index (offline candidate)
+
+New BeatSaver base chart rows store `radioDurationSeconds`, the measured source duration plus lead once. Radio reads it only after selecting the matching base and all 18 variants. A null value excludes an unusable timeline. Missing or malformed values fall back to the package. `radioTiming.reads` counts completed package reads, not families.
+
+For existing charts, `src/radio-duration-backfill.js` is separate from the nightly job and has no live entry point. Supply `radioFamilies` results from a full catalog read including `packageSha256` (not the nightly projection). Omit `writer` for read-only counts. A separately approved migration can pass a document client and catalog table to update only missing fields on unchanged rows. A fresh scan skips completed rows. Missing or changed package bytes are skipped; invalid gzip or JSON stops the migration for investigation. Compare schedule bytes and remaining reads before rollout. No migration or deployment is authorized by this document.
+
 ## Recommendation snapshot (Phase 1, offline candidate)
 
 `src/recs-job.js` exports a separate Lambda handler for `{ "job": "recs" }`. It is not part of the API's nightly invocation. The proposed target uses the same nightly rule, a five-minute timeout, `TABLE_PREFIX` and the private `BUCKET`. Infrastructure and live use require separate approval.
