@@ -12,7 +12,7 @@ async function readCatalog(doc, table) {
   let start;
   do {
     const page = await doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: start,
-      ProjectionExpression: '#provider, mapId, sourceVersionHash, packageBlobKey, difficulties, recipe.musicalVariants, chartKey, inputDigest',
+      ProjectionExpression: '#provider, mapId, sourceVersionHash, packageBlobKey, difficulties, recipe.musicalVariants, chartKey, inputDigest, radioDurationSeconds',
       ExpressionAttributeNames: { '#provider': 'provider' } }));
     rows.push(...(page.Items ?? []));
     start = page.LastEvaluatedKey;

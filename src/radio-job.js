@@ -50,8 +50,12 @@ async function readReady({ doc, prefix, catalog, snapshot, blobs, recipe, conver
   const packageStart = Date.now();
   Object.assign(timings, { stage: 'packages', inventoryMs: packageStart - inventoryStart, families: entries.length, reads: 0 });
   async function readDuration([, row]) {
-    // Missing or malformed packages exclude that family. Storage errors abort the build.
+    // Only the exact base chart selected by radioFamilies owns this timeline.
+    // Null means measured but unusable; older rows still need their package.
+    const indexed = row.radioDurationSeconds;
+    if (indexed === null || (Number.isFinite(indexed) && indexed > 0)) return indexed;
     const bytes = await blobs.get(row.packageBlobKey);
+    timings.reads++;
     if (!bytes) return;
     let bundle;
     try { bundle = JSON.parse(gunzipSync(bytes).toString('utf8')); } catch { return; }
@@ -61,7 +65,6 @@ async function readReady({ doc, prefix, catalog, snapshot, blobs, recipe, conver
   for (let start = 0; start < entries.length; start += 16) {
     const batch = entries.slice(start, start + 16);
     const durations = await Promise.all(batch.map(readDuration));
-    timings.reads += batch.length;
     timings.packagesMs = Date.now() - packageStart;
     for (const [i, [id, row]] of batch.entries()) {
       const durationSec = durations[i];

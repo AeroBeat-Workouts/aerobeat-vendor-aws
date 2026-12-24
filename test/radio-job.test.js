@@ -77,6 +77,27 @@ test('Radio overlaps at most 16 package reads and preserves schedule order', asy
   assert.deepEqual(f.days, original.days);
 });
 
+test('indexed base durations preserve schedules and only legacy or malformed rows read packages', async () => {
+  const f = fixture(), timings = {};
+  const original = await runRadioJob(f);
+  const days = new Map(f.days);
+  for (const row of f.catalog) {
+    row.radioDurationSeconds = row.recipe.musicalVariants ? 999 : ['1', '2'].includes(row.mapId) ? null : 180;
+  }
+  for (const mixed of [false, true]) {
+    if (mixed) {
+      delete f.catalog.find(row => row.packageBlobKey === '3').radioDurationSeconds;
+      f.catalog.find(row => row.packageBlobKey === '4').radioDurationSeconds = -1;
+    }
+    f.days.clear();
+    f.reads.length = 0;
+    assert.deepEqual(await runRadioJob({ ...f, timings }), original);
+    assert.deepEqual(f.days, days);
+    assert.deepEqual(f.reads, mixed ? ['3', '4'] : []);
+    assert.equal(timings.reads, f.reads.length);
+  }
+});
+
 test('Radio stops before scanning when existing nightly tasks used the budget', async () => {
   const f = fixture();
   await assert.rejects(runRadioNightly({ ...f, remaining: () => 14000 }), { name: 'TimeoutError' });
@@ -93,7 +114,10 @@ test('Radio nightly scans through an empty filtered page and writes only missing
   f.doc.send = command => {
     const { input, constructor } = command;
     assert.ok(['ScanCommand', 'GetCommand'].includes(constructor.name), constructor.name);
-    if (input.TableName === 'qa-catalog') return { Items: f.catalog };
+    if (input.TableName === 'qa-catalog') {
+      assert.match(input.ProjectionExpression, /\bradioDurationSeconds\b/);
+      return { Items: f.catalog };
+    }
     if (input.TableName === 'qa-activity') return { Items: [] };
     if (input.TableName !== 'qa-meta' || input.Key) return send(command);
     assert.equal(input.FilterExpression, 'begins_with(pk, :prefix)');
