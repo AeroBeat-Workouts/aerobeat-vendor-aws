@@ -41,6 +41,7 @@ import { createAwsStores } from "./index.js";
 import { createRecsStorage } from "./recs-storage.js";
 import { createRadioStorage } from "./radio-storage.js";
 import { runRadioNightly } from "./recs-job.js";
+import { directRadio } from "./radio-direct.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
 import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
@@ -227,6 +228,7 @@ async function init() {
 
 /** @param {any} event */
 export async function handler(event, context) {
+  if (event.job === 'radio-only') return directRadio(event, context);
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
   if (event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });

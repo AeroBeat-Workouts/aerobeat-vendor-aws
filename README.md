@@ -2,6 +2,8 @@
 
 ## Radio schedules
 
+The temporary Dec 24, 2026 recovery path is direct Lambda invocation only, not an HTTP endpoint. It expires at 8 PM ET. The `radio-only` job accepts only `dry-measure` (no writes) and `recover` (create Dec 25 and 26 only). It requires both objects to be absent and validates all 16 stations for both dates before writing. A conflict stops the run, even if the existing bytes match. The two creates are not atomic. Check both objects after any interruption and obtain fresh approval before another attempt. Never replay the full nightly job for recovery.
+
 The API’s normal nightly invocation runs Radio after the existing jobs. Dry runs skip it. Package the approved CC0 year table as `radio-years.json` beside the Lambda entry. The producer uses the installed recipe and converter, scans song details, and builds the snapshot in memory only. It creates missing private schedules for tomorrow and the following day with conditional writes. It does not publish recommendations or replace an existing broadcast. Check `nightly.radio` in the nightly result for coverage or failure. The producer reads up to 16 packages at once, keeps catalog order, and stops starting storage requests when less than 15 seconds remain. `radioTiming` logs the last stage reached, elapsed milliseconds and completed batch read counts, even on failure.
 
 ## Recommendation snapshot (Phase 1, offline candidate)
