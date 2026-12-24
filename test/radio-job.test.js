@@ -40,7 +40,10 @@ function fixture() {
     assert.equal(input.ExpressionAttributeValues[':stone'], 'tombstone');
     return input.ExclusiveStartKey ? { Items: [{ mapRef: 'beatsaver#0' }] } : { Items: [], LastEvaluatedKey: { mapRef: 'audit' } };
   } };
-  const bundle = gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: 180 } } }] }));
+  const bundle = gzipSync(JSON.stringify({
+    packages: [{ package: { song: { durationSec: 173 } } }],
+    audioManifest: { sourceDurationSeconds: 178.75, edits: { leadSeconds: 1.25 } },
+  }));
   const days = new Map();
   const blobs = {
     async get(key) {
@@ -113,6 +116,37 @@ test('scheduled hours use measured packages after paginated removals and exact f
   assert.equal(f.reads.length, 62);
   f.now += 60000;
   assert.deepEqual(Object.keys((await runRadioJob(f)).built), ['2026-12-25']);
+});
+
+test('Radio schedules the five Dec 23 media tails and skips missing or invalid timing', async () => {
+  const f = fixture();
+  // Captured slot and media.duration pairs. Lead values are test inputs, not captured metadata.
+  const samples = new Map([
+    ['f538', [91, 92.992]], ['1957', [279, 280.899546]], ['756e', [115, 118.2395]],
+    ['1c9eb', [271, 277.363016]], ['17883', [126, 134.223356]],
+  ]);
+  const expected = new Map();
+  let key = 3;
+  for (const [id, [chart, source]] of samples) {
+    const lead = key === 3 ? 0 : 1.25;
+    expected.set(String(key++), { id, chart, source, lead });
+  }
+  const get = f.blobs.get;
+  f.blobs.get = async k => {
+    if (k.startsWith('stations/')) return get(k);
+    const sample = expected.get(k);
+    return gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: sample?.chart ?? 180 } } }],
+      audioManifest: sample ? { sourceDurationSeconds: sample.source, edits: { leadSeconds: sample.lead } }
+        : k === '8' ? { sourceDurationSeconds: 180, edits: { leadSeconds: -1 } } : undefined }));
+  };
+  const result = await runRadioJob(f);
+  assert.equal(result.playable, samples.size);
+  const slots = JSON.parse(f.days.get('stations/2026-12-23.json')).stations['warm-up-wave'];
+  assert.equal(new Set(slots.map(slot => slot.mapId)).size, samples.size);
+  for (const slot of slots) {
+    const { id, source, lead } = expected.get(slot.mapId);
+    assert.ok(Math.abs(slot.endSec - slot.startSec - lead - source) < 1e-8, id);
+  }
 });
 
 test('Eras joins the local year table to the current snapshot before scheduling', async t => {
