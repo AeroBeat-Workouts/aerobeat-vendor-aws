@@ -1,11 +1,10 @@
-// Temporary direct Lambda invocation only. The caller supplies single-attempt storage
-// that propagates conditional conflicts; the nightly producer only sees staged puts.
-export async function runRadioRecovery(event, input) {
+// Temporary direct measurement. Only the two recovered days are hidden in memory.
+export async function measureRadio(event, input) {
   if (!event || typeof event !== 'object' || Array.isArray(event) || Reflect.ownKeys(event).length !== 2 ||
       !Object.hasOwn(event, 'job') || !Object.hasOwn(event, 'mode') || event.job !== 'radio-only' ||
-      !['dry-measure', 'recover'].includes(event.mode)) throw new Error('Invalid Radio recovery event');
+      event.mode !== 'dry-measure') throw new Error('Invalid Radio measurement event');
   const { mode } = event;
-  const { blobs, remaining, runRadioNightly, readRadio, createRadioStorage, ...nightly } = input;
+  const { get, remaining, runRadioNightly, readRadio, createRadioStorage, ...nightly } = input;
   const started = Date.now();
   const opening = Date.parse('2026-12-24T00:00:00-05:00');
   const cutoff = Date.parse('2026-12-24T20:00:00-05:00');
@@ -29,10 +28,9 @@ export async function runRadioRecovery(event, input) {
   const storage = {
     async get(key) {
       budget();
-      const target = targets.includes(key);
-      if (!target && key !== today && !(typeof key === 'string' && converted.test(key))) rejectKey('get', key);
-      const bytes = await blobs.get(key);
-      if (target && bytes !== null) throw new Error('Radio recovery target not absent');
+      if (targets.includes(key)) return null;
+      if (key !== today && !(typeof key === 'string' && converted.test(key))) rejectKey('get', key);
+      const bytes = await get(key);
       if (key === today && !bytes) throw new Error('Missing previous Radio day');
       return bytes;
     },
@@ -43,10 +41,7 @@ export async function runRadioRecovery(event, input) {
       staged.set(key, Buffer.from(bytes));
     },
   };
-  for (const key of targets) {
-    budget();
-    if (await blobs.absent(key) !== true) throw new Error('Radio recovery target not absent');
-  }
+  budget();
   const result = await runRadioNightly({ ...nightly, blobs: storage, now: started, remaining: budget });
   const { families, playable, built } = result;
   if (result.failed || staged.size !== 2 || !Number.isInteger(families) || !Number.isInteger(playable) ||
@@ -85,13 +80,5 @@ export async function runRadioRecovery(event, input) {
     }
     days.push({ date, stations: list.stations.length, slots: count });
   }
-  let writes = 0;
-  if (mode === 'recover') {
-    for (const key of targets) {
-      budget();
-      await blobs.put(key, staged.get(key), { ifAbsent: true, contentType: 'application/json' });
-      writes++;
-    }
-  }
-  return { mode, families, playable, days, writes, elapsedMs: Date.now() - started, remainingMs: remaining() };
+  return { mode, families, playable, days, writes: 0, elapsedMs: Date.now() - started, remainingMs: remaining() };
 }

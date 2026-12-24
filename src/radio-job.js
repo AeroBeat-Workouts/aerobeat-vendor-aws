@@ -49,26 +49,35 @@ async function readReady({ doc, prefix, catalog, snapshot, blobs, recipe, conver
   const entries = [...families];
   const packageStart = Date.now();
   Object.assign(timings, { stage: 'packages', inventoryMs: packageStart - inventoryStart, families: entries.length, reads: 0 });
-  async function readDuration([, row]) {
-    // Missing or malformed packages exclude that family. Storage errors abort the build.
-    const bytes = await blobs.get(row.packageBlobKey);
-    if (!bytes) return;
-    let bundle;
-    try { bundle = JSON.parse(gunzipSync(bytes).toString('utf8')); } catch { return; }
-    return radioDuration(bundle);
-  }
-  // Limit in-flight packages and preserve catalog order regardless of response order.
-  for (let start = 0; start < entries.length; start += 16) {
-    const batch = entries.slice(start, start + 16);
-    const durations = await Promise.all(batch.map(readDuration));
-    timings.reads += batch.length;
-    timings.packagesMs = Date.now() - packageStart;
-    for (const [i, [id, row]] of batch.entries()) {
-      const durationSec = durations[i];
-      if (!durationSec) continue;
-      const versionHash = row.sourceVersionHash;
-      ready.set(id, { versionHash, durationSec, year: years?.get(id), cover: `https://cdn.beatsaver.com/${versionHash}.jpg` });
+  const durations = new Array(entries.length);
+  let next = 0, failed = false, failure;
+  async function worker() {
+    try {
+      while (!failed && next < entries.length) {
+        const i = next++;
+        const bytes = await blobs.get(entries[i][1].packageBlobKey);
+        timings.reads++;
+        // Missing or malformed packages exclude only that family.
+        if (!bytes) continue;
+        let bundle;
+        try { bundle = JSON.parse(gunzipSync(bytes).toString('utf8')); } catch { continue; }
+        durations[i] = radioDuration(bundle);
+      }
+    } catch (error) {
+      // Stop claiming work, but let other workers drain before reporting the first error.
+      if (!failed) failure = error;
+      failed = true;
     }
+  }
+  await Promise.all(Array.from({ length: Math.min(32, entries.length) }, worker));
+  timings.packagesMs = Date.now() - packageStart;
+  if (failed) throw failure;
+  // Build in catalog order, not response order.
+  for (const [i, [id, row]] of entries.entries()) {
+    const durationSec = durations[i];
+    if (!durationSec) continue;
+    const versionHash = row.sourceVersionHash;
+    ready.set(id, { versionHash, durationSec, year: years?.get(id), cover: `https://cdn.beatsaver.com/${versionHash}.jpg` });
   }
   return { ready, families: families.size };
 }

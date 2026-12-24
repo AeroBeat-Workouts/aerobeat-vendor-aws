@@ -59,22 +59,56 @@ function fixture() {
   return { doc, meta, metaReads, prefix: 'qa-', blobs, catalog, snapshot: { songs, artists: {} }, recipe, converter, now: Date.parse('2026-12-23T04:59:00Z'), reads, days };
 }
 
-test('Radio overlaps at most 16 package reads and preserves schedule order', async () => {
-  const original = fixture(), f = fixture();
+test('Radio starts read 33 while the first is held, caps reads at 32 and preserves schedule bytes', async () => {
+  const original = fixture(), f = fixture(), timings = {};
   await runRadioJob(original);
   const get = f.blobs.get;
-  let active = 0, peak = 0;
+  let active = 0, peak = 0, started = 0, release;
+  const held = new Promise(resolve => { release = resolve; });
   f.blobs.get = async key => {
     if (key.startsWith('stations/')) return get(key);
     peak = Math.max(peak, ++active);
-    await new Promise(resolve => setTimeout(resolve, Number.parseInt(key, 16) % 3));
+    started++;
+    const bytes = await get(key);
+    // Hold the first read and a playable song so completion order affects the schedule if unsorted.
+    if (key === '1' || key === '3') await held;
     active--;
+    return bytes;
+  };
+  const job = runRadioJob({ ...f, timings });
+  await new Promise(resolve => setImmediate(resolve));
+  const beforeRelease = started;
+  release();
+  await job;
+  assert.ok(beforeRelease >= 33, `only ${beforeRelease} reads started`);
+  assert.equal(peak, 32);
+  assert.equal(timings.reads, 62);
+  assert.deepEqual(f.reads, original.reads);
+  assert.deepEqual(f.days, original.days);
+});
+
+test('Radio stops claims on package failure and drains outstanding reads before rejecting', async () => {
+  const f = fixture(), timings = {};
+  const get = f.blobs.get, fatal = new Error('package denied');
+  let started = 0, release, settled = false;
+  const held = new Promise(resolve => { release = resolve; });
+  f.blobs.get = async key => {
+    if (key.startsWith('stations/')) return get(key);
+    if (++started === 1) throw fatal;
+    await held;
     return get(key);
   };
-  await runRadioJob(f);
-  assert.equal(peak, 16);
-  assert.equal(f.reads.length, 62);
-  assert.deepEqual(f.days, original.days);
+  const job = runRadioJob({ ...f, timings }).catch(error => { settled = true; return error; });
+  await new Promise(resolve => setImmediate(resolve));
+  const rejectedEarly = settled;
+  release();
+  assert.equal(await job, fatal);
+  assert.equal(rejectedEarly, false);
+  assert.equal(started, 32);
+  assert.equal(timings.stage, 'packages');
+  assert.equal(timings.reads, 31);
+  assert.ok(timings.packagesMs >= 0);
+  assert.equal(f.days.size, 0);
 });
 
 test('Radio stops before scanning when existing nightly tasks used the budget', async () => {
@@ -104,6 +138,12 @@ test('Radio nightly scans through an empty filtered page and writes only missing
     assert.deepEqual(input.ExclusiveStartKey, cursor);
     return { Items: items };
   };
+  // Exhaust the budget on the first refill, before another storage request starts.
+  await assert.rejects(runRadioNightly({ ...f, remaining: () => f.reads.length < 32 ? 20000 : 14000 }),
+    { name: 'TimeoutError' });
+  assert.equal(f.reads.length, 32);
+  assert.equal(f.days.size, 0);
+  f.reads.length = 0;
   const result = await runRadioNightly(f);
   assert.equal(result.playable, 60);
   assert.deepEqual([...f.days.keys()], ['stations/2026-12-23.json', 'stations/2026-12-24.json']);
