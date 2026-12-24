@@ -81,8 +81,15 @@ export async function runRadioNightly({ doc: client, prefix, blobs: store, recip
     get(key) { checkTime(); return store.get(key); },
     put(...args) { checkTime(); return store.put(...args); },
   };
-  const { catalog, snapshot, events } = await buildSnapshot({ doc, prefix, now }, scanSongInfo);
-  return runRadioJob({ doc, prefix, blobs, recipe, converter, yearFile, now, catalog, snapshot, events });
+  const started = Date.now();
+  const timings = { stage: 'snapshot' };
+  try {
+    const { catalog, snapshot, events } = await buildSnapshot({ doc, prefix, now }, scanSongInfo);
+    timings.snapshotMs = Date.now() - started;
+    return await runRadioJob({ doc, prefix, blobs, recipe, converter, yearFile, now, catalog, snapshot, events, timings });
+  } finally {
+    console.log(JSON.stringify({ radioTiming: { ...timings, totalMs: Date.now() - started } }));
+  }
 }
 
 export async function runRecsJob({ doc, storage, prefix, now = Date.now(), coverageOnly = false, radio }) {

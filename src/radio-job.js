@@ -41,21 +41,34 @@ function excludeBroken(removed, events, now) {
   }
 }
 
-async function readReady({ doc, prefix, catalog, snapshot, blobs, recipe, converter, years, events = [], now }) {
+async function readReady({ doc, prefix, catalog, snapshot, blobs, recipe, converter, years, events = [], now, timings, inventoryStart }) {
   const removed = await readRemoved(doc, `${prefix}takedowns`);
   excludeBroken(removed, events, now);
   const families = radioFamilies({ catalog, snapshot, recipe, converter, removed });
   const ready = new Map();
-  for (const [id, row] of families) {
+  const entries = [...families];
+  const packageStart = Date.now();
+  Object.assign(timings, { stage: 'packages', inventoryMs: packageStart - inventoryStart, families: entries.length, reads: 0 });
+  async function readDuration([, row]) {
     // Missing or malformed packages exclude that family. Storage errors abort the build.
     const bytes = await blobs.get(row.packageBlobKey);
-    if (!bytes) continue;
+    if (!bytes) return;
     let bundle;
-    try { bundle = JSON.parse(gunzipSync(bytes).toString('utf8')); } catch { continue; }
-    const durationSec = radioDuration(bundle);
-    if (!durationSec) continue;
-    const versionHash = row.sourceVersionHash;
-    ready.set(id, { versionHash, durationSec, year: years?.get(id), cover: `https://cdn.beatsaver.com/${versionHash}.jpg` });
+    try { bundle = JSON.parse(gunzipSync(bytes).toString('utf8')); } catch { return; }
+    return radioDuration(bundle);
+  }
+  // Limit in-flight packages and preserve catalog order regardless of response order.
+  for (let start = 0; start < entries.length; start += 16) {
+    const batch = entries.slice(start, start + 16);
+    const durations = await Promise.all(batch.map(readDuration));
+    timings.reads += batch.length;
+    timings.packagesMs = Date.now() - packageStart;
+    for (const [i, [id, row]] of batch.entries()) {
+      const durationSec = durations[i];
+      if (!durationSec) continue;
+      const versionHash = row.sourceVersionHash;
+      ready.set(id, { versionHash, durationSec, year: years?.get(id), cover: `https://cdn.beatsaver.com/${versionHash}.jpg` });
+    }
   }
   return { ready, families: families.size };
 }
@@ -72,7 +85,9 @@ function buildDay({ radio, date, snapshot, ready, previous, released }) {
 }
 
 export async function runRadioJob(input) {
-  const { now, blobs, snapshot, doc, prefix } = input;
+  const { now, blobs, snapshot, doc, prefix, timings = {} } = input;
+  timings.stage = 'inventory';
+  const inventoryStart = Date.now();
   const { settings, playlistStore } = createDynamoMetaStores({ table: `${prefix}meta`, doc });
   const releaseHourUtc = Number((await settings.all())['daily.releaseHourUtc'] ?? 5);
   const radio = createRadioStorage(blobs);
@@ -81,7 +96,9 @@ export async function runRadioJob(input) {
   const later = await radio.readDay(date(2));
   if (tomorrow && later) return { built: {} };
   const years = input.yearFile ? stationYears(snapshot.songs, JSON.parse(await readFile(input.yearFile, 'utf8'))) : input.years;
-  const { ready, families } = await readReady({ ...input, years });
+  const { ready, families } = await readReady({ ...input, years, timings, inventoryStart });
+  timings.stage = 'schedule';
+  const scheduleStart = Date.now();
   if (!ready.size) throw new Error('No playable Radio families');
   // Anchor to the day of the build, not either future broadcast date.
   const released = new Set();
@@ -103,5 +120,7 @@ export async function runRadioJob(input) {
     built[day.date] = coverage;
     previous = day;
   }
+  timings.scheduleMs = Date.now() - scheduleStart;
+  timings.stage = 'complete';
   return { built, families, playable: ready.size };
 }

@@ -59,6 +59,24 @@ function fixture() {
   return { doc, meta, metaReads, prefix: 'qa-', blobs, catalog, snapshot: { songs, artists: {} }, recipe, converter, now: Date.parse('2026-12-23T04:59:00Z'), reads, days };
 }
 
+test('Radio overlaps at most 16 package reads and preserves schedule order', async () => {
+  const original = fixture(), f = fixture();
+  await runRadioJob(original);
+  const get = f.blobs.get;
+  let active = 0, peak = 0;
+  f.blobs.get = async key => {
+    if (key.startsWith('stations/')) return get(key);
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, Number.parseInt(key, 16) % 3));
+    active--;
+    return get(key);
+  };
+  await runRadioJob(f);
+  assert.equal(peak, 16);
+  assert.equal(f.reads.length, 62);
+  assert.deepEqual(f.days, original.days);
+});
+
 test('Radio stops before scanning when existing nightly tasks used the budget', async () => {
   const f = fixture();
   await assert.rejects(runRadioNightly({ ...f, remaining: () => 14000 }), { name: 'TimeoutError' });

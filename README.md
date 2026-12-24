@@ -2,7 +2,7 @@
 
 ## Radio schedules
 
-The API’s normal nightly invocation runs Radio after the existing jobs. Dry runs skip it. Package the approved CC0 year table as `radio-years.json` beside the Lambda entry. The producer uses the installed recipe and converter, scans song details, and builds the snapshot in memory only. It creates missing private schedules for tomorrow and the following day with conditional writes. It does not publish recommendations or replace an existing broadcast. Check `nightly.radio` in the nightly result for coverage or failure. The producer stops starting storage requests when less than 15 seconds remain.
+The API’s normal nightly invocation runs Radio after the existing jobs. Dry runs skip it. Package the approved CC0 year table as `radio-years.json` beside the Lambda entry. The producer uses the installed recipe and converter, scans song details, and builds the snapshot in memory only. It creates missing private schedules for tomorrow and the following day with conditional writes. It does not publish recommendations or replace an existing broadcast. Check `nightly.radio` in the nightly result for coverage or failure. The producer reads up to 16 packages at once, keeps catalog order, and stops starting storage requests when less than 15 seconds remain. `radioTiming` logs the last stage reached, elapsed milliseconds and completed batch read counts, even on failure.
 
 ## Recommendation snapshot (Phase 1, offline candidate)
 
