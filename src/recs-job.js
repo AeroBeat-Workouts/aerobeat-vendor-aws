@@ -7,6 +7,8 @@ import { runRadioJob } from './radio-job.js';
 import { createRecsStorage } from './recs-storage.js';
 import { snapshotFromMatches, catalogVersions, completedAthleteCounts, measureRecsCoverage } from '../../aerobeat-bsgen-service/src/domain/recs-snapshot.js';
 
+export { buildSnapshot, scanSongInfo };
+
 async function readCatalog(doc, table) {
   const rows = [];
   let start;

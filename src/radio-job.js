@@ -9,6 +9,8 @@ import { createDynamoMetaStores } from './index.js';
 import { songKey } from '../../aerobeat-bsgen-service/src/domain/playlists.js';
 import { currentDay } from '../../aerobeat-bsgen-service/src/domain/radio-read.js';
 
+export { readRemoved, excludeBroken };
+
 async function readRemoved(doc, table) {
   const removed = new Set();
   let start;

@@ -10,7 +10,11 @@ The API’s normal nightly invocation runs Radio after the existing jobs. Dry ru
 
 New BeatSaver base chart rows store `radioDurationSeconds`, the measured source duration plus lead once. Radio reads it only after selecting the matching base and all 18 variants. A null value excludes an unusable timeline. Missing or malformed values fall back to the package. `radioTiming.reads` counts completed package reads, not families.
 
-For existing charts, `src/radio-duration-backfill.js` is separate from the nightly job and has no live entry point. Supply `radioFamilies` results from a full catalog read including `packageSha256` (not the nightly projection). Omit `writer` for read-only counts. A separately approved migration can pass a document client and catalog table to update only missing fields on unchanged rows. A fresh scan skips completed rows. Missing or changed package bytes are skipped; invalid gzip or JSON stops the migration for investigation. Compare schedule bytes and remaining reads before rollout. No migration or deployment is authorized by this document.
+For offline review, run `node --test test/radio-duration-*.test.js`. The standalone `scripts/radio-duration-migrate.js` refuses to start without the exact `--apply-radio-duration` option. That option means **live writes**, not a preview. No migration, replay or deployment is authorized by this document.
+
+Only after separate approval, use one process outside nightly with the installed API's `TABLE_PREFIX` (`aerobeat-`), `BUCKET`, `STABLE_VERSION`, `STABLE_WEIGHTS`, `CONVERTER_VERSION` and `CONVERTER_PROFILE` in us-east-1. The runner blocks midnight to 6 AM ET and stops at midnight or five hours, whichever comes first. It selects at most 9,247 unindexed bases with package digests and uses `src/radio-duration-backfill.js` to set only missing values. It verifies every write immediately with a strong read and reports after ten. It stops on drift, failed requests or missing telemetry. A stopped write may have succeeded; investigate before any separately approved restart.
+
+Limits are 200,000 read units, 150,000 write units including both indexes and 12 decimal GB of responses. The runner reserves capacity before each request, counts HTTP body lengths plus a 16 KiB header allowance and requests at most 32 MiB per package. It stops rather than using a partial package. Totals are for this pass only and exclude unknown costs of failed calls.
 
 ## Recommendation snapshot (Phase 1, offline candidate)
 
