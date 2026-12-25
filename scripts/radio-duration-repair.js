@@ -39,7 +39,8 @@ export function repairRows(families, onMismatch) {
       throw new Error('Package identity drift');
     }
     // Source association rewrites the manifest and includes the new byte digest in the key.
-    const expected = [`converted/${chartKey}.json.gz`, `converted/${chartKey}.${packageSha256}.json.gz`];
+    const expected = [`converted/${chartKey}.json.gz`, `converted/${chartKey}.${packageSha256}.json.gz`,
+      `converted/${chartKey}/${packageSha256}.json.gz`];
     if (!expected.includes(packageBlobKey)) {
       if (!onMismatch) throw new Error('Blob identity drift');
       const actual = typeof packageBlobKey === 'string' && /^converted\/[a-f0-9]{64}(?:[./][a-f0-9]{64})?\.json\.gz$/i.test(packageBlobKey)

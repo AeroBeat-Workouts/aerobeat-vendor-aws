@@ -38,6 +38,7 @@ function inventory() {
       if (!j) {
         entry.radioDurationSeconds = i < 6834 ? null : 180;
         if (i === 1) entry.packageBlobKey = `converted/${key}.${packageSha256}.json.gz`;
+        if (i === 2) entry.packageBlobKey = `converted/${key}/${packageSha256}.json.gz`;
         bases.push(entry);
       }
       catalog.push(entry);
@@ -102,7 +103,7 @@ function fixture({ mismatch, bytes = good, drift, throttle, writeUnits = 6, insp
 test('inspection collects every mismatched null without package access, writes or a repair hash', async () => {
   const { bases } = data ??= inventory();
   const substitutions = new Map([[bases[0], bases[1].packageBlobKey], [bases[50], 'https://secret.invalid/?token=private'],
-    [bases[6833], `converted/${bases[6833].chartKey}/${bases[6833].packageSha256}.json.gz`]]);
+    [bases[6833], `converted/${bases[6833].chartKey}/${'0'.repeat(64)}.json.gz`]]);
   const f = fixture({ inspectBlobs: true, substitutions });
   await assert.rejects(f.run(true), /read-only/);
   const result = await f.run(false);
@@ -114,7 +115,7 @@ test('inspection collects every mismatched null without package access, writes o
   for (const [i, [row, actual]] of [...substitutions].entries()) {
     assert.deepEqual(f.reports[i].mismatch, { mapId: row.mapId, chartKey: row.chartKey,
       actual: i === 1 ? '[redacted]' : actual, expected: [`converted/${row.chartKey}.json.gz`,
-        `converted/${row.chartKey}.${row.packageSha256}.json.gz`] });
+        `converted/${row.chartKey}.${row.packageSha256}.json.gz`, `converted/${row.chartKey}/${row.packageSha256}.json.gz`] });
   }
   assert.throws(() => repairMode(['--inspect-radio-blobs', '--repair-radio-nulls']));
 });
@@ -149,7 +150,7 @@ test('missing, malformed, shifted inventory or mismatched blob fails preflight',
     assert.throws(() => repairRows(rows), /Inventory/);
   }
   for (const packageBlobKey of [rows.get(1).packageBlobKey, `converted/${first.chartKey}.${'0'.repeat(64)}.json.gz`,
-    `converted/${first.chartKey}/${first.packageSha256}.json.gz`]) {
+    rows.get(2).packageBlobKey, `converted/${first.chartKey}/${'0'.repeat(64)}.json.gz`]) {
     rows.set(0, { ...first, packageBlobKey });
     assert.throws(() => repairRows(rows), /Blob identity drift/);
   }
