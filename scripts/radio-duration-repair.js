@@ -26,7 +26,9 @@ export function inventoryHash(families) {
   return createHash('sha256').update(entries.sort().join('\n')).digest('hex');
 }
 
-export function repairRows(families) {
+// --inspect-radio-blobs is inventory-only. Redirect its JSON lines to a private file.
+// Only output BeatSaver identifiers and object names, never URLs or arbitrary values.
+export function repairRows(families, onMismatch) {
   const rows = [], keys = new Set();
   for (const row of families.values()) {
     if (positive(row.radioDurationSeconds)) continue;
@@ -37,9 +39,13 @@ export function repairRows(families) {
       throw new Error('Package identity drift');
     }
     // Source association rewrites the manifest and includes the new byte digest in the key.
-    if (packageBlobKey !== `converted/${chartKey}.json.gz` &&
-        packageBlobKey !== `converted/${chartKey}.${packageSha256}.json.gz`) {
-      throw new Error('Blob identity drift');
+    const expected = [`converted/${chartKey}.json.gz`, `converted/${chartKey}.${packageSha256}.json.gz`];
+    if (!expected.includes(packageBlobKey)) {
+      if (!onMismatch) throw new Error('Blob identity drift');
+      const actual = typeof packageBlobKey === 'string' && /^converted\/[a-f0-9]{64}(?:[./][a-f0-9]{64})?\.json\.gz$/i.test(packageBlobKey)
+        ? packageBlobKey : '[redacted]';
+      const mapId = typeof row.mapId === 'string' && /^[a-f0-9]{1,16}$/i.test(row.mapId) ? row.mapId : '[redacted]';
+      onMismatch({ mapId, chartKey, actual, expected });
     }
     keys.add(chartKey);
     rows.push(row);
@@ -48,12 +54,13 @@ export function repairRows(families) {
   return rows;
 }
 
-export async function repair({ apply = false, env, doc, s3, now = Date.now, load = loadavg,
+export async function repair({ apply = false, inspectBlobs = false, env, doc, s3, now = Date.now, load = loadavg,
   heap = () => process.memoryUsage().heapUsed, report = () => {} }) {
   const { TABLE_PREFIX: prefix, BUCKET: Bucket, STABLE_VERSION: bsgenVersion, STABLE_WEIGHTS: weightsHash,
     CONVERTER_VERSION: converterVersion, CONVERTER_PROFILE: profileHash } = env;
   if (typeof apply !== 'boolean' || prefix !== 'aerobeat-' || !Bucket || !bsgenVersion || !weightsHash ||
       !converterVersion || !profileHash || selectedMusicalProfilePresetVersion !== '1.2.3') throw new Error('Check configuration');
+  if (typeof inspectBlobs !== 'boolean' || (inspectBlobs && apply)) throw new Error('Inspection is read-only');
   if (apply && !/^[a-f0-9]{64}$/.test(env.RADIO_INVENTORY_SHA256)) throw new Error('Dry inventory required');
   const table = `${prefix}catalog`, started = now(), localHour = Number(hour.format(started));
   if (localHour < 6) throw new Error('Nightly window');
@@ -142,6 +149,18 @@ export async function repair({ apply = false, env, doc, s3, now = Date.now, load
     const families = radioFamilies({ catalog, snapshot, removed, recipe: normalizeRecipe({ bsgenVersion, weightsHash }),
       converter: { converterVersion, profileHash } });
     totals.families = families.size;
+    if (inspectBlobs) {
+      totals.mismatches = 0;
+      const rows = repairRows(families, mismatch => {
+        totals.mismatches++;
+        report({ mismatch });
+      });
+      check();
+      totals.nulls = rows.length;
+      totals.positives = families.size - rows.length;
+      report({ ...totals });
+      return totals;
+    }
     const rows = repairRows(families);
     const hash = inventoryHash(families);
     if (apply && hash !== env.RADIO_INVENTORY_SHA256) throw new Error('Inventory drift');
@@ -175,7 +194,9 @@ export function repairMode(args) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const apply = repairMode(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const inspectBlobs = args.length === 1 && args[0] === '--inspect-radio-blobs';
+  const apply = !inspectBlobs && repairMode(args);
   const config = { region: 'us-east-1', maxAttempts: 1 };
   const ddb = new DynamoDBClient(config), s3 = new S3Client(config);
   const doc = DynamoDBDocumentClient.from(ddb);
@@ -184,7 +205,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     result.output.responseBytes = Number(result.response.headers['content-length']);
     return result;
   }, { step: 'initialize', name: 'repairResponseSize' });
-  try { await repair({ apply, env: process.env, doc, s3, report: t => console.log(JSON.stringify(t)) }); }
+  try { await repair({ apply, inspectBlobs, env: process.env, doc, s3, report: t => console.log(JSON.stringify(t)) }); }
   catch { console.error('Radio pass stopped; review aggregate totals before any further action.'); process.exitCode = 1; }
   finally { ddb.destroy(); s3.destroy(); }
 }

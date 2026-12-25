@@ -46,7 +46,7 @@ function inventory() {
   return { bases, tables: { 'aerobeat-catalog': catalog, 'aerobeat-meta': meta, 'aerobeat-activity': [], 'aerobeat-takedowns': [] } };
 }
 let data;
-function fixture({ mismatch, bytes = good, drift, throttle, writeUnits = 6 } = {}) {
+function fixture({ mismatch, bytes = good, drift, throttle, writeUnits = 6, inspectBlobs, substitutions } = {}) {
   const { bases, tables } = data ??= inventory();
   let packages = 0, updates = 0, reads = 0;
   const reports = [];
@@ -60,6 +60,9 @@ function fixture({ mismatch, bytes = good, drift, throttle, writeUnits = 6 } = {
         assert.match(input.ProjectionExpression, /radioDurationSeconds/);
       }
       const Items = rows.slice(start, start + 500);
+      if (substitutions) Items.forEach((r, i) => {
+        if (substitutions.has(r)) Items[i] = { ...r, packageBlobKey: substitutions.get(r) };
+      });
       if (Items[0] === bases[0] && bytes !== good && !drift) Items[0] = { ...bases[0], packageSha256: digest(bytes) };
       return { ...response, Items, LastEvaluatedKey: start + 500 < rows.length ? { offset: start + 500 } : undefined };
     }
@@ -92,9 +95,29 @@ function fixture({ mismatch, bytes = good, drift, throttle, writeUnits = 6 } = {
   const expected = bases.slice();
   if (bytes !== good && !drift) expected[0] = { ...bases[0], packageSha256: digest(bytes) };
   return { run: (apply, hash = inventoryHash(expected)) => repair({ ...options, env: { ...env, RADIO_INVENTORY_SHA256: hash },
-    doc, s3, apply, report: t => reports.push(t) }), reports,
+    doc, s3, apply, inspectBlobs, report: t => reports.push(t) }), reports,
     counts: () => [packages, updates, reads] };
 }
+
+test('inspection collects every mismatched null without package access, writes or a repair hash', async () => {
+  const { bases } = data ??= inventory();
+  const substitutions = new Map([[bases[0], bases[1].packageBlobKey], [bases[50], 'https://secret.invalid/?token=private'],
+    [bases[6833], `converted/${bases[6833].chartKey}/${bases[6833].packageSha256}.json.gz`]]);
+  const f = fixture({ inspectBlobs: true, substitutions });
+  await assert.rejects(f.run(true), /read-only/);
+  const result = await f.run(false);
+  assert.equal(result.mismatches, 3);
+  assert.equal(result.inventorySha256, undefined);
+  assert.equal(result.nulls, 6834);
+  assert.deepEqual(f.counts(), [0, 0, 0]);
+  assert.equal(f.reports.length, 4);
+  for (const [i, [row, actual]] of [...substitutions].entries()) {
+    assert.deepEqual(f.reports[i].mismatch, { mapId: row.mapId, chartKey: row.chartKey,
+      actual: i === 1 ? '[redacted]' : actual, expected: [`converted/${row.chartKey}.json.gz`,
+        `converted/${row.chartKey}.${row.packageSha256}.json.gz`] });
+  }
+  assert.throws(() => repairMode(['--inspect-radio-blobs', '--repair-radio-nulls']));
+});
 
 test('only the single repair flag enables writes', () => {
   assert.equal(repairMode([]), false);
