@@ -6,7 +6,7 @@ import { bsIntermediateKey, chartKey, normalizeRecipe, recipeConverterFingerprin
 import { migrate } from '../scripts/radio-duration-migrate.js';
 
 const env = { BUCKET: 'synthetic-radio', TABLE_PREFIX: 'aerobeat-', STABLE_VERSION: '1', STABLE_WEIGHTS: 'abc',
-  CONVERTER_VERSION: '1', CONVERTER_PROFILE: 'test' };
+  CONVERTER_VERSION: 'web-content-authoring@0.1.0+src.105a65b55f8c', CONVERTER_PROFILE: 'default' };
 const recipe = normalizeRecipe({ bsgenVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, musicalAnalysisVersion: '1.0.0' });
 const converter = { converterVersion: env.CONVERTER_VERSION, profileHash: env.CONVERTER_PROFILE };
 const selections = [undefined];
@@ -29,7 +29,11 @@ function fixture(count, { unusable, drift, mismatch, throttle, missingCapacity, 
     const intermediate = bsIntermediateKey(recipe, row, row.inputDigest);
     for (const musicalVariants of selections) {
       const r = normalizeRecipe({ ...recipe, musicalVariants });
-      const key = chartKey(intermediate, recipeConverterFingerprint(converter, r));
+      // Anchor one required variant to the installed Radio bundle, not the sibling checkout.
+      const fingerprint = musicalVariants?.mode === 'flow' && musicalVariants.lane === 'off' && !musicalVariants.knees
+        ? '0d472f467ce70cfb55121571a8edc0b55f602bb5df8de0d5f0da96b27d5c43f9'
+        : recipeConverterFingerprint(converter, r);
+      const key = chartKey(intermediate, fingerprint);
       const entry = { ...row, recipe: r, chartKey: key, packageBlobKey: `converted/${key}.json.gz`, packageSha256 };
       catalog.push(entry);
       if (!musicalVariants) {
@@ -114,6 +118,19 @@ test('only missing durations on complete, matched and eligible base charts are m
   const result = await f.run();
   assert.equal(result.updated, 1);
   assert.deepEqual(f.operations(), steps(f.bases[0]));
+});
+
+test('empty selections stop before any package or write, including a complete but indexed family', async () => {
+  for (const indexed of [false, true]) {
+    const f = fixture(1);
+    if (indexed) f.bases[0].radioDurationSeconds = 180;
+    else f.catalog.pop();
+    await assert.rejects(f.run(), /Empty Radio inventory/);
+    assert.equal(f.reports[0].families, Number(indexed));
+    assert.equal(f.reports[0].eligible, 0);
+    assert.equal(f.reports[0].stopped, true);
+    assert.deepEqual(f.operations(), []);
+  }
 });
 
 test('a 9,248th eligible family stops the entire pass before any package or write', async () => {

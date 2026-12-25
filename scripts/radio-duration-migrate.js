@@ -4,6 +4,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { normalizeRecipe } from '../../aerobeat-bsgen-service/src/domain/identity.js';
+import { selectedMusicalProfilePresetVersion } from '../../aerobeat-bsgen-service/src/domain/selected-musical-profile.js';
 import { radioFamilies } from '../../aerobeat-bsgen-service/src/domain/radio-ready.js';
 import { buildSnapshot, scanSongInfo } from '../src/recs-job.js';
 import { readRemoved, excludeBroken } from '../src/radio-job.js';
@@ -11,7 +12,10 @@ import { backfillRadioDurations } from '../src/radio-duration-backfill.js';
 
 const hour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit' });
 const HOUR = 3600000;
-const MAX_BYTES = 12_000_000_000;
+// Deduct the Dec 25 inventory-only pass, rounding elapsed time up to a minute.
+const MAX_BYTES = 12_000_000_000 - 202_289_996;
+const MAX_READS = 200_000 - 56_549;
+const MAX_TIME = 5 * HOUR - 60_000;
 // Allow for DynamoDB JSON expansion of a 1 MiB scan, plus response headers.
 const BODY = 32 * 1024 * 1024, HEADERS = 16 * 1024;
 const converted = /^converted\/[a-f0-9]{64}(?:[./][a-f0-9]{64})?\.json\.gz$/;
@@ -26,7 +30,8 @@ export async function migrate({ apply, env, doc, s3, now = Date.now, report = ()
   const table = `${prefix}catalog`, started = now(), localHour = Number(hour.format(started));
   if (localHour < 6) throw new Error('Nightly window');
   const midnight = Math.floor(started / HOUR) * HOUR + (24 - localHour) * HOUR;
-  const deadline = Math.min(started + 5 * HOUR, midnight);
+  if (selectedMusicalProfilePresetVersion !== '1.2.3') throw new Error('Radio requires selection preset 1.2.3');
+  const deadline = Math.min(started + MAX_TIME, midnight);
   const totals = { reads: 0, writes: 0, bytes: 0, packages: 0, updated: 0, verified: 0, measured: 0, unusable: 0 };
   function check() {
     const time = now();
@@ -34,7 +39,7 @@ export async function migrate({ apply, env, doc, s3, now = Date.now, report = ()
     return deadline - time;
   }
   function reserve(reads, writes, responses) {
-    if (totals.reads + reads > 200000 || totals.writes + writes > 150000 ||
+    if (totals.reads + reads > MAX_READS || totals.writes + writes > 150000 ||
         totals.bytes + responses * (BODY + HEADERS) > MAX_BYTES) throw new Error('Migration budget exhausted');
     return { abortSignal: AbortSignal.timeout(check()) };
   }
@@ -105,6 +110,7 @@ export async function migrate({ apply, env, doc, s3, now = Date.now, report = ()
     const rows = [...families.values()].filter(row => row.radioDurationSeconds === undefined && row.packageSha256);
     totals.families = families.size;
     totals.eligible = rows.length;
+    if (!rows.length) throw new Error('Empty Radio inventory');
     if (rows.length > 9247) throw new Error('Row budget exceeded');
     const keys = new Set();
     for (const row of rows) {
