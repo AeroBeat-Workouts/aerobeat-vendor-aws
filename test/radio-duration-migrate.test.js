@@ -23,7 +23,7 @@ function fixture(count, { unusable, drift, mismatch, throttle, missingCapacity, 
       sourceVersionHash: 'a'.repeat(40), difficulties: ['Hard'] };
     meta.push({ pk: `songinfo#beatsaver:${mapId}`, info: { ...row, available: true, explicit: 'unknown',
       artist: 'Artist', title: `Song ${i}`, tags: ['rock'], seconds: 190, nps: 2, npsDifficulty: 'Hard' } });
-    const bytes = gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: 170 } } }],
+    const bytes = gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: 170 }, charts: [{ beats: [{ start: 340 }] }] } }],
       audioManifest: i === unusable ? undefined : { sourceDurationSeconds: 178.75, edits: { leadSeconds: 1.25 } } }));
     const packageSha256 = createHash('sha256').update(bytes).digest('hex');
     const intermediate = bsIntermediateKey(recipe, row, row.inputDigest);

@@ -7,7 +7,7 @@ import { backfillRadioDurations } from '../src/radio-duration-backfill.js';
 test('legacy migration checks package identity, never overwrites and can resume', async () => {
   const data = new Map(), families = new Map();
   for (const id of ['base', 'invalid', 'changed', 'indexed', 'missing']) {
-    const bytes = gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: 170 } } }],
+    const bytes = gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: 170 }, charts: [{ beats: [{ start: 340 }] }] } }],
       audioManifest: { sourceDurationSeconds: id === 'invalid' ? null : 180, edits: { leadSeconds: 1.25 } } }));
     data.set(id, bytes);
     families.set(id, { provider: 'beatsaver', sourceVersionHash: 'current', chartKey: id, packageBlobKey: id,

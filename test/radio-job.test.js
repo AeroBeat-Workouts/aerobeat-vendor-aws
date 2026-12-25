@@ -41,7 +41,9 @@ function fixture() {
     return input.ExclusiveStartKey ? { Items: [{ mapRef: 'beatsaver#0' }] } : { Items: [], LastEvaluatedKey: { mapRef: 'audit' } };
   } };
   const bundle = gzipSync(JSON.stringify({
-    packages: [{ package: { song: { durationSec: 173 } } }],
+    packages: [118, 119].map(durationSec => ({ package: {
+      song: { durationSec }, charts: [{ beats: [{ start: durationSec * 2 }] }],
+    } })),
     audioManifest: { sourceDurationSeconds: 178.75, edits: { leadSeconds: 1.25 } },
   }));
   const days = new Map();
@@ -177,7 +179,7 @@ test('Radio schedules the five Dec 23 media tails and skips missing or invalid t
   f.blobs.get = async k => {
     if (k.startsWith('stations/')) return get(k);
     const sample = expected.get(k);
-    return gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: sample?.chart ?? 180 } } }],
+    return gzipSync(JSON.stringify({ packages: [{ package: { song: { durationSec: sample?.chart ?? 180 }, charts: [{ beats: [{ start: 4 }] }] } }],
       audioManifest: sample ? { sourceDurationSeconds: sample.source, edits: { leadSeconds: sample.lead } }
         : k === '8' ? { sourceDurationSeconds: 180, edits: { leadSeconds: -1 } } : undefined }));
   };
