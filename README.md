@@ -6,6 +6,10 @@ The Dec 25 and 26 schedules were recovered. The temporary `radio-only` Lambda jo
 
 The API’s normal nightly invocation runs Radio after the existing jobs. Dry runs skip it. Package the approved CC0 year table as `radio-years.json` beside the Lambda entry. The producer uses the installed recipe and converter, scans song details, and builds the snapshot in memory only. It creates missing private schedules for tomorrow and the following day with conditional writes. It does not publish recommendations or replace an existing broadcast. Check `nightly.radio` in the nightly result for coverage or failure. The producer reads packages in batches of 16, preserves catalog order and stops starting storage requests when less than 15 seconds remain. `radioTiming` logs the last stage reached, elapsed milliseconds and completed read counts, even on failure.
 
+### Radio exclusion diagnostic (pug5d)
+
+`scripts/radio-exclusions.js --diagnose-radio-nulls` is a **live read**, not a dry run. It uses the same isolated preset and environment as the migration below. It requires separate authorization. Do not repeat the Dec 25 run. It checks one inventory of 9,247 families and reads only the 6,834 indexed null packages. Limits: 65,000 read units, no writes, 5 decimal GB and two hours. `reasons` can overlap; `combinations` counts each package once. `disagreementOnlySanity` checks for missing charts or notes and notes running past the audio in the base package. It is not a playback test. Offline: `node --test test/radio-exclusions.test.js`.
+
 ### Radio duration index (offline candidate)
 
 New BeatSaver base chart rows store `radioDurationSeconds`, the measured source duration plus lead once. Radio reads it only after selecting the matching base and all 18 variants. A null value excludes an unusable timeline. Missing or malformed values fall back to the package. `radioTiming.reads` counts completed package reads, not families.
