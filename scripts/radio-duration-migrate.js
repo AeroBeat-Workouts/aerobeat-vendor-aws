@@ -13,10 +13,10 @@ import { backfillRadioDurations } from '../src/radio-duration-backfill.js';
 
 const hour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit' });
 const HOUR = 3600000;
-// Deduct the Dec 25 inventory-only pass, rounding elapsed time up to a minute.
-const MAX_BYTES = 12_000_000_000 - 202_289_996;
-const MAX_READS = 200_000 - 56_549;
-const MAX_TIME = 5 * HOUR - 60_000;
+// Deduct both Dec 25 inventories, rounding each runtime up to whole minutes.
+const MAX_BYTES = 12_000_000_000 - 202_289_996 - 202_882_057;
+const MAX_READS = 200_000 - 56_549 - 56_716.5;
+const MAX_TIME = 5 * HOUR - 3 * 60_000;
 // Allow for DynamoDB JSON expansion of a 1 MiB scan, plus response headers.
 const BODY = 32 * 1024 * 1024, HEADERS = 16 * 1024;
 const converted = /^converted\/[a-f0-9]{64}(?:[./][a-f0-9]{64})?\.json\.gz$/;

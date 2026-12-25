@@ -16,7 +16,7 @@ For offline review, run `node --test test/radio-duration-*.test.js`. The standal
 
 Only after separate approval, use one process outside nightly with the installed API's `TABLE_PREFIX` (`aerobeat-`), `BUCKET`, `STABLE_VERSION`, `STABLE_WEIGHTS`, `CONVERTER_VERSION` and `CONVERTER_PROFILE` in us-east-1. The runner blocks midnight to 6 AM ET and stops at midnight or the remaining time limit, whichever comes first. It selects at most 9,247 unindexed bases with package digests and uses `src/radio-duration-backfill.js` to set only missing values. It verifies every write immediately with a strong read and reports after ten. It stops on drift, failed requests or missing telemetry. A stopped write may have succeeded; investigate before any separately approved restart.
 
-After deducting the first pass, the runner allows at most 4 hours 59 minutes, 143,451 read units, 150,000 write units including both indexes and 11,797,710,004 response bytes. The runner reserves capacity before each request, counts HTTP body lengths plus a 16 KiB header allowance and requests at most 32 MiB per package. It stops rather than using a partial package. Totals are for this pass only and exclude unknown costs of failed calls.
+After deducting both Dec 25 inventories, the runner allows at most 4 hours 57 minutes, 86,734.5 read units, 150,000 write units including both indexes and 11,594,827,947 response bytes. The runner reserves capacity before each request, counts HTTP body lengths plus a 16 KiB header allowance and requests at most 32 MiB per package. It stops rather than using a partial package. Totals are for this pass only and exclude unknown costs of failed calls.
 
 ## Recommendation snapshot (Phase 1, offline candidate)
 

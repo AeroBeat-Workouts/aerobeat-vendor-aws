@@ -21,10 +21,10 @@ test('no default execution, no extra CLI options, no nightly overlap', async () 
 
 test('time and scan budgets stop before another page, even for empty results', async () => {
   for (const [start, elapsed, units, bytes, expected, reason] of [
-    [noon, 5 * 3600000 - 60000, 1, 500, 1, /Time budget/],
+    [noon, 5 * 3600000 - 180000, 1, 500, 1, /Time budget/],
     [noon + 11 * 3600000, 3600000, 1, 500, 1, /Time budget/],
-    [noon, 0, 512, 500, Math.floor(143451 / 512), /budget exhausted/],
-    [noon, 0, 1, 32 * 1024 ** 2, Math.floor(11797710004 / (32 * 1024 ** 2 + 16384)), /budget exhausted/],
+    [noon, 0, 512, 500, Math.floor(86734.5 / 512), /budget exhausted/],
+    [noon, 0, 1, 32 * 1024 ** 2, Math.floor(11594827947 / (32 * 1024 ** 2 + 16384)), /budget exhausted/],
     [noon, 0, 1, undefined, 1, /response size/],
   ]) {
     let calls = 0, stopped;
