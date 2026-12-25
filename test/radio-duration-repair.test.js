@@ -37,6 +37,7 @@ function inventory() {
       const entry = { ...row, recipe: recipes[j], chartKey: key, packageBlobKey: `converted/${key}.json.gz`, packageSha256 };
       if (!j) {
         entry.radioDurationSeconds = i < 6834 ? null : 180;
+        if (i === 1) entry.packageBlobKey = `converted/${key}.${packageSha256}.json.gz`;
         bases.push(entry);
       }
       catalog.push(entry);
@@ -124,8 +125,11 @@ test('missing, malformed, shifted inventory or mismatched blob fails preflight',
     rows.set(0, { ...first, radioDurationSeconds });
     assert.throws(() => repairRows(rows), /Inventory/);
   }
-  rows.set(0, { ...first, packageBlobKey: rows.get(1).packageBlobKey });
-  assert.throws(() => repairRows(rows), /identity/);
+  for (const packageBlobKey of [rows.get(1).packageBlobKey, `converted/${first.chartKey}.${'0'.repeat(64)}.json.gz`,
+    `converted/${first.chartKey}/${first.packageSha256}.json.gz`]) {
+    rows.set(0, { ...first, packageBlobKey });
+    assert.throws(() => repairRows(rows), /Blob identity drift/);
+  }
 });
 
 test('repair rejects equal-count swaps before fetching packages', async () => {
@@ -154,6 +158,7 @@ test('digest drift, late notes, throttle and write reservation stop without retr
     const f = fixture(setup);
     await assert.rejects(f.run(true), error);
     assert.deepEqual(f.counts(), counts);
+    assert.equal(f.reports.at(-1).reason, setup.throttle ? 'Other failure' : error.source);
   }
 });
 

@@ -32,9 +32,14 @@ export function repairRows(families) {
     if (positive(row.radioDurationSeconds)) continue;
     if (row.radioDurationSeconds !== null) throw new Error('Inventory drift');
     const { chartKey, packageBlobKey, packageSha256, sourceVersionHash } = row;
-    if (!/^[a-f0-9]{64}$/.test(chartKey) || packageBlobKey !== `converted/${chartKey}.json.gz` ||
-        keys.has(chartKey) || !/^[a-f0-9]{64}$/.test(packageSha256) || !/^[a-f0-9]{40}$/i.test(sourceVersionHash)) {
+    if (!/^[a-f0-9]{64}$/.test(chartKey) || keys.has(chartKey) ||
+        !/^[a-f0-9]{64}$/.test(packageSha256) || !/^[a-f0-9]{40}$/i.test(sourceVersionHash)) {
       throw new Error('Package identity drift');
+    }
+    // Source association rewrites the manifest and includes the new byte digest in the key.
+    if (packageBlobKey !== `converted/${chartKey}.json.gz` &&
+        packageBlobKey !== `converted/${chartKey}.${packageSha256}.json.gz`) {
+      throw new Error('Blob identity drift');
     }
     keys.add(chartKey);
     rows.push(row);
@@ -153,7 +158,12 @@ export async function repair({ apply = false, env, doc, s3, now = Date.now, load
     report({ ...totals });
     return totals;
   } catch (error) {
-    report({ ...totals, stopped: true });
+    // Never print SDK messages, identifiers or package contents.
+    const reason = ['Inventory drift', 'Package identity drift', 'Blob identity drift',
+      'Duration rejected', 'Digest drift', 'Verification drift', 'Budget exhausted',
+      'Invalid capacity', 'Invalid response size', 'Time limit', 'Host limit'].includes(error?.message)
+      ? error.message : 'Other failure';
+    report({ ...totals, stopped: true, reason });
     throw error;
   }
 }
