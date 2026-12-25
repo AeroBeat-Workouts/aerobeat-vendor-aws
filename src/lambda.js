@@ -185,6 +185,7 @@ async function init() {
   const alert = createNightlyAlert({ notify });
   let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,
+    analyzedFingerprint: generatorFingerprint({ ...defaultRecipe, musicalAnalysisVersion: "1.0.0" }),
     reserveAdmission: async (day, cap) => {
       if (!admissionDoc) {
         const { DynamoDBClient } = await import("@aws-sdk/client-dynamodb");

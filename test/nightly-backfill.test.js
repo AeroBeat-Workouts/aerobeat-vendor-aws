@@ -123,6 +123,20 @@ test('terminal preservation applies even if a terminal row appears during submit
   }
 });
 
+test('Daily checks both public BeatSaver defaults but rejects other generators and converters', async () => {
+  const analyzed = '1'.repeat(64);
+  for (const [generator, converter, valid] of [[g, c, true], [analyzed, c, true], ['2'.repeat(64), c, false], [analyzed, g, false]]) {
+    const f = fixture({ ready: true });
+    const record = f.records.values().next().value;
+    Object.assign(record, { generatorFingerprint: generator, converterFingerprint: converter });
+    const run = createNightlyBackfill({ ...f.deps, analyzedFingerprint: analyzed });
+    const result = await run({ dryRun: true });
+    assert.equal(result.failures.some(s => s.includes('metadata default identity mismatch')), !valid);
+    assert.equal(f.gets.some(path => path.endsWith('/package')), valid);
+    assert.deepEqual(result.identity, identity);
+  }
+});
+
 test('tomorrow package 404 is an operational alert, not ready', async () => {
   const f = fixture({ ready: true, badPackage: true }); const r = await f.run();
   assert.equal(r.reconciled, false); assert(r.failures.some(s => s.includes('/package: HTTP 404')));

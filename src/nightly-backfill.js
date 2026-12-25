@@ -54,7 +54,7 @@ export function preserveTerminalJobs(queue) {
   } };
 }
 
-export function createNightlyBackfill({ identity, workerIdentity, keysFor, catalogRows,
+export function createNightlyBackfill({ identity, analyzedFingerprint, workerIdentity, keysFor, catalogRows,
   catalog, blobs, queue, pipeline, playlists, settings, kv, eligible, takenDown,
   getJson, launch, alert, reserveAdmission, now = Date.now, timeBudgetMs = 180000, inspectCap = 128 }) {
   const target = JSON.stringify(identity);
@@ -108,7 +108,9 @@ export function createNightlyBackfill({ identity, workerIdentity, keysFor, catal
         if (metadata.cache !== "hit" || metadata.provider !== ref.provider || metadata.mapId !== ref.mapId || !hex(metadata.chartKey) || !hex(metadata.packageSha256)) throw new Error("invalid metadata/cache miss");
         // The stored record binds the GET to this runtime's default, not merely any cached chart.
         const record = await catalog.getChart(metadata.chartKey);
-        if (!record || record.generatorFingerprint !== identity.generatorFingerprint || record.converterFingerprint !== identity.converterFingerprint) throw new Error("metadata default identity mismatch");
+        // Public BeatSaver lookup prefers an analyzed base, then falls back to legacy.
+        const analyzed = analyzedFingerprint && record?.generatorFingerprint === analyzedFingerprint;
+        if (!record || (!analyzed && record.generatorFingerprint !== identity.generatorFingerprint) || record.converterFingerprint !== identity.converterFingerprint) throw new Error("metadata default identity mismatch");
         const pkg = await getJson(`${path}/package`, readinessDeadline);
         if (pkg.schema !== "aerobeat/generated-converted-charts" || pkg.version !== 1 || !pkg.packages?.length || pkg.packages.some(p => !p?.package || typeof p.package !== "object")) throw new Error("invalid converted package");
       } catch (e) { fail(`${dailyDates.get(key(ref))?.includes(day) ? "current release missed; " : ""}readiness ${key(ref)} [${dailyDates.get(key(ref))?.join(",")}]: ${e.message}`); }
