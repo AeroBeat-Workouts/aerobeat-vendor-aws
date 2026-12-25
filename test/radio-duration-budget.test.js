@@ -9,7 +9,7 @@ const noon = Date.parse('2026-12-25T12:00:00-05:00');
 
 test('no default execution, no extra CLI options, no nightly overlap', async () => {
   const script = fileURLToPath(new URL('../scripts/radio-duration-migrate.js', import.meta.url));
-  for (const args of [[], ['--apply-radio-duration', 'extra']]) {
+  for (const args of [[], ['--apply-radio-duration', 'extra'], ['--scan-radio-duration', '--apply-radio-duration']]) {
     const result = spawnSync(process.execPath, [script, ...args], { env: {}, encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /approval required/);

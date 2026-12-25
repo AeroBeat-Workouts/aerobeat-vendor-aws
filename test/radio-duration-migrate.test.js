@@ -92,7 +92,7 @@ function fixture(count, { unusable, drift, mismatch, throttle, missingCapacity, 
       Body: { transformToByteArray: async () => bytes } };
   } };
   const reports = [];
-  const run = () => migrate({ apply: true, env, doc, s3, now: () => Date.parse('2026-12-25T17:00:00Z'),
+  const run = (scanOnly = false, load = () => [1]) => migrate({ apply: !scanOnly, scanOnly, load, env, doc, s3, now: () => Date.parse('2026-12-25T17:00:00Z'),
     report(totals) {
       reports.push(totals);
       if (!totals.stopped) calls.push(['report', totals.verified]);
@@ -131,6 +131,22 @@ test('empty selections stop before any package or write, including a complete bu
     assert.equal(f.reports[0].stopped, true);
     assert.deepEqual(f.operations(), []);
   }
+});
+
+test('scan returns only the first ten eligible IDs without any package or write', async () => {
+  const f = fixture(12);
+  f.bases[0].radioDurationSeconds = 180;
+  const result = await f.run(true);
+  assert.equal(result.eligible, 11);
+  assert.deepEqual(result.sampleIds, f.bases.slice(1, 11).map(row => row.mapId));
+  assert.deepEqual(f.operations(), []);
+  const empty = fixture(1);
+  empty.catalog.pop();
+  await assert.rejects(empty.run(true), /Empty Radio inventory/);
+  assert.deepEqual(empty.operations(), []);
+  const busy = fixture(1);
+  await assert.rejects(busy.run(true, () => [20]), /Scan load limit/);
+  assert.deepEqual(busy.calls, []);
 });
 
 test('a 9,248th eligible family stops the entire pass before any package or write', async () => {

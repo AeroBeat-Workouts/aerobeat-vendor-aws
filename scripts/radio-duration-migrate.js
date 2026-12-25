@@ -1,5 +1,6 @@
 // Standalone operator command. Never imported by the Lambda or nightly jobs.
 import { pathToFileURL } from 'node:url';
+import { loadavg } from 'node:os';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -20,8 +21,10 @@ const MAX_TIME = 5 * HOUR - 60_000;
 const BODY = 32 * 1024 * 1024, HEADERS = 16 * 1024;
 const converted = /^converted\/[a-f0-9]{64}(?:[./][a-f0-9]{64})?\.json\.gz$/;
 
-export async function migrate({ apply, env, doc, s3, now = Date.now, report = () => {} }) {
-  if (apply !== true) throw new Error('Explicit migration approval required');
+export async function migrate({ apply, scanOnly = false, env, doc, s3, now = Date.now, load = loadavg, report = () => {} }) {
+  if (!(scanOnly === true && apply === false) && !(scanOnly === false && apply === true)) {
+    throw new Error('Explicit migration approval required');
+  }
   const { TABLE_PREFIX: prefix, BUCKET: Bucket, STABLE_VERSION: bsgenVersion, STABLE_WEIGHTS: weightsHash,
     CONVERTER_VERSION: converterVersion, CONVERTER_PROFILE: profileHash = 'default' } = env;
   if (prefix !== 'aerobeat-' || !Bucket || !bsgenVersion || !weightsHash || !converterVersion || !profileHash) {
@@ -34,6 +37,7 @@ export async function migrate({ apply, env, doc, s3, now = Date.now, report = ()
   const deadline = Math.min(started + MAX_TIME, midnight);
   const totals = { reads: 0, writes: 0, bytes: 0, packages: 0, updated: 0, verified: 0, measured: 0, unusable: 0 };
   function check() {
+    if (scanOnly && !(load()[0] < 20)) throw new Error('Scan load limit');
     const time = now();
     if (!(time >= started && time < deadline)) throw new Error('Time budget exhausted');
     return deadline - time;
@@ -48,6 +52,7 @@ export async function migrate({ apply, env, doc, s3, now = Date.now, report = ()
     totals.bytes += bytes + HEADERS;
   }
   async function send(command) {
+    if (scanOnly && !(command instanceof ScanCommand)) throw new Error('Scan only');
     const update = command instanceof UpdateCommand;
     const input = command.input;
     if (command instanceof ScanCommand) {
@@ -119,6 +124,10 @@ export async function migrate({ apply, env, doc, s3, now = Date.now, report = ()
       }
       keys.add(row.packageBlobKey);
     }
+    if (scanOnly) {
+      check();
+      return { ...totals, sampleIds: rows.slice(0, 10).map(row => row.mapId) };
+    }
     // The reusable helper normally skips digest drift. Stop this pass instead.
     for (const row of rows) {
       const result = await backfillRadioDurations({ families: [row], blobs, table, writer });
@@ -133,9 +142,11 @@ export async function migrate({ apply, env, doc, s3, now = Date.now, report = ()
 }
 
 async function main(args) {
-  if (args.length !== 1 || args[0] !== '--apply-radio-duration') throw new Error('Explicit migration approval required');
+  const scanOnly = args[0] === '--scan-radio-duration';
+  const apply = args[0] === '--apply-radio-duration';
+  if (args.length !== 1 || (!apply && !scanOnly)) throw new Error('Explicit migration approval required');
   const config = { region: 'us-east-1', maxAttempts: 1 };
-  const ddb = new DynamoDBClient(config), s3 = new S3Client(config);
+  const ddb = new DynamoDBClient(config), s3 = apply ? new S3Client(config) : undefined;
   const doc = DynamoDBDocumentClient.from(ddb);
   // Use HTTP body length, not re-serialized DocumentClient objects (which
   // omit DynamoDB's attribute types). Fail closed if telemetry is absent.
@@ -145,8 +156,8 @@ async function main(args) {
     return result;
   }, { step: 'initialize', name: 'migrationResponseSize' });
   const report = totals => console.log(JSON.stringify(totals));
-  try { report(await migrate({ apply: true, env: process.env, doc, s3, report })); }
-  finally { ddb.destroy(); s3.destroy(); }
+  try { report(await migrate({ apply, scanOnly, env: process.env, doc, s3, report })); }
+  finally { ddb.destroy(); s3?.destroy(); }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
