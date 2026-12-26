@@ -36,6 +36,8 @@ import { createReferrals } from "../../aerobeat-bsgen-service/src/domain/referra
 import { createFriendActivity } from "../../aerobeat-bsgen-service/src/domain/friend-activity.js";
 import { ratingView } from "../../aerobeat-bsgen-service/src/domain/rating.js";
 import { createAccounts } from "../../aerobeat-bsgen-service/src/domain/accounts.js";
+import { createAccountData } from "../../aerobeat-bsgen-service/src/domain/account-data.js";
+import { createAwsAccountRemoval } from "./account-removal.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
 import { createAwsStores } from "./index.js";
@@ -89,10 +91,15 @@ async function init() {
   const sessionKey = env.SESSION_SECRET_ARN ? String((await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: env.SESSION_SECRET_ARN }))).SecretString) : null;
   const sessionTokens = sessionKey ? createSessionTokens(sessionKey) : undefined;
   const billingProvider = stripe ? createStripeBillingProvider({ secretKey: stripe.secretKey, webhookSecret: stripe.webhookSecret, priceId: stripe.priceId }) : undefined;
+  // A signed ID token can outlive deletion of its Cognito user. Recheck current
+  // user standing before account resolution can bootstrap an athlete.
+  const { CognitoIdentityProviderClient, AdminGetUserCommand, AdminDeleteUserCommand } = await import("@aws-sdk/client-cognito-identity-provider");
+  const cognito = new CognitoIdentityProviderClient({});
   const accounts = createAccounts({
     sessionTokens,
     identity: env.USER_POOL_ID
-      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";") })
+      ? createCognitoIdentityProvider({ region: env.AWS_REGION ?? "us-east-1", userPoolId: env.USER_POOL_ID, clientId: String(env.USER_POOL_CLIENT_ID).split(";"),
+          getUser: username => cognito.send(new AdminGetUserCommand({ UserPoolId: env.USER_POOL_ID, Username: username })) })
       : async () => null,
     athletes: /** @type {any} */ (stores).athletes,
     billing: billingProvider,
@@ -120,8 +127,6 @@ async function init() {
     presignGet: (key) => getSignedUrl(s3c, new GetObjectCommand({ Bucket: String(env.BUCKET), Key: key }), { expiresIn: 3600 }),
   };
   // Under-13 at the age step: delete the Cognito user(s) and the athlete record; keep nothing.
-  const { CognitoIdentityProviderClient, AdminDeleteUserCommand } = await import("@aws-sdk/client-cognito-identity-provider");
-  const cognito = new CognitoIdentityProviderClient({});
   /** @param {string} athleteId */
   const removeAccount = async (athleteId) => {
     const a = await meta.athletes.get(athleteId);
@@ -171,7 +176,14 @@ async function init() {
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
   const leaderboard = meta.social ? createLeaderboard({ social: meta.social, athletes: meta.athletes, playlists }) : undefined;
-  const api = createApi({ leaderboard, ghosts, achievements: meta.social ? createAchievements({ social: meta.social }) : undefined, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const achievements = meta.social ? createAchievements({ social: meta.social }) : undefined;
+  const accountRemoval = meta.social ? createAwsAccountRemoval({ athletes: meta.athletes, billingProvider, cognito, userPoolId: env.USER_POOL_ID }) : undefined;
+  const accountData = accountRemoval ? createAccountData({ athletes: meta.athletes, social: meta.social,
+    activity: meta.activity, ratings: meta.ratings, picks: meta.picks, usage: stores.usage, kv: meta.kv,
+    blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts,
+    removeAccount: accountRemoval.finish,
+  }) : undefined;
+  const api = createApi({ accountData, leaderboard, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
@@ -206,7 +218,7 @@ async function init() {
     alert,
   });
   // Same existing nightly controller; no additional timer or service.
-  const nightly = options => runNightly({ reconcile, alert, referrals, dmca, notify }, options);
+  const nightly = options => runNightly({ reconcile, alert, referrals, dmca, notify, accountRemoval }, options);
   return { api, nightly };
 }
 
