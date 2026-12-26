@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 is resolved.
-# Main lacks the live API's recording export and erasure.
+# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 and aerobeat-web-ui-bfbg.25 are both resolved.
+# Recording rights alone do not cover the other live API differences.
 # Deploy the AeroBeat chart service API to AWS.
 #
 #   AWS_PROFILE=aerobeat ops/deploy.sh

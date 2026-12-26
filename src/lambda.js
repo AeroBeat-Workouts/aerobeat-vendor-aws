@@ -45,10 +45,12 @@ import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/genera
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
 import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
 
+import { createRecordingCloudRuntime } from "./recording-cloud-runtime.js";
+
 const env = process.env;
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 
-/** @type {Promise<{api: ReturnType<typeof createApi>, nightly: () => Promise<unknown>}> | null} */
+/** @type {Promise<{api: ReturnType<typeof createApi>, nightly: (options: any) => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
 let ready = null;
 
 async function init() {
@@ -178,12 +180,21 @@ async function init() {
   const leaderboard = meta.social ? createLeaderboard({ social: meta.social, athletes: meta.athletes, playlists }) : undefined;
   const achievements = meta.social ? createAchievements({ social: meta.social }) : undefined;
   const accountRemoval = meta.social ? createAwsAccountRemoval({ athletes: meta.athletes, billingProvider, cognito, userPoolId: env.USER_POOL_ID }) : undefined;
+  // Never fall back to the chart bucket for private recording media.
+  const recordingRuntime = env.RECORDINGS_BUCKET
+    ? await createRecordingCloudRuntime({ settings: meta.settings, env })
+    : undefined;
+  const recordings = recordingRuntime?.recordings;
   const accountData = accountRemoval ? createAccountData({ athletes: meta.athletes, social: meta.social,
     activity: meta.activity, ratings: meta.ratings, picks: meta.picks, usage: stores.usage, kv: meta.kv,
-    blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts,
-    removeAccount: accountRemoval.finish,
+    blobs: stores.blobs, files: captures, friends, graph, friendActivity, achievements, ghosts, recordings,
+    removeAccount: async athleteId => {
+      // Secure late-upload cleanup before billing and identity removal.
+      if (recordings) await recordings.forget(athleteId);
+      return accountRemoval.finish(athleteId);
+    },
   }) : undefined;
-  const api = createApi({ accountData, leaderboard, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
@@ -219,15 +230,16 @@ async function init() {
   });
   // Same existing nightly controller; no additional timer or service.
   const nightly = options => runNightly({ reconcile, alert, referrals, dmca, notify, accountRemoval }, options);
-  return { api, nightly };
+  return { api, nightly, recordingRuntime };
 }
 
 /** @param {any} event */
 export async function handler(event, context) {
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
-  if (event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
+  if (event.source !== "aws.batch" && event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
-  const { api, nightly } = await ready;
+  const { api, nightly, recordingRuntime } = await ready;
+  if (event.source === "aws.batch") return recordingRuntime ? recordingRuntime.handleEvent(event) : { handled: false };
   if (event.job === "nightly") {
     const r = await nightly({ dryRun: event.backfillDryRun === true,
       budgetMs: context?.getRemainingTimeInMillis ? Math.max(0, context.getRemainingTimeInMillis() - 25000) : 180000 });
