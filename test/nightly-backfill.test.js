@@ -123,6 +123,20 @@ test('terminal preservation applies even if a terminal row appears during submit
   }
 });
 
+test('Daily checks both public BeatSaver defaults but rejects other generators and converters', async () => {
+  const analyzed = '1'.repeat(64);
+  for (const [generator, converter, valid] of [[g, c, true], [analyzed, c, true], ['2'.repeat(64), c, false], [analyzed, g, false]]) {
+    const f = fixture({ ready: true });
+    const record = f.records.values().next().value;
+    Object.assign(record, { generatorFingerprint: generator, converterFingerprint: converter });
+    const run = createNightlyBackfill({ ...f.deps, analyzedFingerprint: analyzed });
+    const result = await run({ dryRun: true });
+    assert.equal(result.failures.some(s => s.includes('metadata default identity mismatch')), !valid);
+    assert.equal(f.gets.some(path => path.endsWith('/package')), valid);
+    assert.deepEqual(result.identity, identity);
+  }
+});
+
 test('tomorrow package 404 is an operational alert, not ready', async () => {
   const f = fixture({ ready: true, badPackage: true }); const r = await f.run();
   assert.equal(r.reconciled, false); assert(r.failures.some(s => s.includes('/package: HTTP 404')));
@@ -197,6 +211,40 @@ for (const failureAt of ['store', 'fetch setup', 'fetch']) {
   });
 }
 
+async function alertText(f, options) {
+  let text;
+  const alert = createNightlyAlert({ notify: { opsNightly: async m => { text = m.text; } }, log: () => {} });
+  await createNightlyBackfill({ ...f.deps, alert })(options);
+  return text;
+}
+
+test('queue findings are counted beyond the diagnostic sample, not reported as daily failures', async () => {
+  const jobs = Array.from({ length: 15125 }, (_, i) => ({ id: `raw-${i}`, state: 'queued', enqueuedAt: 'invalid' }));
+  jobs.push({ id: 'expired', state: 'leased', leaseExpiresAt: 0 });
+  const text = await alertText(fixture({ ready: true, jobs }));
+  const [summary, details] = text.split('\n\nTechnical details:\n');
+  assert.match(summary, /^AT RISK/);
+  assert.match(summary, /Affected dates: none identified \(checked: 2026-12-08, 2026-12-09\)/);
+  assert.match(summary, /Default daily song checks passed/);
+  assert.match(summary, /backend team: Check queue/);
+  assert.match(summary, /15,126.*\n.*15,125.*\nExpired worker leases: 1/);
+  assert.doesNotMatch(summary, /raw-/);
+  assert.match(details, /^First 16 findings:/);
+  assert.equal(details.match(/raw-/g).length, 16);
+  assert.match(details, /raw-15$/);
+});
+
+test('distinguish missing schedule, unverified songs, and a silent clean run', async () => {
+  const f = fixture({ ready: true });
+  f.deps.playlists.store.getDay = async date => date.endsWith('09') ? null : `custom-${date}`;
+  assert.match(await alertText(f), /^BROKEN.*\nAffected dates: 2026-12-09 \(checked:/);
+  for (const text of [await alertText(fixture({ ready: true, badPackage: true })), await alertText(fixture({ ready: true }), { budgetMs: 0 })]) {
+    assert.match(text, /^AT RISK.*\nAffected dates: 2026-12-08, 2026-12-09/);
+    assert.match(text, /Some daily songs may not load/);
+  }
+  assert.equal(await alertText(fixture({ ready: true })), undefined);
+});
+
 test('shared alert handles an exception without calendar fields', async () => {
   const messages = [];
   const alert = createNightlyAlert({ notify: { opsNightly: async m => messages.push(m) }, log: () => {} });
@@ -228,7 +276,7 @@ async function withProvider(options, check) {
     if (options.timeout) throw Object.assign(new Error('provider timeout'), { name: 'TimeoutError' });
     if (String(url).startsWith('https://api.beatsaver.com/')) {
       if (options.metadata404) return new Response('', { status: 404 });
-      return new Response(JSON.stringify({ metadata: { bpm: 120, songName: 'public fixture' }, nsfw: options.nsfw ?? false,
+      return new Response(JSON.stringify({ metadata: { bpm: 120, songName: 'public fixture' }, nsfw: options.nsfw,
         versions: options.noVersion ? [] : [{ downloadURL: 'https://fixture.invalid/archive.zip', diffs: [] }] }));
     }
     assert.equal(init.headers.range, 'bytes=0-0');
@@ -238,6 +286,16 @@ async function withProvider(options, check) {
 }
 
 const legacyInfo = { title: 'legacy fixture', bpm: 120, tags: ['electronic'], nsfw: false };
+
+test('nightly allows unknown ratings cold and warm but rejects explicit cache flags', async () => {
+  await withProvider({}, async calls => {
+    for (const cached of [null, { available: true, explicit: 'unknown' }, { available: true, explicit: true, nsfw: false }]) {
+      const eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => cached }, now: () => 0 });
+      assert.equal(await eligible(ref('abc'), 9000), cached?.explicit !== true);
+    }
+    assert.equal(calls.length, 2);
+  });
+});
 
 test('nightly actual eligibility resolves missing legacy availability only through fresh verified metadata AND archive', async () => {
   await withProvider({}, async calls => {
@@ -320,6 +378,46 @@ test('eight ready cold-cache null current/NEXT songs pass actual-helper nightly 
     assert.equal(f.calls.length + f.writes.length + f.alerts.length + f.launched, 0);
     await createNightlyBackfill(f.deps)({ dryRun: true });
     assert.equal(calls.length, 32, 'no provider-result cache survives into next run');
+  });
+});
+
+test('slow ready tomorrow/current GET pairs preserve all eight uncached provider checks within the 60-second readiness budget', async () => {
+  await withProvider({}, async calls => {
+    const started = Date.parse('2026-12-08T07:30:00Z');
+    let clock = started, reads = 0, inFlight = 0, maxInFlight = 0;
+    const f = fixture({ count: 8, ready: true, clock: () => clock });
+    const activity = { getSongInfo: async () => { reads++; return null; }, putSongInfo: async () => assert.fail('cache write') };
+    f.deps.eligible = createNightlySongEligibility({ activity, now: f.deps.now });
+    f.deps.playlists.store.get = async id => ({ id, status: 'scheduled', date: id.slice(7),
+      songs: f.rows.slice(id === 'custom-2026-12-09' ? 0 : 4, id === 'custom-2026-12-09' ? 4 : 8).map(({ provider, mapId }) => ({ provider, mapId })) });
+    f.deps.getJson = async path => {
+      f.gets.push(path);
+      const requestStarted = clock, isPackage = path.endsWith('/package');
+      maxInFlight = Math.max(maxInFlight, ++inFlight);
+      try {
+        // Concurrent requests share wall time, not a sum of per-request durations.
+        await new Promise(resolve => setImmediate(resolve));
+        clock = Math.max(clock, requestStarted + (isPackage ? 500 : 17500));
+        if (isPackage) return { schema: 'aerobeat/generated-converted-charts', version: 1, packages: [{ package: {} }] };
+        const r = ref(path.split('/').at(-1));
+        return { cache: 'hit', ...r, chartKey: r.mapId.padEnd(64, 'c'), packageSha256: 'd'.repeat(64) };
+      } finally { inFlight--; }
+    };
+    f.deps.reserveAdmission = async () => assert.fail('reservation write');
+    const notify = { deliver: async () => assert.fail('delivery'), opsNightly: async () => assert.fail('notification') };
+    const result = await runNightly({ reconcile: createNightlyBackfill(f.deps), notify,
+      accountRemoval: { resume: async () => assert.fail('account removal write') },
+      referrals: { run: async () => assert.fail('referral write') }, dmca: { run: async () => assert.fail('DMCA write') } }, { dryRun: true, budgetMs: 60000 });
+    assert.equal(result.backfill.failureCount, 0, JSON.stringify(result.backfill.failures));
+    assert.equal(result.backfill.excluded, 0); assert.equal(result.backfill.ready, 8);
+    assert.equal(result.backfill.reconciled, true); assert.equal(result.backfill.bounded, false);
+    assert.equal(result.backfill.pending + result.backfill.submitted + result.backfill.queued + result.backfill.joined, 0);
+    assert.equal(reads, 8, 'all eight null activity entries receive the actual eligibility helper');
+    assert.equal(calls.length, 16, 'metadata and archive provider probes for every distinct song');
+    assert.equal(f.gets.length, 16, 'default metadata and package read for every calendar song');
+    assert.equal(maxInFlight, 4, 'readiness overlaps exactly four GETs, never an unbounded batch');
+    assert.equal(inFlight, 0); assert(clock - started <= 60000, 'all eight finish before the readiness deadline');
+    assert.equal(f.calls.length + f.writes.length + f.alerts.length + f.launched, 0);
   });
 });
 

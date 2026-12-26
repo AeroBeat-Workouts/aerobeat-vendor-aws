@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 and aerobeat-web-ui-bfbg.25 are both resolved.
-# Recording rights alone do not cover the other live API differences.
+# DO NOT DEPLOY main. Complete aerobeat-web-ui-bfbg.26 and obtain Derrick's explicit approval.
+# Check radio-years.json packaging, restart integration and parity with deployed ZIP 0c899c38.
 # Deploy the AeroBeat chart service API to AWS.
 #
 #   AWS_PROFILE=aerobeat ops/deploy.sh

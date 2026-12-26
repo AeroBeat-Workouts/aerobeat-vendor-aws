@@ -1,5 +1,11 @@
 # aerobeat-vendor-aws
 
+## Radio and nightly operations (source review only)
+
+**DO NOT DEPLOY.** Complete aerobeat-web-ui-bfbg.26 and obtain Derrick’s explicit approval. The nightly station scheduler reads `radio-years.json` beside the Lambda entry point when building missing days. The JavaScript bundle alone is not a release package. Verify the approved year data is present before any separately authorized release. Missing or invalid data prevents new schedules from being built.
+
+Nightly alerts distinguish stale queued jobs from expired leases. These counts are not an instruction to clear or replay jobs.
+
 ## BeatSaver chart revalidation (installed December 18)
 
 Responses over 4,000,000 bytes are always gzipped to fit the Lambda response limit. Clients must support gzip even if they do not request compression.
@@ -166,7 +172,7 @@ this change. The deployment hold below remains in force.
 
 ## Deployed (2026-11-29)
 
-> **DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 and aerobeat-web-ui-bfbg.25 are both resolved.** Recording rights alone do not cover the other live API differences.
+> **DO NOT DEPLOY main. Complete aerobeat-web-ui-bfbg.26 and obtain Derrick’s explicit approval.** Verify Radio year data packaging, queue restarts against DynamoDB Local or equivalent, and parity with deployed ZIP `0c899c38`.
 
 `ops/deploy.sh` deployed the API to **https://api.aerobeat-workouts.com**
 in us-east-1. Everything is named `aerobeat-*` and tagged `project=aerobeat`:
@@ -349,7 +355,7 @@ installed delivery evidence.
 ```sh
 # Existing configuration set and aerobeat-social table must already exist.
 AWS_PROFILE=aerobeat bash ops/deploy-ses-events.sh
-# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 and aerobeat-web-ui-bfbg.25 are both resolved.
+# DO NOT DEPLOY main. Complete aerobeat-web-ui-bfbg.26 and obtain Derrick’s explicit approval.
 # Full API deployment also calls the receiver deploy after provisioning SES/tables.
 AWS_PROFILE=aerobeat bash ops/deploy.sh
 ```
