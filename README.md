@@ -4,6 +4,8 @@
 
 **DO NOT DEPLOY.** Complete aerobeat-web-ui-bfbg.26 and obtain Derrick’s explicit approval. The nightly station scheduler reads `radio-years.json` beside the Lambda entry point when building missing days. The JavaScript bundle alone is not a release package. Verify the approved year data is present before any separately authorized release. Missing or invalid data prevents new schedules from being built.
 
+Offline packaging only: from this repository root with the paired service and dependencies installed, run `RADIO_YEARS_FILE=/absolute/path/to/approved/radio-years.json node ops/package-lambda.mjs`. This writes `dist/lambda.zip` using local esbuild and zip. Supply the approved metadata separately; do not commit it. Missing or malformed input stops packaging before the archive is replaced. A failed build leaves any previous ZIP unchanged.
+
 Nightly alerts distinguish stale queued jobs from expired leases. These counts are not an instruction to clear or replay jobs.
 
 ## BeatSaver chart revalidation (installed December 18)

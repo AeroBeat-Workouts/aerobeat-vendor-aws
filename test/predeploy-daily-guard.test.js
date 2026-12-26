@@ -111,11 +111,13 @@ test('guard precedes every cloud command, provisioning and deployment build in d
   const guard = source.indexOf('node ops/guard-predeploy-daily.mjs --service-source "$SERVICE_SOURCE"');
   assert.ok(guard > 0);
   assert.match(source.slice(0, guard), /realpathSync\("\.\.\/aerobeat-bsgen-service"\)/);
-  for (const marker of ['$($AWS ', '$AWS s3api ', 'await ensureTables(', 'bash ops/deploy-ses-events.sh', 'rm -rf dist/lambda', 'npx esbuild ', 'zip -qX', '$AWS lambda update-function-code']) {
+  for (const marker of ['$($AWS ', '$AWS s3api ', 'await ensureTables(', 'bash ops/deploy-ses-events.sh', 'node ops/package-lambda.mjs', '$AWS lambda update-function-code']) {
     assert.ok(source.indexOf(marker) > guard, `${marker} must follow the guard`);
   }
   const lambda = await readFile(new URL('../src/lambda.js', import.meta.url), 'utf8');
   assert.match(lambda, /from "\.\.\/\.\.\/aerobeat-bsgen-service\/src\/pipeline\/generate.js"/);
-  assert.match(source, /npx esbuild src\/lambda.js --bundle/);
+  assert.ok(source.indexOf('node ops/package-lambda.mjs') < source.indexOf('$($AWS '));
+  const packager = await readFile(new URL('../ops/package-lambda.mjs', import.meta.url), 'utf8');
+  assert.match(packager, /entryPoints: \['src\/lambda.js'\], bundle: true/);
   assert.match(source, /node ops\/guard-scheduled-packages.mjs/); // retain broader postdeploy check
 });

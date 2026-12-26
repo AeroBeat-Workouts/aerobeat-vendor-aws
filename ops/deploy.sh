@@ -30,6 +30,8 @@ SERVICE_SOURCE="$(node -e 'console.log(require("node:fs").realpathSync("../aerob
 API="${API:-https://$DOMAIN}" STABLE_VERSION="$STABLE_VERSION" STABLE_WEIGHTS="$STABLE_WEIGHTS" \
   node ops/guard-predeploy-daily.mjs --service-source "$SERVICE_SOURCE"
 # Nothing above this line mutates AWS or builds/writes a deployment archive.
+node ops/package-lambda.mjs
+ls -la dist/lambda.zip | awk '{print $5" bytes"}'
 # Converter identity is PINNED in ops/converter-version. It is the cache key for every stored
 # chart, so changing it hides the whole catalog until charts are reconverted. When the
 # converter source changes, deploy warns; bump the pin only together with a reconversion.
@@ -118,13 +120,6 @@ ROLE_ARN="arn:aws:iam::$ACCT:role/aerobeat-api"
 say "log group"
 $AWS logs create-log-group --log-group-name /aws/lambda/aerobeat-api --tags project=aerobeat 2>/dev/null || true
 $AWS logs put-retention-policy --log-group-name /aws/lambda/aerobeat-api --retention-in-days 14
-
-say "bundle"
-rm -rf dist/lambda && mkdir -p dist/lambda
-npx esbuild src/lambda.js --bundle --platform=node --target=node22 --format=esm --outfile=dist/lambda/index.mjs \
-  --banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" --log-level=warning
-(cd dist/lambda && rm -f ../lambda.zip && zip -qX ../lambda.zip index.mjs)
-ls -la dist/lambda.zip | awk '{print $5" bytes"}'
 
 say "function aerobeat-api"
 ENVV="Variables={BUCKET=$BUCKET,TABLE_PREFIX=aerobeat-,ADMIN_SECRET_ARN=$SECRET_ARN,STABLE_VERSION=$STABLE_VERSION,STABLE_WEIGHTS=$STABLE_WEIGHTS,CONVERTER_VERSION=$CONVERTER_VERSION,USER_POOL_ID=$USER_POOL_ID,USER_POOL_CLIENT_ID=$USER_POOL_CLIENT_ID,STRIPE_SECRET_ARN=${STRIPE_ARN:-},SESSION_SECRET_ARN=${SESSION_ARN:-},WORKER_LAUNCH_TEMPLATE=aerobeat-worker,WORKER_MIN_QUEUED=1,NODE_OPTIONS=--enable-source-maps}"
