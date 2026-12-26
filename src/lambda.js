@@ -16,7 +16,9 @@ import { createHash } from "node:crypto";
 import { fetchSongInfo } from "./song-info.js";
 import { createNightlySongEligibility } from "./nightly-song-eligibility.js";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
-import { createWorkerLauncher } from "./launcher.js";
+import { createWorkerLauncher, countEc2EligibleQueued } from "./launcher.js";
+import { sparkWaitMs } from "./worker-options.js";
+import { createDynamoLaunchLease } from "./launch-lease.js";
 import { createNightlyBackfill, preserveTerminalJobs, reserveNightlyAdmission, createNightlyAlert, runNightly } from "./nightly-backfill.js";
 import { normalizeRecipe, generatorFingerprint, converterFingerprint, bsIntermediateKey, chartKey } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import { createRelayYouTubeProvider } from "./youtube-relay.js";
@@ -50,7 +52,7 @@ import { createRecordingCloudRuntime } from "./recording-cloud-runtime.js";
 const env = process.env;
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 
-/** @type {Promise<{api: ReturnType<typeof createApi>, nightly: (options: any) => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
+/** @type {Promise<{launcher: ReturnType<typeof createWorkerLauncher> | null, api: ReturnType<typeof createApi>, nightly: (options: any) => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
 let ready = null;
 
 async function init() {
@@ -107,11 +109,14 @@ async function init() {
     billing: billingProvider,
     adminToken: secret || undefined,
   });
+  // Rechecks and nightly share one pool-wide lease; background work alone never starts EC2.
+  const launchLease = createDynamoLaunchLease({ table: `${prefix}meta` });
+  const waitMs = sparkWaitMs(env);
+  const countQueued = async () => countEc2EligibleQueued(await stores.queue.list(), { waitMs });
   const launcher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({
-    launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
+    launchTemplate: env.WORKER_LAUNCH_TEMPLATE, launchLease,
     minQueued: Number(env.WORKER_MIN_QUEUED ?? 1),
-    // Backfill (priority 0) never starts a paid GPU; only athletes' requests count.
-    countQueued: async () => (await stores.queue.list()).filter((i) => i.state === "queued" && (i.priority ?? 0) >= 1).length,
+    countQueued,
   }) : null;
   const meta = /** @type {any} */ (stores);
   // Provider song metadata (including selected Standard Expert/Hard NPS) is
@@ -173,7 +178,7 @@ async function init() {
   };
   // My Music: library files go browser <-> S3 through the same presigned URLs as captures.
   const music = meta.social ? createMusic({ social: meta.social, blobs: stores.blobs, files: captures, pipeline, picks: meta.picks, settings: meta.settings,
-    takedowns: stores.takedowns, isKnownPublicSong, onQueued: launcher ? () => launcher.ensureWorker() : undefined }) : undefined;
+    takedowns: stores.takedowns, isKnownPublicSong, onQueued: undefined }) : undefined;
   // DMCA notices, strikes and the inbox; `library` lets a notice delete library audio and strike the uploaders.
   const dmca = meta.social ? createDmca({ social: meta.social, settings: meta.settings, playlists, takedowns: stores.takedowns, pipeline, notify,
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
@@ -194,13 +199,13 @@ async function init() {
       return accountRemoval.finish(athleteId);
     },
   }) : undefined;
-  const api = createApi({ accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: launcher ? () => launcher.ensureWorker() : undefined });
+  const api = createApi({ accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: undefined });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
     stableVersion: env.STABLE_VERSION, weightsHash: env.STABLE_WEIGHTS, converterVersion: env.CONVERTER_VERSION };
-  const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE,
-    countQueued: async () => (await stores.queue.list()).filter(i => i.state === "queued").length }) : null;
+  const backfillLauncher = env.WORKER_LAUNCH_TEMPLATE ? createWorkerLauncher({ launchTemplate: env.WORKER_LAUNCH_TEMPLATE, launchLease,
+    countQueued }) : null;
   const alert = createNightlyAlert({ notify });
   let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,
@@ -230,7 +235,7 @@ async function init() {
   });
   // Same existing nightly controller; no additional timer or service.
   const nightly = options => runNightly({ reconcile, alert, referrals, dmca, notify, accountRemoval }, options);
-  return { api, nightly, recordingRuntime };
+  return { api, nightly, recordingRuntime, launcher };
 }
 
 /** @param {any} event */
@@ -238,7 +243,10 @@ export async function handler(event, context) {
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
   if (event.source !== "aws.batch" && event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
-  const { api, nightly, recordingRuntime } = await ready;
+  const { api, nightly, recordingRuntime, launcher } = await ready;
+  if (!event.requestContext && event.job === "queue-recheck" && event.source !== "aws.batch") {
+    return launcher ? launcher.ensureWorker() : { launched: false, disabled: true };
+  }
   if (event.source === "aws.batch") return recordingRuntime ? recordingRuntime.handleEvent(event) : { handled: false };
   if (event.job === "nightly") {
     const r = await nightly({ dryRun: event.backfillDryRun === true,

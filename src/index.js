@@ -11,7 +11,10 @@
 // write on the exact leaseId. A worker whose lease was reissued gets `stale_lease`.
 
 import { createHash, randomUUID } from "node:crypto";
+import { readyForEc2 } from "./worker-options.js";
 import { isDeepStrictEqual } from "node:util";
+import { admitRestart } from "../../aerobeat-bsgen-service/src/domain/restart-limit.js";
+import { canonicalMapId } from "../../aerobeat-bsgen-service/src/domain/identity.js";
 import {
   S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand,
   ListObjectsV2Command, DeleteObjectCommand, CreateBucketCommand, HeadBucketCommand, PutBucketTaggingCommand,
@@ -234,17 +237,43 @@ export function createDynamoCatalogStore({ table, doc }) {
     },
     /** @param {Record<string, any>} record */
     async putChart(record) {
-      await doc.send(new PutCommand({ TableName: table, Item: { ...record, mapRef: mapRef(record.provider, record.mapId) } }));
+      await doc.send(new PutCommand({ TableName: table, Item: { ...record, mapRef: mapRef(record.provider, canonicalMapId(record.provider, record.mapId)) } }));
+    },
+    /** @param {string} chartKey @param {{inputDigest: string, sourceVersionHash: string, sourceDownloadUrl: string, sourceVersionVerifiedAt: string}} association */
+    async associateSourceVersion(chartKey, { inputDigest, sourceVersionHash, sourceDownloadUrl, sourceVersionVerifiedAt }) {
+      try {
+        const out = await doc.send(new UpdateCommand({
+          TableName: table, Key: { chartKey },
+          UpdateExpression: "SET sourceVersionHash = :hash, sourceDownloadUrl = :url, sourceVersionVerifiedAt = :at",
+          ConditionExpression: "attribute_exists(chartKey) AND inputDigest = :digest",
+          ExpressionAttributeValues: { ":digest": inputDigest, ":hash": sourceVersionHash, ":url": sourceDownloadUrl, ":at": sourceVersionVerifiedAt },
+          ReturnValues: "ALL_NEW",
+        }));
+        return strip(out.Attributes);
+      } catch (error) {
+        if (/** @type {{name?: string}} */ (error)?.name === "ConditionalCheckFailedException") return null;
+        throw error;
+      }
     },
     /** @param {string} intermediateKey */
     async listByIntermediate(intermediateKey) {
-      const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byIntermediate", KeyConditionExpression: "intermediateKey = :k", ExpressionAttributeValues: { ":k": intermediateKey } }));
-      return (out.Items ?? []).map(strip);
+      const records = []; let start;
+      do {
+        const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byIntermediate", KeyConditionExpression: "intermediateKey = :k", ExpressionAttributeValues: { ":k": intermediateKey }, ExclusiveStartKey: start }));
+        records.push(...(out.Items ?? []).map(strip)); start = out.LastEvaluatedKey;
+      } while (start);
+      return records;
     },
+    // Exact index-key read permits caller-owned original/upper/lower legacy probes.
+    // Only writes canonicalize; arbitrary mixed-case legacy coverage needs backfill.
     /** @param {string} provider @param {string} mapId */
     async listByMap(provider, mapId) {
-      const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byMap", KeyConditionExpression: "mapRef = :m", ExpressionAttributeValues: { ":m": mapRef(provider, mapId) } }));
-      return (out.Items ?? []).map(strip);
+      const records = []; let start;
+      do {
+        const out = await doc.send(new QueryCommand({ TableName: table, IndexName: "byMap", KeyConditionExpression: "mapRef = :m", ExpressionAttributeValues: { ":m": mapRef(provider, mapId) }, ExclusiveStartKey: start }));
+        records.push(...(out.Items ?? []).map(strip)); start = out.LastEvaluatedKey;
+      } while (start);
+      return records;
     },
     /** @param {string} chartKey */
     async deleteChart(chartKey) {
@@ -280,18 +309,69 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
   /** @param {string} id */
   const stale = (id) => Object.assign(new Error(`stale lease for work item ${id}; ownership was reassigned`), { code: "stale_lease" });
 
+  // An athlete may promote waiting or running background work, never overwrite its
+  // recipe or touch a worker's lease. A leased row is promoted so that, if its worker
+  // dies, the athlete pools can reclaim it once the lease expires. Never re-enqueues:
+  // after a lost race it returns the current row, which may be done, failed or null.
+  /** @param {any} existing @param {number} priority @returns {Promise<any>} */
+  async function joinLive(existing, priority) {
+    const joinable = existing.state === "leased" || (existing.state === "queued" && existing.leaseId == null);
+    if (!joinable || priority <= existing.priority) return existing;
+    try {
+      const out = await doc.send(new UpdateCommand({
+        TableName: table, Key: { id: existing.id },
+        UpdateExpression: "SET priority = :p",
+        ConditionExpression: "priority < :p AND (#s = :l OR (#s = :q AND (attribute_not_exists(leaseId) OR leaseId = :nil)))",
+        ExpressionAttributeNames: { "#s": "state" },
+        ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":p": priority, ":nil": null },
+        ReturnValues: "ALL_NEW",
+      }));
+      return out.Attributes;
+    } catch (error) {
+      if (conditionFailed(error)) return get(existing.id);
+      throw error;
+    }
+  }
+
+  // A player starts a finished row again. The write holds only if the restart
+  // history is still the one we counted, so simultaneous presses cannot pass the
+  // limit; whoever loses the race re-reads, and joins if the job is now live.
+  /** @param {any} existing @param {any} spec @param {number} limit @returns {Promise<any>} */
+  async function restart(existing, spec, limit) {
+    for (let tries = 0; existing && tries < 5; tries += 1) {
+      if (existing.state === "queued" || existing.state === "leased") return joinLive(existing, spec.priority);
+      const restarts = admitRestart(existing, limit);
+      try {
+        const out = await doc.send(new UpdateCommand({
+          TableName: table, Key: { id: existing.id },
+          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl, restarts = :new REMOVE lastErrorCode, reclaims",
+          ConditionExpression: `#s IN (:done, :failed) AND ${existing.restarts ? "restarts = :old" : "attribute_not_exists(restarts)"}`,
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": spec.priority, ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed", ":new": restarts, ...(existing.restarts ? { ":old": existing.restarts } : {}) },
+          ReturnValues: "ALL_NEW",
+        }));
+        return out.Attributes;
+      } catch (error) {
+        if (!conditionFailed(error)) throw error;
+        existing = await get(existing.id);
+      }
+    }
+    throw Object.assign(new Error("this song is busy; try again"), { code: "compute_unavailable" });
+  }
+
   return {
-    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>}} spec */
+    /** @param {{intermediateKey: string, provider: string, mapId: string, inputDigest: string, priority: number, payload?: Record<string, unknown>, restartLimit?: () => Promise<number>}} spec */
     async enqueue(spec) {
       const existing = await findByKey(spec.intermediateKey);
-      if (existing && (existing.state === "queued" || existing.state === "leased")) return existing;
+      if (existing && (existing.state === "queued" || existing.state === "leased")) return joinLive(existing, spec.priority);
+      if (existing && spec.restartLimit) return restart(existing, spec, await spec.restartLimit());
       if (existing) {
         const out = await doc.send(new UpdateCommand({
           TableName: table, Key: { id: existing.id },
-          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl",
+          UpdateExpression: "SET #s = :q, leaseId = :n, leaseExpiresAt = :z, priority = :p, inputDigest = :d, lastError = :n, payload = :pl REMOVE lastErrorCode, reclaims",
           ConditionExpression: "#s IN (:done, :failed)",
           ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": Math.max(existing.priority, spec.priority), ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed" },
+          ExpressionAttributeValues: { ":q": "queued", ":n": null, ":z": 0, ":p": spec.priority, ":d": spec.inputDigest, ":pl": spec.payload ?? existing.payload ?? null, ":done": "done", ":failed": "failed" },
           ReturnValues: "ALL_NEW",
         })).catch(async (e) => { if (conditionFailed(e)) return { Attributes: await get(existing.id) }; throw e; });
         return /** @type {any} */ (out.Attributes);
@@ -307,37 +387,52 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       const winner = await findByKey(spec.intermediateKey);
       if (winner && winner.id !== item.id) {
         await doc.send(new DeleteCommand({ TableName: table, Key: { id: item.id } }));
-        return winner;
+        return joinLive(winner, spec.priority);
       }
       return item;
     },
 
-    /** @param {{leaseMs?: number, now?: number}} [o] */
-    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity } = {}) {
-      // Page through the whole table: one Scan page is at most 1 MB, and with a large
-      // backfill queued the athlete jobs can sit on later pages (found 2026-12-01).
+    /** @param {{leaseMs?: number, now?: number, minPriority?: number, maxPriority?: number, provider?: string, purpose?: string, waitMs?: number}} [o] */
+    async claim({ leaseMs = defaultLeaseMs, now = Date.now(), minPriority = -Infinity, maxPriority = Infinity, provider, purpose, waitMs = 0 } = {}) {
+      // Repeat ALL eligibility filters in the atomic write: a Spark scan racing an
+      // athlete's priority promotion must not claim the now-EC2 work.
+      const predicates = ["((#s = :q) OR (#s = :l AND leaseExpiresAt <= :now))"];
+      const names = { "#s": "state" };
+      const values = { ":q": "queued", ":l": "leased", ":now": now };
+      if (Number.isFinite(minPriority)) { predicates.push("priority >= :minp"); values[":minp"] = minPriority; }
+      if (Number.isFinite(maxPriority)) { predicates.push("priority <= :maxp"); values[":maxp"] = maxPriority; }
+      if (provider !== undefined) { predicates.push("#provider = :provider"); names["#provider"] = "provider"; values[":provider"] = provider; }
+      if (purpose !== undefined) { predicates.push("#payload.#purpose = :purpose"); names["#payload"] = "payload"; names["#purpose"] = "purpose"; values[":purpose"] = purpose; }
+      if (waitMs) {
+        names["#provider"] = "provider";
+        values[":publicProvider"] = "beatsaver";
+        values[":cutoff"] = new Date(now - waitMs).toISOString();
+        predicates.push("(#s = :l OR attribute_not_exists(#provider) OR #provider <> :publicProvider OR attribute_not_exists(enqueuedAt) OR enqueuedAt <= :cutoff)");
+      }
+      const eligible = predicates.join(" AND ");
+      // One Scan page is at most 1 MB; eligible work can sit on a later page.
       /** @type {any[]} */ const items = []; let start;
       do {
         const out = await doc.send(new ScanCommand({
           TableName: table, ConsistentRead: true, ExclusiveStartKey: start,
-          FilterExpression: "((#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)) AND priority >= :minp",
-          ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":now": now, ":minp": Number.isFinite(minPriority) ? minPriority : -1e9 },
+          FilterExpression: eligible, ExpressionAttributeNames: names, ExpressionAttributeValues: values,
         }));
         items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
       } while (start);
       const candidates = items
-        .filter((c) => (c.priority ?? 0) >= minPriority)
+        .filter((c) => readyForEc2(c, now, waitMs) &&
+          (c.priority ?? 0) >= minPriority && (c.priority ?? 0) <= maxPriority &&
+          (provider === undefined || c.provider === provider) && (purpose === undefined || c.payload?.purpose === purpose))
         .sort((a, b) => b.priority - a.priority || String(a.enqueuedAt).localeCompare(String(b.enqueuedAt)));
       for (const c of candidates) {
         const leaseId = randomUUID();
         try {
           const res = await doc.send(new UpdateCommand({
             TableName: table, Key: { id: c.id },
-            UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp ADD attempts :one",
-            ConditionExpression: "(#s = :q) OR (#s = :l AND leaseExpiresAt <= :now)",
-            ExpressionAttributeNames: { "#s": "state" },
-            ExpressionAttributeValues: { ":q": "queued", ":l": "leased", ":lid": leaseId, ":exp": now + leaseMs, ":now": now, ":one": 1 },
+            UpdateExpression: "SET #s = :l, leaseId = :lid, leaseExpiresAt = :exp, leasedAt = :now ADD attempts :one",
+            ConditionExpression: eligible,
+            ExpressionAttributeNames: names,
+            ExpressionAttributeValues: { ...values, ":lid": leaseId, ":exp": now + leaseMs, ":one": 1 },
             ReturnValues: "ALL_NEW",
           }));
           return /** @type {any} */ (res.Attributes);
@@ -354,10 +449,10 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
       try {
         await doc.send(new UpdateCommand({
           TableName: table, Key: { id },
-          UpdateExpression: "SET #s = :done, leaseId = :n, leaseExpiresAt = :z",
+          UpdateExpression: "SET #s = :done, leaseId = :n, leaseExpiresAt = :z, doneAt = :at",
           ConditionExpression: "leaseId = :mine",
           ExpressionAttributeNames: { "#s": "state" },
-          ExpressionAttributeValues: { ":done": "done", ":n": null, ":z": 0, ":mine": leaseId },
+          ExpressionAttributeValues: { ":done": "done", ":n": null, ":z": 0, ":mine": leaseId, ":at": Date.now() },
         }));
       } catch (e) {
         if (conditionFailed(e)) throw stale(id);
@@ -401,11 +496,32 @@ export function createDynamoQueueStore({ table, doc, defaultLeaseMs = 120_000 })
     },
 
     findByKey,
+    joinLive,
+    /** Forget a job's restarts, e.g. after an outage. Does not start it. @param {string} id */
+    async resetRestarts(id) {
+      try {
+        const out = await doc.send(new UpdateCommand({ TableName: table, Key: { id }, UpdateExpression: "REMOVE restarts", ConditionExpression: "attribute_exists(id)", ReturnValues: "ALL_NEW" }));
+        return /** @type {any} */ (out.Attributes);
+      } catch (error) {
+        if (conditionFailed(error)) return null;
+        throw error;
+      }
+    },
     /** @param {string} id */
     async get(id) { return /** @type {any} */ (await get(id)); },
     async list() {
       /** @type {any[]} */ const items = []; let start;
       do { const out = await doc.send(new ScanCommand({ TableName: table, ConsistentRead: true, ExclusiveStartKey: start })); items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey; } while (start);
+      return items;
+    },
+    /** Small rows for the API's cached queue estimate (no payloads). Eventually consistent. */
+    async listSummary() {
+      /** @type {any[]} */ const items = []; let start;
+      do {
+        const out = await doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: start,
+          ProjectionExpression: "id, #s, #p, priority, enqueuedAt, leaseExpiresAt, leasedAt, doneAt", ExpressionAttributeNames: { "#s": "state", "#p": "provider" } }));
+        items.push(...(out.Items ?? [])); start = out.LastEvaluatedKey;
+      } while (start);
       return items;
     },
   };
