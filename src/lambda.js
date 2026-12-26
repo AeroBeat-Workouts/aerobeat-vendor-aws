@@ -45,6 +45,7 @@ import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/in
 import { createAwsStores } from "./index.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
+import { createQueueEstimator } from "../../aerobeat-bsgen-service/src/domain/queue-estimate.js";
 import { createBeatSaverProvider } from "../../aerobeat-bsgen-service/src/providers/beatsaver.js";
 
 import { createRecordingCloudRuntime } from "./recording-cloud-runtime.js";
@@ -199,7 +200,8 @@ async function init() {
       return accountRemoval.finish(athleteId);
     },
   }) : undefined;
-  const api = createApi({ accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: undefined });
+  const queueEstimate = createQueueEstimator({ list: () => stores.queue.listSummary(), get: id => stores.queue.get(id), log: m => console.log(m) });
+  const api = createApi({ queueEstimate, accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: undefined });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
