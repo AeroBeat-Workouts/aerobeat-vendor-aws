@@ -63,7 +63,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
     /**
      * @param {string} key
      * @param {Uint8Array} body
-     * @param {{ifAbsent: true, contentType: 'image/png' | 'image/ktx2'}} [options]
+     * @param {{ifAbsent: true, contentType: 'image/png' | 'image/ktx2' | 'application/json'}} [options]
      */
     async put(key, body, options) {
       const target = { Bucket: bucket, Key: k(key) };
@@ -71,8 +71,9 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
       const digest = sha256(body);
       if (options?.ifAbsent === true) {
         const { contentType } = options;
-        if (contentType !== "image/png" && contentType !== "image/ktx2") {
-          throw new TypeError("Conditional blob put requires image/png or image/ktx2");
+        const schedule = contentType === "application/json" && key.startsWith("stations/");
+        if (!schedule && contentType !== "image/png" && contentType !== "image/ktx2") {
+          throw new TypeError("Unsupported conditional blob content type");
         }
         const checksum = Buffer.from(digest, "hex").toString("base64");
         try {
@@ -84,7 +85,9 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
           const err = /** @type {{$metadata?: {httpStatusCode?: number}}} */ (e);
           if (err?.$metadata?.httpStatusCode !== 412) throw e;
           const stored = await c.send(new HeadObjectCommand({ ...target, ChecksumMode: "ENABLED" }));
-          if (stored.ChecksumSHA256 !== checksum) throw new Error(`Existing blob SHA256 checksum mismatch: ${key}`);
+          if (stored.ChecksumSHA256 !== checksum) {
+            throw new Error(schedule ? "Existing schedule checksum mismatch" : `Existing blob SHA256 checksum mismatch: ${key}`);
+          }
         }
       } else {
         await c.send(new PutObjectCommand(input));
@@ -1083,6 +1086,26 @@ export function createDynamoActivityStore({ table, meta, doc }) {
     async getSongInfo(song) { return (await doc.send(new GetCommand({ TableName: meta, Key: { pk: `songinfo#${song}` } }))).Item?.info ?? null; },
     /** @param {string} song @param {any} info */
     async putSongInfo(song, info) { await doc.send(new PutCommand({ TableName: meta, Item: { pk: `songinfo#${song}`, info } })); },
+    /** @param {string} athlete */
+    async getMixes(athlete) {
+      // Keep mixes in account exports and deletion, before '0' and dated event queries.
+      const result = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true,
+        KeyConditionExpression: 'athleteId = :a AND sk = :mix',
+        ExpressionAttributeValues: { ':a': athlete, ':mix': '!for-you' } }));
+      return result.Items?.[0]?.mixes ?? [];
+    },
+    /** @param {string} athlete @param {any[]} mixes @param {string | undefined} previous */
+    async saveMixes(athlete, mixes, previous) {
+      try {
+        await doc.send(new PutCommand({ TableName: table, Item: { athleteId: athlete, sk: '!for-you', mixes, latestDay: mixes[0].date },
+          ...(previous ? { ConditionExpression: 'latestDay = :previous', ExpressionAttributeValues: { ':previous': previous } }
+            : { ConditionExpression: 'attribute_not_exists(sk)' }) }));
+        return true;
+      } catch (error) {
+        if (error instanceof Error && error.name === 'ConditionalCheckFailedException') return false;
+        throw error;
+      }
+    },
   };
 }
 
@@ -1112,6 +1135,7 @@ export async function createAwsStores({ bucket, tables, s3, dynamo, createBucket
   if (ensure) await ensureTables(ddb, tables);
   const doc = DynamoDBDocumentClient.from(ddb, { marshallOptions: { removeUndefinedValues: true } });
   return {
+    doc,
     blobs: createS3BlobStore({ bucket, s3 }),
     catalog: createDynamoCatalogStore({ table: tables.catalog, doc }),
     queue: createDynamoQueueStore({ table: tables.queue, doc }),

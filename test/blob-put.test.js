@@ -36,11 +36,12 @@ test("third arguments without explicit ifAbsent true leave uploads unchanged", a
   }
 });
 
-for (const contentType of ["image/png", "image/ktx2"]) {
+for (const contentType of ["image/png", "image/ktx2", "application/json"]) {
   test(`conditional ${contentType} put sends tagged, checksummed bytes`, async () => {
     const { calls, blobs } = fixture();
-    assert.deepEqual(await blobs.put("cover", body, { ifAbsent: true, contentType }), ref);
-    assert.deepEqual(calls.map(c => c.input), [{ ...input, IfNoneMatch: "*", ContentType: contentType,
+    const key = contentType === "application/json" ? "stations/2026-12-25.json" : "cover";
+    assert.deepEqual(await blobs.put(key, body, { ifAbsent: true, contentType }), { ...ref, key });
+    assert.deepEqual(calls.map(c => c.input), [{ ...input, Key: `assets/${key}`, IfNoneMatch: "*", ContentType: contentType,
       ChecksumAlgorithm: "SHA256", ChecksumSHA256: digest.toString("base64") }]);
   });
 }

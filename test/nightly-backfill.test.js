@@ -123,6 +123,20 @@ test('terminal preservation applies even if a terminal row appears during submit
   }
 });
 
+test('Daily checks both public BeatSaver defaults but rejects other generators and converters', async () => {
+  const analyzed = '1'.repeat(64);
+  for (const [generator, converter, valid] of [[g, c, true], [analyzed, c, true], ['2'.repeat(64), c, false], [analyzed, g, false]]) {
+    const f = fixture({ ready: true });
+    const record = f.records.values().next().value;
+    Object.assign(record, { generatorFingerprint: generator, converterFingerprint: converter });
+    const run = createNightlyBackfill({ ...f.deps, analyzedFingerprint: analyzed });
+    const result = await run({ dryRun: true });
+    assert.equal(result.failures.some(s => s.includes('metadata default identity mismatch')), !valid);
+    assert.equal(f.gets.some(path => path.endsWith('/package')), valid);
+    assert.deepEqual(result.identity, identity);
+  }
+});
+
 test('tomorrow package 404 is an operational alert, not ready', async () => {
   const f = fixture({ ready: true, badPackage: true }); const r = await f.run();
   assert.equal(r.reconciled, false); assert(r.failures.some(s => s.includes('/package: HTTP 404')));
@@ -228,7 +242,7 @@ async function withProvider(options, check) {
     if (options.timeout) throw Object.assign(new Error('provider timeout'), { name: 'TimeoutError' });
     if (String(url).startsWith('https://api.beatsaver.com/')) {
       if (options.metadata404) return new Response('', { status: 404 });
-      return new Response(JSON.stringify({ metadata: { bpm: 120, songName: 'public fixture' }, nsfw: options.nsfw ?? false,
+      return new Response(JSON.stringify({ metadata: { bpm: 120, songName: 'public fixture' }, nsfw: options.nsfw,
         versions: options.noVersion ? [] : [{ downloadURL: 'https://fixture.invalid/archive.zip', diffs: [] }] }));
     }
     assert.equal(init.headers.range, 'bytes=0-0');
@@ -238,6 +252,16 @@ async function withProvider(options, check) {
 }
 
 const legacyInfo = { title: 'legacy fixture', bpm: 120, tags: ['electronic'], nsfw: false };
+
+test('nightly allows unknown ratings cold and warm but rejects explicit cache flags', async () => {
+  await withProvider({}, async calls => {
+    for (const cached of [null, { available: true, explicit: 'unknown' }, { available: true, explicit: true, nsfw: false }]) {
+      const eligible = createNightlySongEligibility({ activity: { getSongInfo: async () => cached }, now: () => 0 });
+      assert.equal(await eligible(ref('abc'), 9000), cached?.explicit !== true);
+    }
+    assert.equal(calls.length, 2);
+  });
+});
 
 test('nightly actual eligibility resolves missing legacy availability only through fresh verified metadata AND archive', async () => {
   await withProvider({}, async calls => {

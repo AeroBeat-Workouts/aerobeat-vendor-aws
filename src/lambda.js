@@ -43,6 +43,9 @@ import { createAwsAccountRemoval } from "./account-removal.js";
 import { createCognitoIdentityProvider } from "../../aerobeat-vendor-cognito/src/index.js";
 import { createStripeBillingProvider } from "../../aerobeat-vendor-stripe/src/index.js";
 import { createAwsStores } from "./index.js";
+import { createRadioStorage } from "./radio-storage.js";
+import { runRadioNightly } from "./recs-job.js";
+import { directRadio } from "./radio-direct.js";
 import { createPipeline } from "../../aerobeat-bsgen-service/src/pipeline/generate.js";
 import { createApi } from "../../aerobeat-bsgen-service/src/api/handler.js";
 import { createQueueEstimator } from "../../aerobeat-bsgen-service/src/domain/queue-estimate.js";
@@ -53,7 +56,7 @@ import { createRecordingCloudRuntime } from "./recording-cloud-runtime.js";
 const env = process.env;
 const prefix = env.TABLE_PREFIX ?? "aerobeat-";
 
-/** @type {Promise<{launcher: ReturnType<typeof createWorkerLauncher> | null, api: ReturnType<typeof createApi>, nightly: (options: any) => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
+/** @type {Promise<{launcher: ReturnType<typeof createWorkerLauncher> | null, api: ReturnType<typeof createApi>, nightly: (options: any, remaining?: () => number) => Promise<unknown>, recordingRuntime: Awaited<ReturnType<typeof createRecordingCloudRuntime>> | undefined}> | null} */
 let ready = null;
 
 async function init() {
@@ -201,7 +204,7 @@ async function init() {
     },
   }) : undefined;
   const queueEstimate = createQueueEstimator({ list: () => stores.queue.listSummary(), get: id => stores.queue.get(id), log: m => console.log(m) });
-  const api = createApi({ queueEstimate, accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: undefined });
+  const api = createApi({ radio: createRadioStorage(stores.blobs), queueEstimate, accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: undefined });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
@@ -211,6 +214,7 @@ async function init() {
   const alert = createNightlyAlert({ notify });
   let admissionDoc;
   const reconcile = createNightlyBackfill({ identity,
+    analyzedFingerprint: generatorFingerprint({ ...defaultRecipe, musicalAnalysisVersion: "1.0.0" }),
     reserveAdmission: async (day, cap) => {
       if (!admissionDoc) {
         const { DynamoDBClient } = await import("@aws-sdk/client-dynamodb");
@@ -236,12 +240,25 @@ async function init() {
     alert,
   });
   // Same existing nightly controller; no additional timer or service.
-  const nightly = options => runNightly({ reconcile, alert, referrals, dmca, notify, accountRemoval }, options);
+  const nightly = async (options, remaining) => {
+    const result = await runNightly({ reconcile, alert, accountRemoval, referrals, dmca, notify }, options);
+    if (!options.dryRun) {
+      try {
+        result.radio = await runRadioNightly({ doc: stores.doc, prefix, blobs: stores.blobs,
+          recipe: defaultRecipe, converter: pipelineDeps.converter, yearFile: new URL('./radio-years.json', import.meta.url), remaining });
+      } catch (error) {
+        // Do not replay the other nightly jobs on a Radio failure.
+        result.radio = { failed: true, reason: error.name };
+      }
+    }
+    return result;
+  };
   return { api, nightly, recordingRuntime, launcher };
 }
 
 /** @param {any} event */
 export async function handler(event, context) {
+  if (event.job === 'radio-only') return directRadio(event, context);
   // CORS preflight: API Gateway adds the allow headers; we only need a 2xx.
   if (event.source !== "aws.batch" && event.requestContext?.http?.method === "OPTIONS") return { statusCode: 204, headers: {}, body: "" };
   ready ??= init().catch((e) => { ready = null; throw e; });
@@ -252,7 +269,8 @@ export async function handler(event, context) {
   if (event.source === "aws.batch") return recordingRuntime ? recordingRuntime.handleEvent(event) : { handled: false };
   if (event.job === "nightly") {
     const r = await nightly({ dryRun: event.backfillDryRun === true,
-      budgetMs: context?.getRemainingTimeInMillis ? Math.max(0, context.getRemainingTimeInMillis() - 25000) : 180000 });
+      budgetMs: context?.getRemainingTimeInMillis ? Math.max(0, context.getRemainingTimeInMillis() - 25000) : 180000 },
+      context?.getRemainingTimeInMillis ? () => context.getRemainingTimeInMillis() : undefined);
     if (!event.backfillDryRun) console.log(JSON.stringify({ nightly: r }));
     return r;
   }
