@@ -166,7 +166,7 @@ this change. The deployment hold below remains in force.
 
 ## Deployed (2026-11-29)
 
-> **DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 is resolved.** Main lacks recording export and erasure present in the live API.
+> **DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 and aerobeat-web-ui-bfbg.25 are both resolved.** Recording rights alone do not cover the other live API differences.
 
 `ops/deploy.sh` deployed the API to **https://api.aerobeat-workouts.com**
 in us-east-1. Everything is named `aerobeat-*` and tagged `project=aerobeat`:
@@ -349,7 +349,7 @@ installed delivery evidence.
 ```sh
 # Existing configuration set and aerobeat-social table must already exist.
 AWS_PROFILE=aerobeat bash ops/deploy-ses-events.sh
-# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 is resolved.
+# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 and aerobeat-web-ui-bfbg.25 are both resolved.
 # Full API deployment also calls the receiver deploy after provisioning SES/tables.
 AWS_PROFILE=aerobeat bash ops/deploy.sh
 ```
