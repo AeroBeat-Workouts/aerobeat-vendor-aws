@@ -153,7 +153,9 @@ CloudFront, and infrastructure code. Those need real AWS access.
 
 ## Deployed (2026-11-29)
 
-`ops/deploy.sh` (rerun to update) deployed the API to **https://api.aerobeat-workouts.com**
+> **DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 is resolved.** Main lacks recording export and erasure present in the live API.
+
+`ops/deploy.sh` deployed the API to **https://api.aerobeat-workouts.com**
 in us-east-1. Everything is named `aerobeat-*` and tagged `project=aerobeat`:
 
 | Resource | Purpose |
@@ -334,6 +336,7 @@ installed delivery evidence.
 ```sh
 # Existing configuration set and aerobeat-social table must already exist.
 AWS_PROFILE=aerobeat bash ops/deploy-ses-events.sh
+# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 is resolved.
 # Full API deployment also calls the receiver deploy after provisioning SES/tables.
 AWS_PROFILE=aerobeat bash ops/deploy.sh
 ```

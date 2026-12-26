@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Deploy the AeroBeat chart service API to AWS. Idempotent: rerun to update.
+# DO NOT DEPLOY main until aerobeat-web-ui-bfbg.24 is resolved.
+# Main lacks the live API's recording export and erasure.
+# Deploy the AeroBeat chart service API to AWS.
 #
 #   AWS_PROFILE=aerobeat ops/deploy.sh
 #

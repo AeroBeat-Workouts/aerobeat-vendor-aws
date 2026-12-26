@@ -28,7 +28,7 @@ export function createNightlyAlert({ notify, log = console.error }) {
 }
 
 // Existing nightly controller extracted for its error/dry-run regression checks.
-export async function runNightly({ reconcile, alert, referrals, dmca, notify }, options = {}) {
+export async function runNightly({ reconcile, alert, referrals, dmca, notify, accountRemoval }, options = {}) {
   let backfill;
   try { backfill = await reconcile(options); }
   catch (error) {
@@ -36,7 +36,7 @@ export async function runNightly({ reconcile, alert, referrals, dmca, notify }, 
     if (!options.dryRun) await alert(backfill);
   }
   if (options.dryRun) return { backfill };
-  return { backfill, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null };
+  return { backfill, accountRemovals: accountRemoval ? await accountRemoval.resume() : null, referrals: referrals ? await referrals.run() : null, dmca: dmca ? await dmca.run() : null, notify: notify ? await notify.deliver() : null };
 }
 
 export const STATE_KEY = "nightly-default-backfill";
