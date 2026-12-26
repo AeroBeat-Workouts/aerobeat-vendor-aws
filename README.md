@@ -1,5 +1,11 @@
 # aerobeat-vendor-aws
 
+## Radio and nightly operations (source review only)
+
+**DO NOT DEPLOY.** The nightly station scheduler reads `radio-years.json` beside the Lambda entry point when building missing days. The JavaScript bundle alone is not a release package. Verify the approved year data is present before any separately authorized release. Missing or invalid data prevents new schedules from being built.
+
+Nightly alerts distinguish stale queued jobs from expired leases. These counts are not an instruction to clear or replay jobs.
+
 ## BeatSaver chart revalidation (installed December 18)
 
 Responses over 4,000,000 bytes are always gzipped to fit the Lambda response limit. Clients must support gzip even if they do not request compression.
