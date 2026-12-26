@@ -4,7 +4,9 @@
 
 **DO NOT DEPLOY.** Complete aerobeat-web-ui-bfbg.26 and obtain Derrick’s explicit approval. The nightly station scheduler reads `radio-years.json` beside the Lambda entry point when building missing days. The JavaScript bundle alone is not a release package. Verify the approved year data is present before any separately authorized release. Missing or invalid data prevents new schedules from being built.
 
-Offline packaging only: from this repository root with the paired service and dependencies installed, run `RADIO_YEARS_FILE=/absolute/path/to/approved/radio-years.json node ops/package-lambda.mjs`. This writes `dist/lambda.zip` using local esbuild and zip. Supply the approved metadata separately; do not commit it. Missing or malformed input stops packaging before the archive is replaced. A failed build leaves any previous ZIP unchanged.
+Offline packaging only: from this repository root with Node 22, the paired service, dependencies and zip installed, run `RADIO_YEARS_FILE=/absolute/path/to/approved/radio-years.json LAMBDA_CODEC_DIR=/absolute/path/to/codecs node ops/package-lambda.mjs`. This writes `dist/lambda.zip`. A failed build leaves any previous ZIP unchanged.
+
+Keep both inputs outside Git. The codec directory contains only `bin/ffmpeg`, `bin/ffprobe`, `licenses/audio-codecs.txt` and `licenses/GPL-3.0.txt` from the approved archive (SHA-256 `0c899c387f1a52ce9d87fa37bc15b70c4dacb70974a19c466726f920a8d1256e`). The packager checks each file’s SHA-256 and sets executable permissions on the ARM64 tools. The Lambda entry point puts its own `bin` first on PATH. Check packaging and tool lookup with `LAMBDA_CODEC_DIR=/absolute/path/to/codecs node --test test/package-lambda.test.mjs` (requires unzip and cmp). This does not execute the ARM64 tools.
 
 Nightly alerts distinguish stale queued jobs from expired leases. These counts are not an instruction to clear or replay jobs.
 
