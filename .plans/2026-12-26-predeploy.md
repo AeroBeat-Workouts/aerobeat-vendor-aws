@@ -1,5 +1,11 @@
 # Main API pre-deploy checks · aerobeat-web-ui-bfbg.26
 
+## Dec 28 · 1:07 PM ET — release one installed and verified
+
+Daily owner confirmed the exact Dec 28 and Dec 29 IDs ending in `-release`. Guard 360b5df passed 23/23 tests and both live selections (8/8 metadata and packages). The authenticated Dec 29 selection matched the four scheduled maps. The fresh baseline matched 0c899c38. After notice to bb75, the code-only update installed 6e0cd976be09c011bc7d5217483d467243813235102bb15cc771a6a13ef414b5, Active and Successful. The public Daily retained its pre-update ID and four songs. Account 3 sign-in, signed profile and revocation returned 200; identity and handle contract passed. Scheduled metadata passed 248/248. No rollback. 4scdx #2435 not verified: no eligible stored examples.
+
+Next: bfbg.41, including 9n43. Preserve the installed first ZIP for rollback. Notify 4a82 and bb75 before any deploy or rollback during Dec 29 4:50–10:30 AM ET. Use exact approved IDs, not a date-derived guess.
+
 ## Dec 28 · 12:58 PM ET — ARM passed; stopped before update
 
 Derrick via bb75 at 12:55 PM ET approved the Spark D test with a 111 GiB abort floor and added owner song edit 9n43 (4f216dd) to release two only. The guarded CPU-only run (256 MiB, nice 19) passed both pinned hashes, tool lookup and synthetic silence (1.000000 seconds). Minimum sampled availability: 117555480 KiB. No remote scratch retained.
