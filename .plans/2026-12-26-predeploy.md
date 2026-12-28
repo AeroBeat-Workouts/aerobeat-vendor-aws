@@ -1,5 +1,19 @@
 # Main API pre-deploy checks · aerobeat-web-ui-bfbg.26
 
+## Dec 28 · release two in progress (bfbg.41)
+
+Merged service 152f31c includes release one, Weight, Stats, Billing and owner song edit. AWS bee5800 adds billing storage. Stripe 337554f. Fresh rollback ZIP matches installed release one and passed CRC. Verify API Gateway logging, merged tests, ARM parity and independent review before preflight. Smoke owner edit only on an owned account 3 song; otherwise report skipped. After revocation and successful release notify a1c9 for bfbg.45 and c5fe for song edits. Invitation links stay disabled.
+
+Problem: malformed Weight JSON must not reach logs.
+Observed symptom: Node 22 reports `Unexpected token 'D'` followed by part of a synthetic Weight body.
+Root cause: unhandled JSON.parse before service dispatch would expose the exception to Lambda runtime logging. No actual private logs inspected or disclosure claimed.
+Evidence: synthetic invalid value DEMO_NONPRIVATE reproduced the fragment. No service handler can catch a pre-dispatch error.
+Failed approaches: none.
+Corrective action: catch parse errors at the HTTP boundary and return a fixed 400 without logging. Leave Stripe bytes untouched.
+Verification test: plain and base64 malformed bodies must return the same safe response without dispatch. Verify raw webhook and valid JSON dispatch.
+Related files/components: src/lambda.js.
+Remaining uncertainty: deployed gateway access-log format requires a separate check.
+
 ## Dec 28 · 1:07 PM ET — release one installed and verified
 
 Daily owner confirmed the exact Dec 28 and Dec 29 IDs ending in `-release`. Guard 360b5df passed 23/23 tests and both live selections (8/8 metadata and packages). The authenticated Dec 29 selection matched the four scheduled maps. The fresh baseline matched 0c899c38. After notice to bb75, the code-only update installed 6e0cd976be09c011bc7d5217483d467243813235102bb15cc771a6a13ef414b5, Active and Successful. The public Daily retained its pre-update ID and four songs. Account 3 sign-in, signed profile and revocation returned 200; identity and handle contract passed. Scheduled metadata passed 248/248. No rollback. 4scdx #2435 not verified: no eligible stored examples.

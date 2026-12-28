@@ -274,11 +274,21 @@ export async function handler(event, context) {
     if (!event.backfillDryRun) console.log(JSON.stringify({ nightly: r }));
     return r;
   }
+  return handleHttp(event, api);
+}
+
+/** @param {any} event @param {any} api */
+export async function handleHttp(event, api) {
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
   const type = String(event.headers?.["content-type"] ?? "");
   // Stripe webhooks are verified against the exact bytes, so they stay unparsed.
   const isWebhook = (event.rawPath ?? "").startsWith("/v1/billing/webhook");
-  const body = raw && type.includes("json") && !isWebhook ? JSON.parse(raw.toString("utf8")) : raw ? new Uint8Array(raw) : undefined;
+  let body;
+  if (raw && type.includes("json") && !isWebhook) {
+    // Node's SyntaxError may include private request bytes. Never log or rethrow it.
+    try { body = JSON.parse(raw.toString("utf8")); }
+    catch { return httpResponse(event, { status: 400, body: { error: "invalid_json" } }); }
+  } else if (raw) body = new Uint8Array(raw);
   const res = await api.handle({
     method: event.requestContext?.http?.method ?? "GET",
     path: event.rawPath ?? "/",
