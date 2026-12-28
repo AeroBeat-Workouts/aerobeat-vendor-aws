@@ -11,7 +11,9 @@ Derrick via bb75: “For the server deploy, go ahead”. Owner: a647. This is a 
 
 At 10:12 AM ET: Waiting for a safe ARM window. No cloud action yet. The original rollback ZIP and base candidate passed integrity checks and matched the full hashes below. Both code-update payloads were prepared offline with dummy credentials under the 256 MiB cap (peak RSS under 64 MiB). Five synthetic sign-in cases exercised session revocation, including a failed profile read. These checks do not prove installed behavior.
 
-Use the base unless a fresh independent review clears the final invite fix 6fd87ab before deployment. Do not delay for invites or include Weight, billing or stats. For 4scdx, verify only existing stored examples with read-only requests; report missing examples as unverified.
+Dec 28, 10:18 AM ET: Select invite fix 6fd87ab. Its owner reported fresh independent GO, 556 passes versus 555 on base with the same 17 failures, and 140 moderation checks passed. ZIP 6e0cd976be09c011bc7d5217483d467243813235102bb15cc771a6a13ef414b5 passed integrity and default fingerprint checks. Compared to base, only invite logic and comments changed in the bundle. All five other files matched. No Weight, billing or stats.
+
+Both operator guards now send readOnly=1 for BeatSaver maps and packages and stop before map reads on any other provider. Run the updated guards from this checkout, pointing the Daily guard at the selected service source. Offline Daily checks passed 20/20; scheduled metadata checks passed both mocked cases. No installed result yet. For 4scdx, verify only existing stored examples with read-only requests; report missing examples as unverified.
 
 ## Dec 26 · original offline scope
 

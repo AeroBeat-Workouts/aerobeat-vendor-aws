@@ -31,7 +31,7 @@ async function withApi(overrides, fn) {
   const server = createServer((req, res) => {
     requests.push(`${req.method} ${req.url}`);
     assert.equal(req.headers.authorization, 'Bearer test-token');
-    const route = routes[req.url];
+    const route = routes[req.url.replace(/\?readOnly=1$/, '')];
     res.statusCode = route?.httpStatus ?? (route ? 200 : 404);
     res.setHeader('content-type', 'application/json');
     res.end(route?.raw ?? JSON.stringify(route));
@@ -76,9 +76,18 @@ test('real CLI GETs metadata and actual packages for both daily IDs', async () =
     assert.match(stdout, /PASS 2026-12-07, 2026-12-08; 2 distinct songs/);
     assert.deepEqual(requests, [
       'GET /v1/playlists/daily', 'GET /v1/playlists/daily-2026-12-08',
-      'GET /v1/maps/beatsaver/today', 'GET /v1/maps/beatsaver/today/package',
-      'GET /v1/maps/beatsaver/tomorrow', 'GET /v1/maps/beatsaver/tomorrow/package',
+      'GET /v1/maps/beatsaver/today?readOnly=1', 'GET /v1/maps/beatsaver/today/package?readOnly=1',
+      'GET /v1/maps/beatsaver/tomorrow?readOnly=1', 'GET /v1/maps/beatsaver/tomorrow/package?readOnly=1',
     ]);
+  });
+});
+
+test('unsupported provider tomorrow stops before any map GET', async () => {
+  const tomorrow = daily('2026-12-08', 'tomorrow');
+  tomorrow.songs[0].provider = 'other';
+  await withApi({ '/v1/playlists/daily-2026-12-08': tomorrow }, async (base, requests) => {
+    await assert.rejects(checkDailyPackages(base, 'test-token'), /unsupported provider/);
+    assert.deepEqual(requests, ['GET /v1/playlists/daily', 'GET /v1/playlists/daily-2026-12-08']);
   });
 });
 

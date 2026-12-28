@@ -625,6 +625,7 @@ terminated itself after ~10 idle minutes.
 ## Operations (2026-12-01)
 
 - **Converter identity is pinned** in `ops/converter-version`: it is part of every chart's cache key. Deploy warns when the converter source drifts; bump it only together with a reconversion (a mismatch hid the whole catalog on 2026-12-01).
+- **Read-only checks:** Both deployment guards reject non-BeatSaver songs before the first map request. Map and package GETs require `readOnly=1` to avoid filling caches during verification.
 - **Predeploy guard:** `ops/guard-predeploy-daily.mjs` runs before any cloud mutation or deployment build. It checks the actual candidate service's default generator fingerprint against the December 1 catalog fixture, then requires today's and tomorrow's daily IDs to have valid metadata and successful actual package GETs. See the paired-deploy command below.
 - **Post-deploy guard:** `ops/guard-scheduled-packages.mjs` retains the broader approved/scheduled-playlist metadata check. It does not fetch package bodies and does not replace the predeploy guard.
 - **Bucket:** lifecycle (transient audio 1 day, captures 90 days, abort uploads) and CORS for capture uploads are set by `deploy.sh`.

@@ -41,6 +41,13 @@ async function getJson(base, path, token) {
   return { body };
 }
 
+// Only BeatSaver implements read-only map and package lookups.
+export function checkedMapPath(song) {
+  if (song.provider !== 'beatsaver') throw new Error('unsupported provider for read-only guard');
+  if (typeof song.mapId !== 'string' || !song.mapId || ['.', '..'].includes(song.mapId)) throw new Error('invalid map ID');
+  return `/v1/maps/beatsaver/${encodeURIComponent(song.mapId)}`;
+}
+
 export async function checkDailyPackages(base, token) {
   base = base.replace(/\/$/, '');
   // The API's daily date uses its configured release hour, not the operator's
@@ -65,17 +72,17 @@ export async function checkDailyPackages(base, token) {
       if (typeof song?.provider !== 'string' || !song.provider || typeof song.mapId !== 'string' || !song.mapId) {
         throw new Error(`daily-${date}: malformed song reference`);
       }
-      songs.set(`${song.provider}/${song.mapId}`, song);
+      songs.set(checkedMapPath(song), song);
     }
   }
-  for (const [key, song] of songs) {
-    const path = `/v1/maps/${encodeURIComponent(song.provider)}/${encodeURIComponent(song.mapId)}`;
-    const { body: metadata } = await getJson(base, path, token);
+  for (const [path, song] of songs) {
+    const key = `${song.provider}/${song.mapId}`;
+    const { body: metadata } = await getJson(base, `${path}?readOnly=1`, token);
     if (metadata?.cache !== 'hit' || metadata.provider !== song.provider || metadata.mapId !== song.mapId
         || !HEX.test(metadata.chartKey) || !HEX.test(metadata.packageSha256)) {
       throw new Error(`${path}: invalid metadata/cache miss`);
     }
-    const { body: pkg } = await getJson(base, `${path}/package`, token);
+    const { body: pkg } = await getJson(base, `${path}/package?readOnly=1`, token);
     if (pkg?.schema !== 'aerobeat/generated-converted-charts' || pkg.version !== 1
         || !Array.isArray(pkg.packages) || !pkg.packages.length
         || pkg.packages.some(p => !p?.package || typeof p.package !== 'object')) {
