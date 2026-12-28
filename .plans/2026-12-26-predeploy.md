@@ -15,6 +15,14 @@ Dec 28, 10:18 AM ET: Select invite fix 6fd87ab. Its owner reported fresh indepen
 
 Both operator guards now send readOnly=1 for BeatSaver maps and packages and stop before map reads on any other provider. Run the updated guards from this checkout, pointing the Daily guard at the selected service source. Offline Daily checks passed 20/20; scheduled metadata checks passed both mocked cases. No installed result yet. For 4scdx, verify only existing stored examples with read-only requests; report missing examples as unverified.
 
+## Second release · aerobeat-web-ui-bfbg.41 · pending first release
+
+Dec 28, 10:35 AM ET: Derrick via bb75 approved a separate update. Owner: a647. Do not combine it with release one. Wait for bfbg.26 to deploy and pass smoke checks first. Release one still needs Backend3’s Spark D signal and ARM pass. At 12:30 PM ET, notify bb75 if still waiting. No other ARM host.
+
+1. Retain invite 6fd87ab. Integrate Weight dbbd72b and Stats bf5e81a. Include Billing only as a unit (service 36a522c, Stripe 337554f, AWS ea63210) and only after bb75 confirms Derrick enabled customer.subscription.created. Do not modify Stripe settings.
+2. Check request-body logging across the gateway and Lambda, including malformed JSON. Weight must not appear in logs. Verify the merged build, obtain fresh independent review and confirm identical ARM tools and lookup or repeat the assigned ARM check. Preserve release one as the new exact rollback ZIP after verifying its installed hash.
+3. Repeat the read-only guards, preflight notice and revision-guarded code-only procedure. Check health, account 3 profile, signed stats and read-only billing status if included. Skip the optional Weight write and report it as skipped. Revoke the session. Restore the verified first ZIP on failure. Update release notes and Beads and report the actual results.
+
 ## Dec 26 · original offline scope
 
 1. Verify queue restart/reset behavior with synthetic DynamoDB Local. Passed 5/5 in isolated containers against identical reviewed source, including concurrent presses, stale reads and 24-hour expiry.
