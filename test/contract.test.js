@@ -177,8 +177,10 @@ for (const [name, make] of targets) {
     assert.equal((await athletes.findOrCreateByIdentity("test:amy")).athleteId, a.athleteId);
     await athletes.setTier(a.athleteId, "paid");
     await athletes.setBillingRef(a.athleteId, "cus_1");
+    await athletes.setSubscription(a.athleteId, { subscriptionId: "sub_1", status: "active", currentPeriodEnd: "2027-01-01T00:00:00.000Z", cancelAtPeriodEnd: false, priceId: "price_1", eventAt: 1 });
     const g = await athletes.get(a.athleteId);
     assert.equal(g?.tier, "paid"); assert.equal(g?.billingRef, "cus_1");
+    assert.deepEqual(g?.subscription, { subscriptionId: "sub_1", status: "active", currentPeriodEnd: "2027-01-01T00:00:00.000Z", cancelAtPeriodEnd: false, priceId: "price_1", eventAt: 1 });
     assert.equal((await athletes.findByEmail("amy@x.y"))?.athleteId, a.athleteId);
     assert.equal(await athletes.get("nope"), null);
     await assert.rejects(() => athletes.setTier("nope", "paid"));

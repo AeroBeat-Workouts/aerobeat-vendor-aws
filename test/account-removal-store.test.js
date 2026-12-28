@@ -97,7 +97,7 @@ test("stale authorized prefs and every other athlete update carry atomic deletio
     assert.equal(c.input.ExpressionAttributeValues[":notDeleting"], false);
     throw conditional(); // row was minimized before this write reached Dynamo
   } } });
-  for (const operation of [() => store.setPrefs("a", { bodyMetrics: { height: 999 } }), () => store.setTier("a", "paid"), () => store.setRoles("a", ["admin"]), () => store.setBillingRef("a", "new")]) await assert.rejects(operation, e => e.code === "provider_not_found");
+  for (const operation of [() => store.setPrefs("a", { bodyMetrics: { height: 999 } }), () => store.setTier("a", "paid"), () => store.setRoles("a", ["admin"]), () => store.setBillingRef("a", "new"), () => store.setSubscription("a", { subscriptionId: "sub_new", eventAt: 1 })]) await assert.rejects(operation, e => e.code === "provider_not_found");
 });
 
 test("identity linking is atomically blocked after marking and saves the complete retry identity list when active", async () => {
