@@ -15,6 +15,7 @@ const legacy = 'ae4c76432d1613a7e10a671be4e0b86adb64601d709f2530dc08e704cb732080
 const pkg = { schema: 'aerobeat/generated-converted-charts', version: 1, packages: [{ package: { schemaId: 'aerobeat.song-package.v6' } }] };
 const hash = createHash('sha256').update(JSON.stringify(pkg)).digest('hex');
 const meta = mapId => ({ cache: 'hit', provider: 'beatsaver', mapId, chartKey: 'a'.repeat(64), packageSha256: hash });
+const pins = { DAILY_ID: 'daily-2026-12-07', NEXT_DAILY_ID: 'daily-2026-12-08' };
 const daily = (date, mapId) => ({ id: `daily-${date}`, date, songs: [{ provider: 'beatsaver', mapId }] });
 
 async function withApi(overrides, fn) {
@@ -71,7 +72,7 @@ test('explicit paired candidate is checked, not the correct canonical sibling', 
 test('real CLI GETs metadata and actual packages for both daily IDs', async () => {
   await withApi({}, async (base, requests) => {
     const { stdout } = await run(process.execPath, ['ops/guard-predeploy-daily.mjs', '--service-source', service], {
-      env: { ...process.env, API: base, ADMIN_TOKEN: 'test-token' },
+      env: { ...process.env, ...pins, API: base, ADMIN_TOKEN: 'test-token' },
     });
     assert.match(stdout, /PASS 2026-12-07, 2026-12-08; 2 distinct songs/);
     assert.deepEqual(requests, [
@@ -82,16 +83,31 @@ test('real CLI GETs metadata and actual packages for both daily IDs', async () =
   });
 });
 
+test('only the exact scheduled release IDs pass, not a bare date or alternate draft', async () => {
+  const approved = { DAILY_ID: 'daily-2026-12-28-release', NEXT_DAILY_ID: 'daily-2026-12-29-release' };
+  const today = { ...daily('2026-12-28', 'today'), id: approved.DAILY_ID };
+  const next = { ...daily('2026-12-29', 'tomorrow'), id: approved.NEXT_DAILY_ID, status: 'scheduled' };
+  for (const [a, b] of [[today, next], [{ ...today, id: 'daily-2026-12-28' }, next], [today, { ...next, id: 'daily-2026-12-29-celebration-revision' }]]) {
+    await withApi({ '/v1/playlists/daily': a, [`/v1/playlists/${approved.NEXT_DAILY_ID}`]: b }, async base => {
+      const result = checkDailyPackages(base, 'test-token', approved);
+      if (a === today && b === next) assert.equal((await result).songs, 2);
+      else await assert.rejects(result, /invalid scheduled daily/);
+    });
+  }
+});
+
 test('unsupported provider tomorrow stops before any map GET', async () => {
   const tomorrow = daily('2026-12-08', 'tomorrow');
   tomorrow.songs[0].provider = 'other';
   await withApi({ '/v1/playlists/daily-2026-12-08': tomorrow }, async (base, requests) => {
-    await assert.rejects(checkDailyPackages(base, 'test-token'), /unsupported provider/);
+    await assert.rejects(checkDailyPackages(base, 'test-token', pins), /unsupported provider/);
     assert.deepEqual(requests, ['GET /v1/playlists/daily', 'GET /v1/playlists/daily-2026-12-08']);
   });
 });
 
 for (const [name, path, response, expected] of [
+  ['fallback with correct ID', '/v1/playlists/daily', { ...daily('2026-12-07', 'today'), fallback: true }, /invalid scheduled daily/],
+  ['removed with correct ID', '/v1/playlists/daily', { ...daily('2026-12-07', 'today'), removed: {} }, /invalid scheduled daily/],
   ['today missing', '/v1/playlists/daily', { httpStatus: 404 }, /HTTP 404/],
   ['tomorrow missing', '/v1/playlists/daily-2026-12-08', { httpStatus: 404 }, /HTTP 404/],
   ['daily fallback rejected', '/v1/playlists/daily', { ...daily('2026-12-07', 'today'), id: 'archive' }, /invalid scheduled daily/],
@@ -110,7 +126,7 @@ for (const [name, path, response, expected] of [
 ]) {
   test(name, async () => {
     await withApi({ [path]: response }, async base => {
-      await assert.rejects(checkDailyPackages(base, 'test-token'), expected);
+      await assert.rejects(checkDailyPackages(base, 'test-token', pins), expected);
     });
   });
 }

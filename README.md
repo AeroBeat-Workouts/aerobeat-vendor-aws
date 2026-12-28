@@ -645,6 +645,8 @@ before its separately authorized deployment:
 ```sh
 # Set this to the service root actually selected by the paired build/resolver.
 # Do not point it at canonical main when the bundle uses an isolated worktree.
+# Export DAILY_ID and NEXT_DAILY_ID from the approved schedule first.
+# Verify today's ID against the public Daily. Never infer either ID from a date.
 SERVICE_SOURCE=/absolute/path/to/actual-staged-aerobeat-bsgen-service
 AWS_PROFILE=aerobeat node /home/derrick/.dsh/projects/aerobeat/aerobeat-vendor-aws/ops/guard-predeploy-daily.mjs --service-source "$SERVICE_SOURCE"
 # Continue the separately approved paired deploy ONLY on exit 0 (use && or set -e).

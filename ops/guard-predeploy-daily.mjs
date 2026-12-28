@@ -48,7 +48,11 @@ export function checkedMapPath(song) {
   return `/v1/maps/beatsaver/${encodeURIComponent(song.mapId)}`;
 }
 
-export async function checkDailyPackages(base, token) {
+export async function checkDailyPackages(base, token, pins = process.env) {
+  const { DAILY_ID: todayId, NEXT_DAILY_ID: tomorrowId } = pins;
+  if (!todayId || !tomorrowId || todayId === tomorrowId || ['.', '..'].includes(tomorrowId)) {
+    throw new Error('pin distinct approved DAILY_ID and NEXT_DAILY_ID');
+  }
   base = base.replace(/\/$/, '');
   // The API's daily date uses its configured release hour, not the operator's
   // timezone or UTC midnight. Never replace a missing daily with an archive.
@@ -60,10 +64,10 @@ export async function checkDailyPackages(base, token) {
     throw new Error('daily response has no valid calendar date');
   }
   const tomorrowDate = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  const { body: tomorrow } = await getJson(base, `/v1/playlists/daily-${tomorrowDate}`, token);
+  const { body: tomorrow } = await getJson(base, `/v1/playlists/${encodeURIComponent(tomorrowId)}`, token);
   const songs = new Map();
-  for (const [playlist, date] of [[today, day], [tomorrow, tomorrowDate]]) {
-    if (playlist?.id !== `daily-${date}` || playlist.date !== date || playlist.fallback || playlist.removed
+  for (const [playlist, date, id] of [[today, day, todayId], [tomorrow, tomorrowDate, tomorrowId]]) {
+    if (playlist?.id !== id || playlist.date !== date || playlist.fallback || playlist.removed
         || (playlist.status !== undefined && playlist.status !== 'scheduled')
         || !Array.isArray(playlist.songs) || !playlist.songs.length) {
       throw new Error(`daily-${date}: missing or invalid scheduled daily playlist`);
