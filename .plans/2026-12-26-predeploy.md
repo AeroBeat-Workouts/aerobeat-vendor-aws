@@ -1,6 +1,19 @@
 # Main API pre-deploy checks · aerobeat-web-ui-bfbg.26
 
-Dec 26 · a647 for bb75 · isolated source only. Never run deploy.sh or touch the cloud. Production requires Derrick’s explicit approval.
+## Dec 28 · 9:49 AM ET — release approved, not deployed
+
+Derrick via bb75: “For the server deploy, go ahead”. Owner: a647. This is a one-time code-only update of aerobeat-api. Never run deploy.sh. No Search, infrastructure, worker, migration or client changes. Maximum goal rounds: Maximum safe integer.
+
+1. Confirm 4fbrt #2244 and 4scdx #2435 against the package. Include bfbg.32 only after fresh independent review. If any change requires the new profile UI, wait for its Latest install. Verify the account 3 smoke path before shipping.
+2. Check both packaged tools with synthetic media on ARM64 before deployment. Respect the shared Spark D memory floor. Run the daily guard against the selected service. Confirm the installed baseline still matches the rollback. Stop before updating on any mismatch.
+3. Send scope, ARM result and rollback steps to bb75. Update Lambda code only with the current revision guard. Verify installed hash, health, account 3 sign-in, authenticated /v1/me and sign-out. On failure restore the exact original ZIP, verify recovery and report. Code rollback cannot undo data writes.
+4. Record the results here and in Beads, push the reviewed record and report to bb75. Keep all unrelated holds in place.
+
+At 10:12 AM ET: Waiting for a safe ARM window. No cloud action yet. The original rollback ZIP and base candidate passed integrity checks and matched the full hashes below. Both code-update payloads were prepared offline with dummy credentials under the 256 MiB cap (peak RSS under 64 MiB). Five synthetic sign-in cases exercised session revocation, including a failed profile read. These checks do not prove installed behavior.
+
+Use the base unless a fresh independent review clears the final invite fix 6fd87ab before deployment. Do not delay for invites or include Weight, billing or stats. For 4scdx, verify only existing stored examples with read-only requests; report missing examples as unverified.
+
+## Dec 26 · original offline scope
 
 1. Verify queue restart/reset behavior with synthetic DynamoDB Local. Passed 5/5 in isolated containers against identical reviewed source, including concurrent presses, stale reads and 24-hour expiry.
 2. Repair the index-only ZIP on AWS c5a7af7 paired with service e12b891. Require explicit local year metadata, validate it and include it beside index.mjs. Check a real offline ZIP and missing/invalid inputs. Keep daily guard before packaging and cloud mutations.
