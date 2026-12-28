@@ -1,5 +1,19 @@
 # Main API pre-deploy checks · aerobeat-web-ui-bfbg.26
 
+## Dec 28 · 12:58 PM ET — ARM passed; stopped before update
+
+Derrick via bb75 at 12:55 PM ET approved the Spark D test with a 111 GiB abort floor and added owner song edit 9n43 (4f216dd) to release two only. The guarded CPU-only run (256 MiB, nice 19) passed both pinned hashes, tool lookup and synthetic silence (1.000000 seconds). Minimum sampled availability: 117555480 KiB. No remote scratch retained.
+
+Problem: Release-one preflight stopped before any update.
+Observed symptom: `daily-2026-12-28: missing or invalid scheduled daily playlist`.
+Root cause: The guard and rollback health check construct a bare date ID. The Daily handler returns the selected playlist’s actual ID.
+Evidence: Public Daily returned `daily-2026-12-28-release`, date 2026-12-28, four songs, no fallback or removal. ID equality alone reproduces the rejection; package reads had not started.
+Failed approaches: None. No retry or mutation.
+Corrective action: a647 to confirm both exact IDs with the Daily owner before changing the guard and health check. No wildcard or archive substitution.
+Verification test: Reject wrong IDs, fallback and removed playlists; verify both exact selections, then rerun read-only preflight and baseline.
+Related files/components: `ops/guard-predeploy-daily.mjs`, service `src/api/handler.js`, release health check.
+Remaining uncertainty: Whether the selected list is the intended release rather than an unintended replacement. Owner confirmation required.
+
 ## Dec 28 · 9:49 AM ET — release approved, not deployed
 
 Derrick via bb75: “For the server deploy, go ahead”. Owner: a647. This is a one-time code-only update of aerobeat-api. Never run deploy.sh. No Search, infrastructure, worker, migration or client changes. Maximum goal rounds: Maximum safe integer.
