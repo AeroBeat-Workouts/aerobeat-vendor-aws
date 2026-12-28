@@ -652,6 +652,8 @@ export function createDynamoAthleteStore({ table, doc, now = Date.now }) {
     async setRoles(id, roles) { await update(id, "#r = :r", { ":r": roles }, { "#r": "roles" }); },
     /** @param {string} id @param {string} ref */
     async setBillingRef(id, ref) { await update(id, "billingRef = :b", { ":b": ref }); },
+    /** Payment-webhook subscription facts (ids stay server-side). @param {string} id @param {Record<string, unknown>} facts */
+    async setSubscription(id, facts) { await update(id, "#sub = :s", { ":s": facts }, { "#sub": "subscription" }); },
     /** @param {string} email */
     async findByEmail(email) {
       const link = (await doc.send(new GetCommand({ TableName: table, Key: { athleteId: `email#${email.toLowerCase()}` } }))).Item;
