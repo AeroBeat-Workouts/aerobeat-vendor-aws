@@ -1,6 +1,14 @@
 # Main API pre-deploy checks · aerobeat-web-ui-bfbg.26
 
-## Dec 28 · release two in progress (bfbg.41)
+## Dec 28 · 1:28 PM ET — release two installed (bfbg.41)
+
+Code-only update run-u330971 returned 200. Installed 0bf7e8f94d72f10bce88ffac8b472e50716c201bc14ee60d91563116583ed5aa Active and Successful. Daily ID and four songs unchanged. Account 3 sign-in, profile, Stats, read-only Billing and revocation all returned 200. Private response contracts passed. Scheduled metadata served 248/248. No rollback. Screenshot N/A: API only.
+
+Weight write skipped. Stripe webhook not observed; no replay. Song edit skipped by agreement with bb75: a library read can finish pending imports or clear stale uploads. Account released. Notified a1c9 for bfbg.45 and c5fe for 9n43 real upload verification. No invitation flag change or client acceptance claimed.
+
+Preflight: exact Daily metadata and packages passed 8/8. Verified rollback 6e0cd976 and notified bb75 first. Same five non-JS files, modes and PATH setup as ARM-tested release one. Packaging 2/2, HTTP and cache 5/5, Billing composition 1/1 with correct runners. Service suite 592 passing, 14 failing vs 588/17 on 2594f12; all failing names pre-existing, including four separately reported TAP failures unchanged. Earlier optional filtered attempts timed out because the runner executes all tests. Independent reviewer d078b3fb-6157-4776-b6cd-7b512ba37e50 reproduced the bundled code and verified malformed JSON, raw webhook bytes and merged routes; GO. AWS 9e7ab91 catches parse errors without logging. No Weight body logging found in service or HTTP adapter. Gateway default stage had no access log format, trace setting or route overrides.
+
+## Dec 28 · release two preparation (bfbg.41)
 
 Merged service 152f31c includes release one, Weight, Stats, Billing and owner song edit. AWS bee5800 adds billing storage. Stripe 337554f. Fresh rollback ZIP matches installed release one and passed CRC. Verify API Gateway logging, merged tests, ARM parity and independent review before preflight. Smoke owner edit only on an owned account 3 song; otherwise report skipped. After revocation and successful release notify a1c9 for bfbg.45 and c5fe for song edits. Invitation links stay disabled.
 
