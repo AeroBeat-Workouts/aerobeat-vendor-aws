@@ -218,6 +218,12 @@ for (const [name, make] of targets) {
     await a.putPopularity("30d", [{ kind: "playlist", id: "p", athletes: 1 }]);
     assert.equal((await a.getPopularity("30d")).rows[0].id, "p");
     await a.putSongInfo("beatsaver:1", { bpm: 120 }); assert.equal((await a.getSongInfo("beatsaver:1")).bpm, 120);
+    // bfbg.50: removing one history run touches only the named events of that athlete.
+    await a.add({ athleteId: "x", at: "2026-12-02T00:00:00.000Z", id: "2026-12-02T00:00:00.000Z#c", kind: "song_play", song: "beatsaver:2" });
+    await a.removeEvents("y", ["2026-12-01T00:00:00.000Z#a"]);
+    await a.removeEvents("x", ["2026-12-01T00:00:00.000Z#a"]);
+    assert.deepEqual((await a.recent("x", "2026-11-01")).map((e) => e.id), ["2026-12-02T00:00:00.000Z#c"]);
+    assert.equal((await a.recent("y", "2026-11-01")).length, 1);
   });
 
   test("rating store: get/put round trip", async () => {

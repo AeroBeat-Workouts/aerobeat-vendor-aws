@@ -22,7 +22,7 @@ import {
 import { DynamoDBClient, CreateTableCommand, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand,
-  UpdateCommand, ScanCommand, TransactWriteCommand,
+  UpdateCommand, ScanCommand, TransactWriteCommand, BatchWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 
 /** Everything this package creates is tagged, so it can be found and removed. */
@@ -1111,6 +1111,18 @@ export function createDynamoActivityStore({ table, meta, doc }) {
         for (const i of r.Items ?? []) await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: a, sk: i.sk } }));
         start = r.LastEvaluatedKey;
       } while (start);
+    },
+    /** One workout-history run (bfbg.50): delete exactly these event keys of this athlete, 25 per batch.
+     * @param {string} a @param {string[]} ids */
+    async removeEvents(a, ids) {
+      for (let i = 0; i < ids.length; i += 25) {
+        /** @type {any} */ let items = { [table]: ids.slice(i, i + 25).map(sk => ({ DeleteRequest: { Key: { athleteId: a, sk } } })) };
+        for (let attempt = 0; items && Object.keys(items).length; attempt++) {
+          if (attempt === 5) throw new Error("activity delete left unprocessed items");
+          if (attempt) await new Promise(resolve => setTimeout(resolve, 20 * 2 ** attempt));
+          items = (await doc.send(new BatchWriteCommand({ RequestItems: items }))).UnprocessedItems;
+        }
+      }
     },
     /** All athletes' events since a time (nightly popularity; a scan is fine at current scale). @param {string} since */
     async since(since) {
