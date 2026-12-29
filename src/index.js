@@ -22,7 +22,7 @@ import {
 import { DynamoDBClient, CreateTableCommand, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand,
-  UpdateCommand, ScanCommand, TransactWriteCommand, BatchWriteCommand,
+  UpdateCommand, ScanCommand, TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 
 /** Everything this package creates is tagged, so it can be found and removed. */
@@ -954,7 +954,8 @@ export function createDynamoSocialStore({ table, doc }) {
     async put(pk, sk, d, exp) { await doc.send(new PutCommand({ TableName: table, Item: { pk, sk, d, ...(exp ? { exp } : {}) } })); },
     /** @param {string} board @param {string} athleteId @param {string} completionId @param {number} points @param {string} epoch */
     async recordGlobal(board, athleteId, completionId, points, epoch) {
-      const finish = { Put: { TableName: table, Item: { pk: `global-finish#${athleteId}`, sk: completionId },
+      // The finish row keeps what this run wrote, so a history removal can rebuild the board (bfbg.50).
+      const finish = { Put: { TableName: table, Item: { pk: `global-finish#${athleteId}`, sk: completionId, d: { board, points, epoch } },
         ConditionExpression: "attribute_not_exists(pk)" } };
       const best = { Put: { TableName: table,
         Item: { pk: board, sk: `best#${athleteId}#${epoch}`, d: { athleteId, points, epoch } },
@@ -985,7 +986,7 @@ export function createDynamoSocialStore({ table, doc }) {
      * @param {{grade?:string,accuracy?:number,feverKept?:boolean}} [details] */
     async recordSong(key, athleteId, completionId, points, achievedAt, epoch, details = {}) {
       const finish = { Put: { TableName: table,
-        Item: { pk: `song-finish#${athleteId}`, sk: completionId },
+        Item: { pk: `song-finish#${athleteId}`, sk: completionId, d: { board: key, points, achievedAt, epoch, ...details } },
         ConditionExpression: "attribute_not_exists(pk)" } };
       const score = { athleteId, points, achievedAt, epoch };
       const best = `best#${athleteId}`, latest = `latest#${athleteId}`, global = `global#${athleteId}`;
@@ -1020,6 +1021,22 @@ export function createDynamoSocialStore({ table, doc }) {
           await new Promise(resolve => setTimeout(resolve, 10 * 2 ** attempt));
         }
       }
+    },
+    /** Leaderboard finishes of one athlete (bfbg.50 history removal). Older rows have only the id.
+     * @param {"song"|"global"} kind @param {string} athleteId */
+    async listFinishes(kind, athleteId) {
+      /** @type {any[]} */ const out = []; let start;
+      do {
+        const r = await doc.send(new QueryCommand({ TableName: table, ConsistentRead: true, KeyConditionExpression: "pk = :p",
+          ExpressionAttributeValues: { ":p": `${kind}-finish#${athleteId}` }, ExclusiveStartKey: start }));
+        for (const i of r.Items ?? []) out.push({ ...(i.d ?? {}), completionId: i.sk });
+        start = r.LastEvaluatedKey;
+      } while (start);
+      return out;
+    },
+    /** @param {"song"|"global"} kind @param {string} athleteId @param {string} completionId */
+    async removeFinish(kind, athleteId, completionId) {
+      await doc.send(new DeleteCommand({ TableName: table, Key: { pk: `${kind}-finish#${athleteId}`, sk: completionId } }));
     },
     /** Atomic first-write-wins insert for retry-stable account completions. */
     async putIfAbsent(pk, sk, d) {
@@ -1112,17 +1129,21 @@ export function createDynamoActivityStore({ table, meta, doc }) {
         start = r.LastEvaluatedKey;
       } while (start);
     },
-    /** One workout-history run (bfbg.50): delete exactly these event keys of this athlete, 25 per batch.
+    /** One workout-history run (bfbg.50): delete exactly these event keys of this athlete. One
+     * DeleteItem each (a run is a few dozen events): the API role has no BatchWriteItem permission.
      * @param {string} a @param {string[]} ids */
     async removeEvents(a, ids) {
-      for (let i = 0; i < ids.length; i += 25) {
-        /** @type {any} */ let items = { [table]: ids.slice(i, i + 25).map(sk => ({ DeleteRequest: { Key: { athleteId: a, sk } } })) };
-        for (let attempt = 0; items && Object.keys(items).length; attempt++) {
-          if (attempt === 5) throw new Error("activity delete left unprocessed items");
-          if (attempt) await new Promise(resolve => setTimeout(resolve, 20 * 2 ** attempt));
-          items = (await doc.send(new BatchWriteCommand({ RequestItems: items }))).UnprocessedItems;
-        }
-      }
+      for (const sk of ids) await doc.send(new DeleteCommand({ TableName: table, Key: { athleteId: a, sk } }));
+    },
+    // Removed-run tombstones (bfbg.50) live in the athlete's partition, sorted before every dated
+    // event (like "!for-you"), so account deletion and export cover them and dated reads skip them.
+    /** @param {string} a @param {string} completionId */
+    async forgetRunId(a, completionId) {
+      await doc.send(new PutCommand({ TableName: table, Item: { athleteId: a, sk: `!deleted-run#${completionId}`, at: new Date().toISOString() } }));
+    },
+    /** @param {string} a @param {string} completionId */
+    async isRunForgotten(a, completionId) {
+      return Boolean((await doc.send(new GetCommand({ TableName: table, Key: { athleteId: a, sk: `!deleted-run#${completionId}` }, ConsistentRead: true }))).Item);
     },
     /** All athletes' events since a time (nightly popularity; a scan is fine at current scale). @param {string} since */
     async since(since) {
