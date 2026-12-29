@@ -1,5 +1,23 @@
 # Main API pre-deploy checks · aerobeat-web-ui-bfbg.26
 
+## Dec 28 · 9:13 PM ET — server rating fix installed (bfbg.49.1)
+
+Service aa9aeee is live. Fresh review passed the actual bundled rating path including first skip, idle skip, exact threshold, intermediate floor and uncapped gains. The rebuilt baseline differed from the downloaded production code only in three source-path comments. The rollback archive itself matched production exactly.
+
+After Coordinator notice, run-u357578 installed 5aea0532d55db26a3d446d3770a48da4ea677366181b7c577c36ce8615776a6b, Active and Successful. Locked test sign-in, profile, rating, Stats, Billing and revocation returned 200. Daily selection stayed unchanged and 248/248 scheduled songs served. No rollback. No production test plays, Mix changes or client release. Screenshots not applicable to this server change.
+
+Run-u357703 matched the prior replay and expected corrected result. Verified a private restorable backup before one conditional rating update. Strongly consistent readback matched the entire intended item. No activity or other accounts were changed. Account lock released and source owner notified. No further production actions authorized by this release.
+
+## Dec 28 · 9:06 PM ET — corrected candidate (bfbg.49.1)
+
+The first reviewer passed the counted-section case. Two additional checks found that a 16.4% song could lower R and a zero-hit song could change uncertainty and the last update time. The first build excluded short sections from the skip test and applied idle inflation too early. Source owner corrected both in aa9aeee. The new ZIP 5aea0532 passed both reproductions, 11/11 focused service cases, packaging 2/2 and CRC. ARM tools, licenses, year data, modes and PATH match the installed rollback. Daily metadata and packages passed 8/8. The reviewer for this corrected bundle, 1409778d-11d4-4cd1-a6d6-96b89871f01f, was confirmed running to verify skip, floor and cap behavior. Account 3 timing agreed. No deployment yet.
+
+## Dec 28 · 9:00 PM ET — rating release on hold (bfbg.49.1)
+
+Scope: release the server rating fix only. Floor each section at 2, skip songs below 25% weighted accuracy, and limit drops to 0.5 per song without limiting gains. No Mix or client release. Fresh production rollback matched 0bf7e8f9 and passed CRC. Service 0855101 on 152f31c with AWS f94f143 built candidate c438f279. Rating test file passed 5/5, packaging 2/2. Five non-JavaScript entries, executable modes and tool lookup match the ARM-tested release. QA reviewer 402ec393-033a-4ae6-903d-93c0a185fea9 confirmed running to inspect the bundled rating path with synthetic inputs.
+
+Resolve skipped-song idle time and section selection with the source owner before deployment. Confirm account 3 timing and independent review, recheck Daily and notify the Coordinator. Avoid Dec 29 4:50–10:30 AM ET. Roll back on smoke failure. After success only, privately back up the one approved item, check replay against the expected score, conditionally update only that rating and verify by reading it back. Document sanitized results here.
+
 ## Dec 28 · 1:28 PM ET — release two installed (bfbg.41)
 
 Code-only update run-u330971 returned 200. Installed 0bf7e8f94d72f10bce88ffac8b472e50716c201bc14ee60d91563116583ed5aa Active and Successful. Daily ID and four songs unchanged. Account 3 sign-in, profile, Stats, read-only Billing and revocation all returned 200. Private response contracts passed. Scheduled metadata served 248/248. No rollback. Screenshot N/A: API only.
