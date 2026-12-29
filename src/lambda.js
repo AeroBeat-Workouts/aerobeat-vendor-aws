@@ -28,6 +28,7 @@ import { createLeaderboard } from "../../aerobeat-bsgen-service/src/domain/leade
 import { createDmca, parseSongKey } from "../../aerobeat-bsgen-service/src/domain/dmca.js";
 import { createMusic } from "../../aerobeat-bsgen-service/src/domain/music.js";
 import { createAchievements } from "../../aerobeat-bsgen-service/src/domain/achievements.js";
+import { createBookmarks } from "../../aerobeat-bsgen-service/src/domain/bookmarks.js";
 import { createLibraryUploadProvider } from "../../aerobeat-bsgen-service/src/providers/library-upload.js";
 import { createFriends } from "../../aerobeat-bsgen-service/src/domain/friends.js";
 import { createGhosts } from "../../aerobeat-bsgen-service/src/domain/ghosts.js";
@@ -188,6 +189,8 @@ async function init() {
     chartsFor: (p, m) => stores.catalog.listByMap(p, m), library: music?.forDmca }) : undefined;
   const leaderboard = meta.social ? createLeaderboard({ social: meta.social, athletes: meta.athletes, playlists }) : undefined;
   const achievements = meta.social ? createAchievements({ social: meta.social }) : undefined;
+  // Account bookmarks (aerobeat-web-ui-8ok2): bookmarks#<athleteId> partition in the social table.
+  const bookmarks = meta.social ? createBookmarks({ social: meta.social }) : undefined;
   const accountRemoval = meta.social ? createAwsAccountRemoval({ athletes: meta.athletes, billingProvider, cognito, userPoolId: env.USER_POOL_ID }) : undefined;
   // Never fall back to the chart bucket for private recording media.
   const recordingRuntime = env.RECORDINGS_BUCKET
@@ -204,7 +207,7 @@ async function init() {
     },
   }) : undefined;
   const queueEstimate = createQueueEstimator({ list: () => stores.queue.listSummary(), get: id => stores.queue.get(id), log: m => console.log(m) });
-  const api = createApi({ radio: createRadioStorage(stores.blobs), queueEstimate, accountData, leaderboard, recordings, ghosts, achievements, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: undefined });
+  const api = createApi({ radio: createRadioStorage(stores.blobs), queueEstimate, accountData, leaderboard, recordings, ghosts, achievements, bookmarks, dmca, music, pipeline, isKnownPublicSong, usage: stores.usage, ...accounts, settings: recordingRuntime?.settings ?? meta.settings, picks: meta.picks, playlists, activity: meta.activity, ratings: meta.ratings, captures, catalogMaps, friends, graph, friendActivity, referrals, notify, deviceAuth: sessionTokens ? createDeviceAuth({ store: meta.kv, tokens: sessionTokens, verificationUri: "https://www.aerobeat-workouts.com/link/" }) : undefined, fetchSongInfo, onQueued: undefined });
   // Normalize the actual bundled service default, deliberately omitting analysis overrides.
   const defaultRecipe = normalizeRecipe({ bsgenVersion: String(env.STABLE_VERSION), weightsHash: String(env.STABLE_WEIGHTS) });
   const identity = { generatorFingerprint: generatorFingerprint(defaultRecipe), converterFingerprint: converterFingerprint(pipelineDeps.converter),
