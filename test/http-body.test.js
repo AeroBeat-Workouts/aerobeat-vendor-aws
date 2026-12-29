@@ -19,3 +19,11 @@ test('valid JSON dispatches while Stripe retains the original bytes', async () =
   await handleHttp({ ...event, rawPath: '/v1/billing/webhook', body: malformed }, api);
   assert.deepEqual(seen, [{ example: true }, new Uint8Array(Buffer.from(malformed))]);
 });
+test('billing checkout and portal JSON bodies reach the service, so the game can send returnPath', async () => {
+  const seen = [];
+  const api = { handle: async req => { seen.push([req.path, req.body]); return { status: 200 }; } };
+  for (const rawPath of ['/v1/billing/checkout', '/v1/billing/portal']) {
+    await handleHttp({ rawPath, requestContext: { http: { method: 'POST' } }, headers: { 'content-type': 'application/json' }, body: '{"returnPath":"/play/"}' }, api);
+  }
+  assert.deepEqual(seen, [['/v1/billing/checkout', { returnPath: '/play/' }], ['/v1/billing/portal', { returnPath: '/play/' }]]);
+});
