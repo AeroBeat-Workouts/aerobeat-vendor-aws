@@ -63,7 +63,7 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
     /**
      * @param {string} key
      * @param {Uint8Array} body
-     * @param {{ifAbsent: true, contentType: 'image/png' | 'image/ktx2' | 'application/json'}} [options]
+     * @param {{ifAbsent: true, contentType: 'image/png' | 'image/ktx2' | 'application/json' | 'application/gzip'}} [options]
      */
     async put(key, body, options) {
       const target = { Bucket: bucket, Key: k(key) };
@@ -72,7 +72,9 @@ export function createS3BlobStore({ bucket, prefix = "", client, s3 }) {
       if (options?.ifAbsent === true) {
         const { contentType } = options;
         const schedule = contentType === "application/json" && key.startsWith("stations/");
-        if (!schedule && contentType !== "image/png" && contentType !== "image/ktx2") {
+        // he4qe: score files computed on first play are immutable, create-only gzip JSON.
+        const score = contentType === "application/gzip" && key.startsWith("song-scores/v1/");
+        if (!schedule && !score && contentType !== "image/png" && contentType !== "image/ktx2") {
           throw new TypeError("Unsupported conditional blob content type");
         }
         const checksum = Buffer.from(digest, "hex").toString("base64");

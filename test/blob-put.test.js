@@ -36,10 +36,11 @@ test("third arguments without explicit ifAbsent true leave uploads unchanged", a
   }
 });
 
-for (const contentType of ["image/png", "image/ktx2", "application/json"]) {
+const conditionalKey = { "application/json": "stations/2026-12-25.json", "application/gzip": "song-scores/v1/abc.json.gz" };
+for (const contentType of ["image/png", "image/ktx2", "application/json", "application/gzip"]) {
   test(`conditional ${contentType} put sends tagged, checksummed bytes`, async () => {
     const { calls, blobs } = fixture();
-    const key = contentType === "application/json" ? "stations/2026-12-25.json" : "cover";
+    const key = conditionalKey[contentType] ?? "cover";
     assert.deepEqual(await blobs.put(key, body, { ifAbsent: true, contentType }), { ...ref, key });
     assert.deepEqual(calls.map(c => c.input), [{ ...input, Key: `assets/${key}`, IfNoneMatch: "*", ContentType: contentType,
       ChecksumAlgorithm: "SHA256", ChecksumSHA256: digest.toString("base64") }]);
@@ -70,5 +71,7 @@ test("other failures and ordinary 412s propagate without retry", async () => {
 test("invalid conditional content type never writes", async () => {
   const { calls, blobs } = fixture();
   await assert.rejects(blobs.put("cover", body, { ifAbsent: true, contentType: "image/jpeg" }), TypeError);
+  // he4qe: gzip is create-only only for score files, never an arbitrary key.
+  await assert.rejects(blobs.put("cover", body, { ifAbsent: true, contentType: "application/gzip" }), TypeError);
   assert.equal(calls.length, 0);
 });
