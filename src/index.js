@@ -269,8 +269,24 @@ export function createDynamoCatalogStore({ table, doc }) {
       } while (start);
       return records;
     },
+    /** @param {string} provider @param {string} mapId */
+    async hasMap(provider, mapId) {
+      const canonical = canonicalMapId(provider, mapId);
+      const ids = [canonical];
+      // Older BeatSaver rows may use uppercase. Arbitrary mixed case needs backfill.
+      if (provider === "beatsaver" && /^[0-9a-f]+$/.test(canonical) && canonical !== canonical.toUpperCase()) {
+        ids.push(canonical.toUpperCase());
+      }
+      for (const id of ids) {
+        const out = await doc.send(new QueryCommand({
+          TableName: table, IndexName: "byMap", KeyConditionExpression: "mapRef = :m",
+          ExpressionAttributeValues: { ":m": mapRef(provider, id) }, Limit: 1, ProjectionExpression: "chartKey",
+        }));
+        if (out.Items?.length) return true;
+      }
+      return false;
+    },
     // Exact index-key read permits caller-owned original/upper/lower legacy probes.
-    // Only writes canonicalize; arbitrary mixed-case legacy coverage needs backfill.
     /** @param {string} provider @param {string} mapId */
     async listByMap(provider, mapId) {
       const records = []; let start;

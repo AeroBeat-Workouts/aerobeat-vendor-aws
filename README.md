@@ -1,5 +1,11 @@
 # aerobeat-vendor-aws
 
+## Playlist saves
+
+For unpicked BeatSaver songs, private playlist saves and public chart reads check the map index instead of scanning the catalog. Each lookup reads at most one result for the lowercase key and, on a miss, one for a distinct uppercase legacy key. Arbitrary mixed-case legacy keys are not searched. Cached availability, mature-content and takedown checks still apply.
+
+Playlist creation and updates log only the HTTP method, fixed route template, response status and elapsed handler time in milliseconds. The Lambda status is not proof the gateway delivered the response. Do not replay a timed-out save without checking the outcome.
+
 ## Radio and nightly operations (source review only)
 
 **DO NOT DEPLOY.** Complete aerobeat-web-ui-bfbg.26 and obtain Derrick’s explicit approval. The nightly station scheduler reads `radio-years.json` beside the Lambda entry point when building missing days. The JavaScript bundle alone is not a release package. Verify the approved year data is present before any separately authorized release. Missing or invalid data prevents new schedules from being built.

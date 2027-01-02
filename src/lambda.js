@@ -177,7 +177,7 @@ async function init() {
   // Shared eligibility for private Save and public charts-only package reads.
   // Catalog + cached provider metadata only; never fetch or generate on admission.
   const isKnownPublicSong = async (ref) => {
-    if (ref.provider !== "beatsaver" || !(await catalogMaps()).some((row) => row.provider === "beatsaver" && String(row.mapId).toLowerCase() === ref.mapId)) return false;
+    if (ref.provider !== "beatsaver" || !(await stores.catalog.hasMap(ref.provider, ref.mapId))) return false;
     const info = await meta.activity?.getSongInfo(`beatsaver:${ref.mapId}`);
     return info?.available === true && info.nsfw !== true;
   };
@@ -282,6 +282,23 @@ export async function handler(event, context) {
 
 /** @param {any} event @param {any} api */
 export async function handleHttp(event, api) {
+  const method = event.requestContext?.http?.method;
+  const route = method === "POST" && event.rawPath === "/v1/music/playlists" ? "/v1/music/playlists"
+    : method === "PUT" && /^\/v1\/music\/playlists\/[^/]+$/.test(event.rawPath) ? "/v1/music/playlists/:id" : null;
+  if (!route) return dispatchHttp(event, api);
+  const start = performance.now();
+  let status = 500;
+  try {
+    const response = await dispatchHttp(event, api);
+    status = response.statusCode;
+    return response;
+  } finally {
+    console.log(JSON.stringify({ method, route, status, durationMs: Math.round(performance.now() - start) }));
+  }
+}
+
+/** @param {any} event @param {any} api */
+async function dispatchHttp(event, api) {
   const raw = event.body ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : null;
   const type = String(event.headers?.["content-type"] ?? "");
   // Stripe webhooks are verified against the exact bytes, so they stay unparsed.
